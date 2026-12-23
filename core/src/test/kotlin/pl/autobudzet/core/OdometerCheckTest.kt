@@ -36,4 +36,15 @@ class OdometerCheckTest {
     @Test
     fun `pierwszy wpis nie ma się z czym porównać`() =
         assertNull(OdometerCheck.check(5, day("12-21"), null, listOf(expense(1, "12-01"))))
+
+    @Test
+    fun `poprzedni odczyt to ostatni przebieg przed wpisem`() {
+        fun previous(km: Int, date: String, editedId: Long? = null) = OdometerCheck.previous(km, day(date), editedId, entries)
+        assertEquals(83681, previous(84320, "12-21"))
+        assertEquals(83056, previous(83300, "11-20"))
+        assertEquals(83056, previous(83681, "11-29", editedId = 3))
+        assertEquals("drugi wpis tego samego dnia", 83681, previous(83700, "11-29"))
+        assertEquals("przed istniejącym z tego dnia", 83056, previous(83600, "11-29"))
+        assertNull(previous(100, "10-01"))
+    }
 }

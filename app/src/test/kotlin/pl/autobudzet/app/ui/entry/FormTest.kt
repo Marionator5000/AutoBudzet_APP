@@ -1,0 +1,55 @@
+package pl.autobudzet.app.ui.entry
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import pl.autobudzet.app.data.AppDatabase
+import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.ui.sampleEntries
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.Entry
+import pl.autobudzet.core.FuelType
+
+/** Wspólna baza testów formularzy: prawdziwa baza w pamięci z wpisami z makiet, bez ostatniego tankowania. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+abstract class FormTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+        .addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
+    protected val repo = EntryRepository(db, SettingsStore(context))
+
+    @Before fun prepare() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        runBlocking {
+            repo.saveCar(Car(1, "Moje auto", FuelType.BENZYNA, 80000))
+            sampleEntries.dropLast(1).forEach { repo.save(it) }
+        }
+    }
+
+    @After fun clean() {
+        Dispatchers.resetMain()
+        db.close()
+    }
+
+    protected fun entries(): List<Entry> = runBlocking { repo.entries.first() }
+
+    /** Czeka na stan spełniający warunek; baza odpowiada z innego wątku. */
+    protected fun <T> Flow<T>.await(what: (T) -> Boolean): T = runBlocking { withTimeout(5_000) { first(what) } }
+}

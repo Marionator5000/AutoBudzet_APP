@@ -1,0 +1,195 @@
+package pl.autobudzet.app.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import pl.autobudzet.core.Dates
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+private val fieldShape = RoundedCornerShape(16.dp)
+
+/** Pole z opisem w środku. [big] jest dla najważniejszej liczby formularza. */
+@Composable
+fun FieldBox(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboard: KeyboardType = KeyboardType.Text,
+    placeholder: String = "",
+    big: Boolean = false,
+    error: Boolean = false,
+    last: Boolean = false,
+) {
+    val style = fieldText(big)
+    BasicTextField(
+        rememberTwoWayText(value, onChange), modifier.semantics { contentDescription = label },
+        textStyle = style, cursorBrush = SolidColor(App.colors.accentInk), lineLimits = TextFieldLineLimits.SingleLine,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences, keyboardType = keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next,
+        ),
+        decorator = { input ->
+            FieldFrame(label, big, error) {
+                if (value.isEmpty()) Text(placeholder, style = style, color = App.colors.secondary)
+                input()
+            }
+        },
+    )
+}
+
+/**
+ * Łączy pole z wartością trzymaną poza ekranem. Wartość wraca z opóźnieniem, więc odpowiedzi na to,
+ * co użytkownik już wpisał, są pomijane; inaczej szybkie pisanie gubiłoby cyfry.
+ */
+@Composable
+private fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextFieldState {
+    val field = rememberTextFieldState(value)
+    val report by rememberUpdatedState(onChange)
+    val sent = remember { ArrayDeque<String>() }
+    val fromOutside = remember { mutableListOf(value) }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { text ->
+            if (fromOutside.remove(text)) return@collect
+            sent += text
+            report(text)
+        }
+    }
+    LaunchedEffect(value) {
+        if (value in sent) {
+            do { val answered = sent.removeFirst() } while (answered != value)
+        } else if (value != field.text.toString()) {
+            fromOutside.clear()
+            fromOutside += value
+            field.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    return field
+}
+
+/** Data wybierana z kalendarza; przyszłych dni nie da się zaznaczyć. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box(modifier.clip(fieldShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }) {
+        FieldFrame(label, big = false, error = false) { Text(Dates.full(date), style = fieldText(false)) }
+    }
+    if (open) {
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = day(utcTimeMillis) <= today
+                override fun isSelectableYear(year: Int) = year <= today.year
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton({
+                    picker.selectedDateMillis?.let { onChange(day(it)) }
+                    open = false
+                }) { Text("Wybierz", color = App.colors.accentInk) }
+            },
+            dismissButton = { TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) } },
+        ) { DatePicker(picker, showModeToggle = false) }
+    }
+}
+
+private fun day(utcMillis: Long): LocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+
+@Composable
+fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
+        Arrangement.SpaceBetween, Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Checkbox(
+            checked, onCheckedChange = null,
+            colors = CheckboxDefaults.colors(checkedColor = App.colors.accent, checkmarkColor = Color.White, uncheckedColor = App.colors.secondary),
+        )
+    }
+}
+
+/** Pytanie z dwiema odpowiedziami. */
+@Composable
+fun Question(title: String, text: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onNo,
+        confirmButton = { TextButton(onYes) { Text(yes, color = App.colors.accentInk, fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { TextButton(onNo) { Text(no, color = App.colors.ink) } },
+        title = { Text(title) },
+        text = { Text(text) },
+    )
+}
+
+@Composable
+private fun FieldFrame(label: String, big: Boolean, error: Boolean, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(App.colors.surface, fieldShape)
+            .border(2.dp, if (error) App.colors.accentInk else Color.Transparent, fieldShape)
+            .heightIn(min = if (big) 86.dp else 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
+        Box { content() }
+    }
+}
+
+@Composable
+private fun fieldText(big: Boolean) = TextStyle(
+    color = App.colors.ink, fontFamily = Lexend, fontWeight = FontWeight.Normal, letterSpacing = (-0.02).em,
+    fontSize = if (big) 38.sp else 22.sp, lineHeight = if (big) 44.sp else 28.sp,
+)

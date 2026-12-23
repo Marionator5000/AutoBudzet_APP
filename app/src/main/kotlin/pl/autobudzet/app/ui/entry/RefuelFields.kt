@@ -1,0 +1,64 @@
+package pl.autobudzet.app.ui.entry
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.CheckRow
+import pl.autobudzet.app.ui.theme.DateField
+import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.core.RefuelField
+import java.time.LocalDate
+
+/** Pola tankowania. Zmiany zgłasza przez [on]; niczego nie liczy sam. */
+@Composable
+fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
+    val form = state.form
+    FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, big = true)
+    FieldNote(state.odometerHint, state.odometerWarning)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NumberField(form, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
+        NumberField(form, RefuelField.AMOUNT, "Kwota, zł", on, Modifier.weight(1f))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NumberField(form, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
+        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
+    }
+    FieldBox("Stacja", form.station, on::setStation, placeholder = "opcjonalnie", last = true)
+    Suggestions(state.stations.filter { it != form.station }.take(3), form.station, on::setStation)
+    Column {
+        CheckRow("Do pełna", form.full, on::setFull)
+        CheckRow("Pominąłem poprzednie tankowanie", form.missedPrevious, on::setMissedPrevious)
+    }
+    Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp)) {
+        Text("Spalanie, l/100 km", color = App.colors.secondary, fontSize = 14.sp)
+        Text(state.consumption, color = App.colors.accentInk, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.03).em, fontWeight = FontWeight.Light)
+    }
+}
+
+interface RefuelInput {
+    fun setDate(date: LocalDate)
+    fun setOdometer(text: String)
+    fun set(field: RefuelField, text: String)
+    fun setStation(text: String)
+    fun setFull(full: Boolean)
+    fun setMissedPrevious(missed: Boolean)
+}
+
+@Composable
+private fun NumberField(form: RefuelForm, field: RefuelField, label: String, on: RefuelInput, modifier: Modifier) {
+    val text = form.text(field)
+    FieldBox(
+        if (form.computed == field) "$label (policzone)" else label, text, { on.set(field, it) }, modifier,
+        keyboard = KeyboardType.Decimal, error = text.isNotBlank() && form.value(field) == null,
+    )
+}

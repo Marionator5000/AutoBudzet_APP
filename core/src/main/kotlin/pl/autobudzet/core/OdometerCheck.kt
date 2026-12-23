@@ -19,4 +19,10 @@ object OdometerCheck {
             else -> null
         }
     }
+
+    /** Ostatni odczyt licznika przed wpisem z tej daty i o tym przebiegu. */
+    fun previous(km: Int, date: LocalDate, editedId: Long?, entries: List<Entry>): Int? =
+        entries.filter { it.id != editedId }.sortedWith(entryOrder)
+            .lastOrNull { entry -> entry.odometerKm.let { it != null && (entry.date < date || entry.date == date && it <= km) } }
+            ?.odometerKm
 }

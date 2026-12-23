@@ -1,0 +1,83 @@
+package pl.autobudzet.app.ui.entry
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Question
+
+/** Rama formularza: powrót z pytaniem o niezapisane zmiany, przewijana treść i „Zapisz” zawsze na dole. */
+@Composable
+fun FormScaffold(
+    title: String,
+    changed: Boolean,
+    problem: String?,
+    onBack: () -> Unit,
+    onSave: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    header: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val leave = { if (changed) asking = true else onBack() }
+    BackHandler(enabled = changed) { asking = true }
+    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
+            Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+            if (onDelete != null) TextButton(onDelete) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        header()
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            Arrangement.spacedBy(10.dp), content = content,
+        )
+        if (problem != null) {
+            Text(
+                problem, Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = App.colors.secondary, fontSize = 14.sp,
+                lineHeight = 19.sp, textAlign = TextAlign.Center,
+            )
+        }
+        PillButton("Zapisz", onSave, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = problem == null)
+    }
+    if (asking) {
+        Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }
+    }
+}
+
+/** Mniejszy tekst pod polem: podpowiedź albo ostrzeżenie. */
+@Composable
+fun FieldNote(hint: String?, warning: String?) {
+    val text = warning ?: hint ?: return
+    Text(
+        text, Modifier.padding(horizontal = 16.dp), color = if (warning != null) App.colors.accentInk else App.colors.secondary,
+        fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (warning != null) FontWeight.SemiBold else FontWeight.Normal,
+    )
+}
