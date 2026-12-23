@@ -15,6 +15,9 @@ object Numbers {
 
     fun money(gr: Long): String = decimal(gr, 2)
 
+    /** Kwota w pełnych złotych, do opisów na wykresie. */
+    fun zloty(gr: Long): String = grouped((gr + 50) / 100)
+
     fun litres(ml: Long): String = decimal((ml + 5) / 10, 2)
 
     /** Cena za litr: zwykle dwa miejsca, trzecie tylko wtedy, gdy coś znaczy. */

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -25,12 +26,12 @@ import androidx.compose.ui.unit.sp
 
 private val pill = RoundedCornerShape(50)
 
-/** Największa liczba na ekranie. */
+/** Największa liczba na ekranie; gdy się nie mieści w wierszu, jest pisana mniejszą czcionką. */
 @Composable
 fun BigNumber(text: String, modifier: Modifier = Modifier, size: Int = 58) {
     Text(
-        text, modifier, color = App.colors.ink, fontSize = size.sp, lineHeight = 1.05.em, letterSpacing = (-0.03).em,
-        fontWeight = FontWeight.Light,
+        text, modifier, color = App.colors.ink, autoSize = TextAutoSize.StepBased((size / 2).sp, size.sp, 1.sp), lineHeight = 1.05.em,
+        letterSpacing = (-0.03).em, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false,
     )
 }
 

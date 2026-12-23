@@ -7,7 +7,9 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
 
 @Dao
 abstract class EntryDao {
@@ -97,6 +99,17 @@ abstract class EntryDao {
         deleteItems(id)
         insertItems(entry.itemRows(id))
         return id
+    }
+
+    /** Wszystkie wpisy z pliku albo żaden. Kategorii szuka po nazwie, a brakujące zakłada. */
+    @Transaction
+    open suspend fun addAll(rows: List<CsvRow>) {
+        val ids = currentCategories().associateTo(mutableMapOf()) { it.name.lowercase() to it.id }
+        rows.forEach { row ->
+            val entry = row.entry
+            val name = row.categoryName
+            save(if (entry is Expense && name != null) entry.copy(categoryId = ids.getOrPut(name.lowercase()) { insert(CategoryRow(0, name, false)) }) else entry)
+        }
     }
 
     @Transaction

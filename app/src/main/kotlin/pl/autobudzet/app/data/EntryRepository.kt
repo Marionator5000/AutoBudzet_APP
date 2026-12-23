@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
 import java.time.Instant
 import java.util.Locale
@@ -52,6 +53,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     /** Zastępuje wszystko albo, przy błędzie, nie zmienia niczego. */
     suspend fun replaceAll(snapshot: Snapshot) = changing { dao.replaceAll(snapshot) }
+
+    /** Dodaje wpisy z pliku albo, przy błędzie, nie zmienia niczego. */
+    suspend fun addAll(rows: List<CsvRow>) = changing { dao.addAll(rows) }
 
     private suspend fun isFree(name: String, exceptId: Long?): Boolean =
         name.isNotEmpty() && categories.first().none { it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }

@@ -46,7 +46,7 @@ sealed interface RestoreResult {
     data class Failed(val reason: String) : RestoreResult
 }
 
-/** Stan aplikacji zapisany w telefonie tuż przed odtworzeniem kopii. */
+/** Stan aplikacji zapisany w telefonie tuż przed odtworzeniem kopii albo importem. */
 data class LocalCopy(val name: String, val createdAt: Instant, val entryCount: Int)
 
 /** Kopie na Dysku: wysłanie ze sprawdzeniem, sprzątanie starych i odtwarzanie. */
@@ -121,6 +121,9 @@ class BackupManager(
         }
         replaceWith(bytes).first
     }
+
+    /** Odkłada obecny stan przed importem z pliku; wraca się do niego jak po odtworzeniu. */
+    suspend fun keepOnPhone() = mutex.withLock { putAside() }
 
     /** Zwraca wynik i chwilę, z której pochodzą odtworzone dane. */
     private suspend fun replaceWith(bytes: ByteArray): Pair<RestoreResult, Instant?> {
@@ -197,8 +200,13 @@ class BackupManager(
                 if (settings.driveNeedsConsent) settings.driveNeedsConsent = false
                 return Answer.Ok(value)
             } catch (e: DriveException) {
-                if (e.code != 401 || attempt > 0) return Answer.Failed(describe(e))
+                val noConsent = e.code == 403 && e.reason == "insufficientPermissions"
+                if (!noConsent && (e.code != 401 || attempt > 0)) return Answer.Failed(describe(e))
                 forgetToken(token)
+                if (noConsent) {
+                    settings.driveNeedsConsent = true
+                    return Answer.NeedsConsent
+                }
             }
         }
         error("Nieosiągalne: druga próba zawsze zwraca wynik")

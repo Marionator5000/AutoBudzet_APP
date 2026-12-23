@@ -88,7 +88,7 @@ class HistoryScreenTest {
         open()
         rule.onNodeWithText("Historia").assertIsDisplayed()
         rule.onNodeWithText("Więcej").assertIsDisplayed()
-        rule.onAllNodesWithText("Statystyki").assertCountEquals(0)
+        rule.onNodeWithText("Statystyki").assertIsDisplayed()
         rule.onAllNodesWithText("Terminy").assertCountEquals(0)
     }
 

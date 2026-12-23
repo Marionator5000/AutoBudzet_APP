@@ -2,6 +2,7 @@ package pl.autobudzet.app.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,7 @@ class UpdateViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
+    private var attempt: Job? = null
 
     /** Przy starcie aplikacji. Niepowodzenia pomija milczeniem. */
     fun checkIfDue() {
@@ -76,7 +78,9 @@ class UpdateViewModel(
             return
         }
         _state.value = if (withBackup) UpdateState.BackingUp(release) else UpdateState.Downloading(release)
-        viewModelScope.launch {
+        // Porzucona próba dalej słucha odpowiedzi systemu
+        attempt?.cancel()
+        attempt = viewModelScope.launch {
             if (withBackup) {
                 val problem = when (val result = backup()) {
                     BackupResult.Done, BackupResult.UpToDate, BackupResult.NothingToDo -> null
@@ -105,9 +109,9 @@ class UpdateViewModel(
     fun returned() {
         when (val state = _state.value) {
             is UpdateState.NeedsPermission -> if (installer.isAllowed()) update()
-            // Po zgodzie system zamyka aplikację w kilka sekund; jeśli tego nie zrobił, pytanie zostało porzucone
+            // Po zgodzie system zamyka aplikację w kilkanaście sekund; jeśli tego nie zrobił, pytanie zostało porzucone
             is UpdateState.Installing -> viewModelScope.launch {
-                delay(20_000)
+                delay(60_000)
                 if (_state.value == state) _state.value = UpdateState.Failed(state.release, "Instalacja nie ruszyła. Spróbuj ponownie.")
             }
             else -> checkIfDue()

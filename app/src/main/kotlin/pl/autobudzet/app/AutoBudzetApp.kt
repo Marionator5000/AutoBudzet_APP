@@ -30,9 +30,9 @@ open class AutoBudzetApp : Application() {
     val repository by lazy { EntryRepository(openDatabase(), settings) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val trash by lazy { EntryTrash(repository, scope) }
-    val backupRunner by lazy { BackupRunner(backups, scope) }
+    val backupRunner by lazy { BackupRunner(backups, settings, scope) }
 
-    /** Czy na ekranie jest formularz z niezapisaną treścią. */
+    /** Czy na ekranie jest formularz albo import, którego aktualizacja nie może przerwać. */
     val formOpen = MutableStateFlow(false)
     val backups by lazy { createBackups() }
     private val driveAuth by lazy { DriveAuth(this) }

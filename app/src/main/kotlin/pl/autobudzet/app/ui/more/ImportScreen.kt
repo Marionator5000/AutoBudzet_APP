@@ -1,0 +1,199 @@
+package pl.autobudzet.app.ui.more
+
+import android.database.SQLException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.core.CsvFormat
+import pl.autobudzet.core.CsvRow
+import pl.autobudzet.core.Dates
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.ImportPlan
+import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Service
+import pl.autobudzet.core.planImport
+import pl.autobudzet.core.plural
+import java.io.IOException
+import java.time.LocalDate
+
+sealed interface ImportState {
+    data object Choose : ImportState
+    data class Working(val text: String) : ImportState
+
+    /** Plik jest dobry, ale nic jeszcze nie zapisano. Daty są puste, gdy wszystkie wpisy już są. */
+    data class Preview(
+        val plan: ImportPlan, val newCategories: List<String>,
+        /** Są już jakieś wpisy, więc jest stan, do którego można wrócić. */
+        val canUndo: Boolean,
+        val totalGr: Long = plan.add.sumOf { it.entry.amountGr },
+        val from: LocalDate? = plan.add.minOfOrNull { it.entry.date }, val to: LocalDate? = plan.add.maxOfOrNull { it.entry.date },
+    ) : ImportState
+
+    data class Problems(val list: List<String>) : ImportState
+    data class Done(val count: Int) : ImportState
+}
+
+/** [putAside] zapisuje obecny stan w telefonie, żeby import dało się cofnąć. */
+class ImportViewModel(
+    private val repository: EntryRepository,
+    private val putAside: suspend () -> Unit,
+    private val today: () -> LocalDate = LocalDate::now,
+) : ViewModel() {
+    private val _state = MutableStateFlow<ImportState>(ImportState.Choose)
+    val state: StateFlow<ImportState> = _state
+
+    fun open(read: suspend () -> ByteArray?) {
+        _state.value = ImportState.Working("Czytam plik…")
+        viewModelScope.launch { _state.value = check(read()) }
+    }
+
+    private suspend fun check(bytes: ByteArray?): ImportState {
+        if (bytes == null) return problem("Nie udało się odczytać pliku.")
+        if (bytes.size > MAX_CSV_BYTES) return problem("Plik jest za duży.")
+        val fuel = repository.car.first()?.fuel ?: FuelType.BENZYNA
+        val entries = repository.entries.first()
+        val categories = repository.categories.first()
+        return withContext(Dispatchers.Default) {
+            val result = CsvFormat.read(bytes, fuel, today())
+            when {
+                result.problems.isNotEmpty() -> ImportState.Problems(result.problems)
+                result.rows.isEmpty() -> problem("W pliku nie ma żadnych wpisów.")
+                else -> {
+                    val plan = planImport(result.rows, entries, categories)
+                    val known = categories.map { it.name.lowercase() }
+                    val new = plan.add.mapNotNull { it.categoryName }.distinctBy { it.lowercase() }.filter { it.lowercase() !in known }
+                    ImportState.Preview(plan, new, canUndo = entries.isNotEmpty())
+                }
+            }
+        }
+    }
+
+    fun confirm() {
+        val rows = (_state.value as? ImportState.Preview)?.plan?.add?.takeIf { it.isNotEmpty() } ?: return
+        _state.value = ImportState.Working("Dodaję wpisy…")
+        viewModelScope.launch {
+            _state.value = try {
+                putAside()
+                repository.addAll(rows)
+                ImportState.Done(rows.size)
+            } catch (_: IOException) {
+                problem("Za mało miejsca w telefonie.")
+            } catch (_: SQLException) {
+                problem("Nie udało się dodać wpisów. Twoje wpisy się nie zmieniły.")
+            }
+        }
+    }
+
+    private fun problem(text: String) = ImportState.Problems(listOf(text))
+}
+
+@Composable
+fun ImportScreen(model: ImportViewModel, onBack: () -> Unit, onDone: () -> Unit) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.open { resolver.readCsv(uri) }
+    }
+    // Menedżery plików różnie nazywają typ CSV, więc wybór nie jest zawężony
+    val pick = { picker.launch(arrayOf("*/*")) }
+    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
+        ScreenTitle("Wczytaj z pliku CSV", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp),
+        ) {
+            when (val now = state) {
+                ImportState.Choose -> {
+                    Message("Wybierz plik zapisany przez AutoBudżet. Zanim cokolwiek dodam, pokażę, co jest w środku.")
+                    PillButton("Wybierz plik", pick, Modifier.fillMaxWidth())
+                }
+                is ImportState.Working -> Message(now.text)
+                is ImportState.Preview -> Preview(now, model::confirm, pick)
+                is ImportState.Problems -> {
+                    Message(if (now.list.size == 1) now.list.single() else "W pliku są błędy, więc niczego nie dodałem.")
+                    if (now.list.size > 1) Text(now.list.take(SHOWN).joinToString("\n"), color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
+                    if (now.list.size > SHOWN) Message("i jeszcze ${now.list.size - SHOWN}")
+                    PillButton("Wybierz inny plik", pick, Modifier.fillMaxWidth(), primary = false)
+                }
+                is ImportState.Done -> {
+                    Message("Gotowe. Dodano ${entries(now.count)}.")
+                    PillButton("Przejdź do historii", onDone, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+private const val SHOWN = 20
+
+@Composable
+private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick: () -> Unit) {
+    val plan = preview.plan
+    if (plan.add.isEmpty()) {
+        Message("Wszystkie wpisy z tego pliku już są w aplikacji.")
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            BigNumber("${Numbers.money(preview.totalGr)} zł", size = 48)
+            Message("Razem ${entries(plan.add.size)}, od ${Dates.full(preview.from!!)} do ${Dates.full(preview.to!!)}.")
+        }
+        if (preview.newCategories.isNotEmpty()) Message("Nowe kategorie: ${preview.newCategories.joinToString()}.")
+        PillButton("Dodaj ${entries(plan.add.size)}", onConfirm, Modifier.fillMaxWidth())
+        if (preview.canUndo) Message("Obecny stan odłożę w telefonie. Wrócisz do niego przez „Odtwórz z kopii”.")
+    }
+    PillButton("Wybierz inny plik", onPick, Modifier.fillMaxWidth(), primary = false)
+    if (plan.similar.isNotEmpty()) {
+        Rows("Sprawdź przed dodaniem. Podobne wpisy już są, z tą samą datą i kwotą, ale z innym przebiegiem lub kategorią:", plan.similar)
+    }
+    if (plan.skipped.isNotEmpty()) Rows("Pominę ${entries(plan.skipped.size)}, bo już są w aplikacji:", plan.skipped)
+}
+
+@Composable
+private fun Rows(title: String, rows: List<CsvRow>) {
+    Message(title)
+    Text(rows.take(SHOWN).joinToString("\n", transform = ::describe), color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
+    if (rows.size > SHOWN) Message("i jeszcze ${rows.size - SHOWN}")
+}
+
+/** „21.12.2026, Tankowanie, 268,13 zł” */
+private fun describe(row: CsvRow): String {
+    val what = when (val entry = row.entry) {
+        is Refuel -> "Tankowanie"
+        is Service -> entry.items.joinToString { it.name }
+        is Expense -> row.categoryName.orEmpty()
+    }
+    return "${Dates.full(row.entry.date)}, $what, ${Numbers.money(row.entry.amountGr)} zł"
+}
+
+private fun entries(count: Int) = plural(count, "wpis", "wpisy", "wpisów")
+
+@Composable
+private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp)

@@ -28,15 +28,17 @@ data class AppColors(
     val accent: Color,
     /** Akcent użyty jako tekst lub ikona na tle aplikacji. */
     val accentInk: Color,
+    /** Słupki, które nie są wyróżnione. */
+    val bar: Color,
 )
 
 private val light = AppColors(
     background = Color.White, ink = Color(0xFF1D1626), secondary = Color(0xFF625A6E), surface = Color(0xFFF0ECF4),
-    line = Color(0xFFE2DBE9), accent = Color(0xFFD01F3C), accentInk = Color(0xFFD01F3C),
+    line = Color(0xFFE2DBE9), accent = Color(0xFFD01F3C), accentInk = Color(0xFFD01F3C), bar = Color(0xFFCFC6DA),
 )
 private val dark = AppColors(
     background = Color(0xFF15101C), ink = Color(0xFFF7F3FB), secondary = Color(0xFFB8ADC6), surface = Color(0xFF2C2338),
-    line = Color(0xFF3B3049), accent = Color(0xFFD01F3C), accentInk = Color(0xFFFF8A9B),
+    line = Color(0xFF3B3049), accent = Color(0xFFD01F3C), accentInk = Color(0xFFFF8A9B), bar = Color(0xFF5B4E6C),
 )
 
 private val LocalColors = staticCompositionLocalOf { light }

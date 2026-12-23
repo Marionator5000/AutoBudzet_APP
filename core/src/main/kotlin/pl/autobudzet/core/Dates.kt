@@ -17,6 +17,9 @@ object Dates {
 
     fun month(month: YearMonth): String = "${months[month.monthValue - 1]} ${month.year}"
 
+    /** „sty”, „paź”: trzy litery pod słupkiem wykresu. */
+    fun monthShort(month: YearMonth): String = months[month.monthValue - 1].take(3).lowercase()
+
     fun short(date: LocalDate): String = date.format(short)
 
     fun full(date: LocalDate): String = date.format(full)

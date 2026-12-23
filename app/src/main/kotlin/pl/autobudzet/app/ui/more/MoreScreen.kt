@@ -1,5 +1,7 @@
 package pl.autobudzet.app.ui.more
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,14 +44,20 @@ fun MoreScreen(
     onCar: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
+    export: ExportViewModel,
+    onImport: () -> Unit,
 ) {
     val update by updates.state.collectAsStateWithLifecycle()
+    val exported by export.message.collectAsStateWithLifecycle()
+    val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(export::save) }
     TabScaffold(AppTab.MORE, onTab, add) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)
             MoreRow("Kategorie wydatków", "Dodaj własne", onCategories)
+            MoreRow("Zapisz do pliku CSV", exported ?: "Wszystkie wpisy, do otwarcia w Excelu") { saveTo.launch(export.fileName()) }
+            MoreRow("Wczytaj z pliku CSV", "Dodaje wpisy z pliku do obecnych", onImport)
             MoreRow("Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
             MoreRow("Aktualizacja", updateText(update), updates::checkNow)
         }

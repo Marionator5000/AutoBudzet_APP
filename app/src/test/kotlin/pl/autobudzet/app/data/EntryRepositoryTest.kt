@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Refuel
@@ -165,6 +166,25 @@ class EntryRepositoryTest {
         assertThrows(SQLiteConstraintException::class.java) { runBlocking { repo.replaceAll(broken) } }
         assertEquals(listOf(refuel.copy(id = id)), entries())
         assertEquals("Moje auto", repo.car.first()!!.name)
+        assertEquals(8, repo.categories.first().size)
+    }
+
+    @Test fun `import dodaje wpisy i brakujące kategorie, a znane rozpoznaje mimo wielkości liter`() = runBlocking {
+        repo.save(refuel)
+        repo.addAll(
+            listOf(CsvRow(expense.copy(categoryId = 0), "MYJNIA"), CsvRow(expense.copy(categoryId = 0), "Akcesoria"), CsvRow(expense.copy(categoryId = 0), "akcesoria"), CsvRow(service, null)),
+        )
+        assertEquals(5, entries().size)
+        val own = repo.categories.first().single { !it.builtIn }
+        assertEquals("Akcesoria", own.name)
+        assertEquals(listOf(3L, own.id, own.id), entries().filterIsInstance<Expense>().map { it.categoryId })
+        assertEquals("import czeka na kopię", now, settings.dirtySince)
+    }
+
+    @Test fun `błąd w połowie importu nie zostawia części wpisów`() = runBlocking {
+        val result = runCatching { repo.addAll(listOf(CsvRow(expense.copy(categoryId = 0), "Akcesoria"), CsvRow(refuel.copy(carId = 99), null))) }
+        assertTrue(result.isFailure)
+        assertEquals(emptyList<Entry>(), entries())
         assertEquals(8, repo.categories.first().size)
     }
 

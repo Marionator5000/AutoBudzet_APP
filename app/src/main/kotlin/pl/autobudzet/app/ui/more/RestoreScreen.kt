@@ -49,7 +49,7 @@ data class RestoreChoice(val id: String, val createdAt: Instant, val entryCount:
 sealed interface RestoreState {
     /** Trwa szukanie kopii albo odtwarzanie. */
     data class Working(val text: String) : RestoreState
-    data object NeedsConsent : RestoreState
+    data class NeedsConsent(val local: List<RestoreChoice> = emptyList()) : RestoreState
     data class Choose(val files: List<RestoreChoice>) : RestoreState
 
     /** W aplikacji są już wpisy, więc zastąpienie wymaga potwierdzenia. */
@@ -74,7 +74,7 @@ class RestoreViewModel(
         _state.value = RestoreState.Working("Szukam kopii na Dysku…")
         viewModelScope.launch {
             val local = withContext(Dispatchers.IO) { backups.localCopies() }
-                .map { RestoreChoice(it.name, it.createdAt, it.entryCount, "Stan sprzed odtworzenia, z telefonu", local = true) }
+                .map { RestoreChoice(it.name, it.createdAt, it.entryCount, "Stan z telefonu, sprzed odtworzenia lub importu", local = true) }
             _state.value = when (val list = backups.list()) {
                 is BackupList.Ok ->
                     if (list.files.isEmpty()) {
@@ -82,7 +82,7 @@ class RestoreViewModel(
                     } else {
                         RestoreState.Choose(list.files.map { it.toChoice() } + local)
                     }
-                BackupList.NeedsConsent -> RestoreState.NeedsConsent
+                BackupList.NeedsConsent -> RestoreState.NeedsConsent(local)
                 is BackupList.Failed -> RestoreState.Problem(list.reason, local)
             }
         }
@@ -92,6 +92,7 @@ class RestoreViewModel(
         val files = when (val state = _state.value) {
             is RestoreState.Choose -> state.files
             is RestoreState.Problem -> state.local
+            is RestoreState.NeedsConsent -> state.local
             else -> return
         }
         viewModelScope.launch {
@@ -117,7 +118,7 @@ class RestoreViewModel(
             RestoreResult.Done -> RestoreState.Done
             RestoreResult.TooNew -> RestoreState.Problem("Ta kopia pochodzi z nowszej wersji. Zaktualizuj aplikację.")
             RestoreResult.Damaged -> RestoreState.Problem("Ta kopia jest uszkodzona. Wybierz inną. Twoje wpisy się nie zmieniły.")
-            RestoreResult.NeedsConsent -> RestoreState.NeedsConsent
+            RestoreResult.NeedsConsent -> RestoreState.NeedsConsent()
             is RestoreResult.Failed -> RestoreState.Problem(result.reason)
         }
     }
@@ -135,9 +136,10 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
         ) {
             when (val now = state) {
                 is RestoreState.Working -> Message(now.text)
-                RestoreState.NeedsConsent -> {
+                is RestoreState.NeedsConsent -> {
                     Message("Połącz aplikację z kontem Google, na którym są kopie.")
                     PillButton("Połącz z Dyskiem", connect, Modifier.fillMaxWidth())
+                    if (now.local.isNotEmpty()) Files(now.local, model::pick)
                 }
                 is RestoreState.Problem -> {
                     Message(now.text)

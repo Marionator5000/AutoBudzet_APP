@@ -55,7 +55,10 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         // Zrzuty ekranów z testów trafiają do app/build/zrzuty
-        all { it.systemProperty("roborazzi.test.record", "true") }
+        all {
+            it.systemProperty("roborazzi.test.record", "true")
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        }
     }
 
     buildFeatures {

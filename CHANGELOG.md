@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.006
+
+- Zakładka „Statystyki”: miesiąc, rok albo dowolny zakres dat.
+- Suma kosztów, średnie spalanie, koszt kilometra i przejechane kilometry.
+- Wykresy: koszty miesięczne, spalanie, cena paliwa i podział wydatków.
+- Zapis wszystkich wpisów do pliku CSV, który otwiera się w Excelu.
+- Wczytywanie wpisów z pliku CSV z podglądem; powtórzone wpisy są pomijane.
+
 ## 0.005
 
 - Duże koło z plusem i krótka lista najczęstszych wpisów.

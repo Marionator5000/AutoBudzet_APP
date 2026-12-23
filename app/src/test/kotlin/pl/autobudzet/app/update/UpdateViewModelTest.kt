@@ -42,11 +42,17 @@ class UpdateViewModelTest {
         var allowed = true
         var installed: File? = null
         var error: String? = null
+        var running = 0
         val gate = CompletableDeferred<Unit>()
         override fun isAllowed() = allowed
         override suspend fun install(apk: File): String? {
             installed = apk
-            if (error == null) gate.await()
+            running++
+            try {
+                if (error == null) gate.await()
+            } finally {
+                running--
+            }
             return error
         }
     }
@@ -217,7 +223,9 @@ class UpdateViewModelTest {
         model.update()
         model.returned()
         assertEquals(UpdateState.Installing(release), model.state.value)
-        advanceTimeBy(21_000)
+        advanceTimeBy(61_000)
         assertEquals(UpdateState.Failed(release, "Instalacja nie ruszyła. Spróbuj ponownie."), model.state.value)
+        model.update()
+        assertEquals("ponowienie kończy poprzednią próbę", 1, installer.running)
     }
 }

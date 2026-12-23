@@ -31,12 +31,18 @@ import pl.autobudzet.app.ui.more.BackupViewModel
 import pl.autobudzet.app.ui.more.CarScreen
 import pl.autobudzet.app.ui.more.CarViewModel
 import pl.autobudzet.app.ui.more.CategoriesScreen
+import pl.autobudzet.app.ui.more.ExportViewModel
+import pl.autobudzet.app.ui.more.ImportScreen
+import pl.autobudzet.app.ui.more.ImportViewModel
 import pl.autobudzet.app.ui.more.MoreScreen
 import pl.autobudzet.app.ui.more.RestoreScreen
 import pl.autobudzet.app.ui.more.RestoreViewModel
+import pl.autobudzet.app.ui.more.writeCsv
 import pl.autobudzet.app.ui.more.UpdateBanner
 import pl.autobudzet.app.ui.start.DriveProbeScreen
 import pl.autobudzet.app.ui.start.StartScreen
+import pl.autobudzet.app.ui.stats.StatsScreen
+import pl.autobudzet.app.ui.stats.StatsViewModel
 import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
@@ -45,6 +51,8 @@ import pl.autobudzet.core.Service
 import java.time.LocalDate
 
 @Serializable internal object HistoryRoute
+
+@Serializable internal object StatsRoute
 
 @Serializable internal object MoreRoute
 
@@ -56,6 +64,8 @@ import java.time.LocalDate
 @Serializable internal data class CarRoute(val first: Boolean)
 
 @Serializable internal object CategoriesRoute
+
+@Serializable internal object ImportRoute
 
 @Serializable internal object DriveRoute
 
@@ -74,7 +84,7 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
-            app.formOpen.value = entry.destination.hasRoute<EntryRoute>() || entry.destination.hasRoute<CarRoute>()
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -112,11 +122,17 @@ fun AppNav(app: AutoBudzetApp) {
                 onDelete = id?.let { { app.trash.delete(it); nav.popBackStack() } },
             )
         }
+        composable<StatsRoute> {
+            val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository) }
+            val state by model.state.collectAsStateWithLifecycle()
+            StatsScreen(state, LocalDate.now(), model, onTab = { nav.openTab(it) }, add = add)
+        }
         composable<MoreRoute> {
             MoreScreen(
                 updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
                 onTab = { nav.openTab(it) }, add = add, onCar = { nav.navigate(CarRoute(first = false)) },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
+                export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
         composable<CarRoute> { entry ->
@@ -132,6 +148,9 @@ fun AppNav(app: AutoBudzetApp) {
             RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<CategoriesRoute> { CategoriesScreen(app.repository) { nav.popBackStack() } }
+        composable<ImportRoute> {
+            ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone) }, onBack = { nav.popBackStack() }) { nav.startOver() }
+        }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
     }
 }
@@ -141,6 +160,7 @@ private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.i
 
 private fun NavController.openTab(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> navigate(HistoryRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
+    AppTab.STATS -> navigate(StatsRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
     AppTab.MORE -> navigate(MoreRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
 }
 

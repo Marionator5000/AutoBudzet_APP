@@ -24,6 +24,7 @@ import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.DriveApi
+import pl.autobudzet.app.drive.backupStamp
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.PillButton
@@ -37,7 +38,7 @@ data class BackupUiState(val last: Instant? = null, val needsConsent: Boolean = 
 
 class BackupViewModel(private val runner: BackupRunner, settings: SettingsStore, val token: suspend () -> AuthResult) : ViewModel() {
     val state: StateFlow<BackupUiState> = combine(settings.changes, runner.state) { _, run ->
-        BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent, run.busy, run.message)
+        BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent, run.busy, run.message.takeIf { run.after == settings.backupStamp })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent))
 
     fun backUpNow() = runner.start()

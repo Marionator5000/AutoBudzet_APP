@@ -159,8 +159,12 @@ class BackupManagerTest {
         drive.failWith = 403
         drive.failReason = "storageQuotaExceeded"
         assertEquals(BackupResult.Failed("Na Dysku Google brakuje miejsca."), backup())
+        drive.failReason = "accessNotConfigured"
+        assertEquals(BackupResult.Failed("Dysk Google odmówił dostępu (accessNotConfigured)."), backup())
+        assertEquals(false, settings.driveNeedsConsent)
         drive.failReason = "insufficientPermissions"
-        assertEquals(BackupResult.Failed("Dysk Google odmówił dostępu (insufficientPermissions)."), backup())
+        assertEquals("trzeba połączyć ponownie", BackupResult.NeedsConsent, backup())
+        assertEquals(true, settings.driveNeedsConsent)
         drive.failReason = null
         assertEquals(BackupResult.Failed("Dysk Google odmówił dostępu."), backup())
     }
