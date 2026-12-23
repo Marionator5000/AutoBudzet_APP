@@ -16,21 +16,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
-import pl.autobudzet.app.drive.BackupManager
-import pl.autobudzet.app.drive.BackupResult
+import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.DriveApi
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.PillButton
-import pl.autobudzet.core.BackupKind
 import pl.autobudzet.core.Dates
 import java.time.Instant
 import java.time.LocalDate
@@ -39,33 +35,12 @@ import java.time.ZoneId
 
 data class BackupUiState(val last: Instant? = null, val needsConsent: Boolean = false, val busy: Boolean = false, val message: String? = null)
 
-class BackupViewModel(
-    private val backups: BackupManager,
-    private val settings: SettingsStore,
-    val token: suspend () -> AuthResult,
-) : ViewModel() {
-    private val busy = MutableStateFlow(false)
-    private val message = MutableStateFlow<String?>(null)
-
-    val state: StateFlow<BackupUiState> = combine(settings.changes, busy, message) { _, busy, message ->
-        BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent, busy, message)
+class BackupViewModel(private val runner: BackupRunner, settings: SettingsStore, val token: suspend () -> AuthResult) : ViewModel() {
+    val state: StateFlow<BackupUiState> = combine(settings.changes, runner.state) { _, run ->
+        BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent, run.busy, run.message)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent))
 
-    fun backUpNow() {
-        if (busy.value) return
-        busy.value = true
-        message.value = null
-        viewModelScope.launch {
-            message.value = when (val result = backups.backup(BackupKind.DZIENNA, force = true)) {
-                BackupResult.Done -> "Kopia gotowa."
-                BackupResult.UpToDate -> "Nic się nie zmieniło, kopia jest aktualna."
-                BackupResult.NothingToDo -> "Nie ma jeszcze wpisów do skopiowania."
-                BackupResult.NeedsConsent -> "Połącz aplikację z Dyskiem Google, żeby robić kopie."
-                is BackupResult.Failed -> result.reason
-            }
-            busy.value = false
-        }
-    }
+    fun backUpNow() = runner.start()
 }
 
 fun moment(at: Instant): String = Dates.moment(LocalDateTime.ofInstant(at, ZoneId.systemDefault()), LocalDate.now())

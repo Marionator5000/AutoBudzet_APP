@@ -24,14 +24,14 @@ import java.time.LocalDate
 fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
     val form = state.form
     FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, big = true)
-    FieldNote(state.odometerHint, state.odometerWarning)
+    OdometerNote(state.odometerHint, state.odometerNotice)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(state, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
+        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
         NumberField(state, RefuelField.AMOUNT, "Kwota, zł", on, Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NumberField(state, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
         NumberField(state, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
-        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
     }
     FieldNote(state.amountNote, warning = null)
     FieldBox("Stacja", form.station, on::setStation, placeholder = "opcjonalnie", last = true)

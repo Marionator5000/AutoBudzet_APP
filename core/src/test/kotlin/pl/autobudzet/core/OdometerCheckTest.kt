@@ -77,4 +77,8 @@ class OdometerCheckTest {
     @Test
     fun `błąd jest ważniejszy niż informacja o dawnym wpisie`() =
         assertEquals(OdometerWarning.BelowPrevious(83056), check(82000, "11-20"))
+
+    @Test
+    fun `za duży skok ostrzega także względem wpisu z tego samego dnia`() =
+        assertEquals(OdometerWarning.TooFar(10000, 1), OdometerCheck.check(90100, day("12-21"), null, listOf(refuel(1, "12-21", 80100))))
 }

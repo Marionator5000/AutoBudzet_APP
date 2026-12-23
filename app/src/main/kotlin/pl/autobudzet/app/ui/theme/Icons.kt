@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Refuel
@@ -28,6 +29,12 @@ object AppIcons {
     val Back = icon("M15 4l-8 8 8 8", 2.5f)
     val Forward = icon("M9 5l7 7-7 7", 2.2f)
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
+
+    fun of(kind: EntryKind, categoryId: Long?): ImageVector = when (kind) {
+        EntryKind.REFUEL -> Pump
+        EntryKind.SERVICE -> Wrench
+        EntryKind.EXPENSE -> byCategory[categoryId] ?: Tag
+    }
 
     fun of(entry: Entry): ImageVector = when (entry) {
         is Refuel -> Pump

@@ -22,8 +22,8 @@ import java.time.Instant
 
 data class DriveFile(val id: String, val name: String, val kind: BackupKind, val createdAt: Instant, val md5: String, val entryCount: Int?)
 
-/** [code] to kod odpowiedzi Dysku albo null, gdy nie było odpowiedzi albo nie dało się jej odczytać. */
-class DriveException(val code: Int?, cause: Throwable? = null) :
+/** [reason] to powód podany przez Google, np. storageQuotaExceeded. [code] to kod odpowiedzi Dysku albo null, gdy nie było odpowiedzi albo nie dało się jej odczytać. */
+class DriveException(val code: Int?, cause: Throwable? = null, val reason: String? = null) :
     IOException(if (code == null) "Brak połączenia z Dyskiem" else "Dysk odpowiedział błędem $code", cause)
 
 /** Dysk Google v3. Zakres drive.file: widzi tylko pliki utworzone przez tę aplikację. */
@@ -97,7 +97,7 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     private suspend fun call(token: String, request: Request.Builder): ByteArray = withContext(Dispatchers.IO) {
         try {
             http.newCall(request.header("Authorization", "Bearer $token").build()).execute().use { response ->
-                if (!response.isSuccessful) throw DriveException(response.code)
+                if (!response.isSuccessful) throw DriveException(response.code, reason = reason(response.body.string()))
                 response.body.bytes()
             }
         } catch (e: DriveException) {
@@ -107,8 +107,23 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
         }
     }
 
+    private fun reason(body: String): String? = try {
+        json.decodeFromString<ErrorDto>(body).error.errors.firstOrNull()?.reason
+    } catch (_: SerializationException) {
+        null
+    }
+
     private fun url(path: String, build: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         baseUrl.newBuilder().addPathSegments(path).apply(build).build()
+
+    @Serializable
+    private class ErrorDto(val error: Details) {
+        @Serializable
+        class Details(val errors: List<Item> = emptyList())
+
+        @Serializable
+        class Item(val reason: String? = null)
+    }
 
     @Serializable
     private class FolderDto(val id: String)

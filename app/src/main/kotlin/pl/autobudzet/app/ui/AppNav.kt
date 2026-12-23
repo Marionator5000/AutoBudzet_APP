@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,6 +16,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.AutoBudzetApp
@@ -40,6 +42,7 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Service
+import java.time.LocalDate
 
 @Serializable internal object HistoryRoute
 
@@ -57,7 +60,7 @@ import pl.autobudzet.core.Service
 @Serializable internal object DriveRoute
 
 /** [id] równe 0 to nowy wpis. */
-@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long)
+@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null)
 
 @Composable
 fun AppNav(app: AutoBudzetApp) {
@@ -75,6 +78,10 @@ fun AppNav(app: AutoBudzetApp) {
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
+    val quick by remember {
+        combine(app.repository.entries, app.repository.categories) { entries, categories -> quickAdds(entries, categories, LocalDate.now()) }
+    }.collectAsStateWithLifecycle(emptyList())
+    val add = AddMenu(quick) { nav.navigate(EntryRoute(it.kind, 0, it.categoryId)) { launchSingleTop = true } }
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
@@ -82,7 +89,7 @@ fun AppNav(app: AutoBudzetApp) {
             val deleted by app.trash.last.collectAsStateWithLifecycle()
             HistoryScreen(
                 state,
-                onAdd = { nav.navigate(EntryRoute(EntryKind.REFUEL, 0)) { launchSingleTop = true } },
+                add = add,
                 onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
                 onTab = { nav.openTab(it) },
                 deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
@@ -97,7 +104,7 @@ fun AppNav(app: AutoBudzetApp) {
                 model = { kind ->
                     when (kind) {
                         EntryKind.REFUEL -> viewModel(key = kind.name) { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
-                        EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id) }
+                        EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId) }
                         EntryKind.SERVICE -> viewModel(key = kind.name) { ServiceViewModel(createSavedStateHandle(), app.repository, id) }
                     }
                 },
@@ -107,7 +114,8 @@ fun AppNav(app: AutoBudzetApp) {
         }
         composable<MoreRoute> {
             MoreScreen(
-                updates, viewModel { BackupViewModel(app.backups, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) }, { nav.openTab(it) }, onCar = { nav.navigate(CarRoute(first = false)) },
+                updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
+                onTab = { nav.openTab(it) }, add = add, onCar = { nav.navigate(CarRoute(first = false)) },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
             )
         }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,9 +31,8 @@ import pl.autobudzet.core.VersionNumber
 fun UpdateBanner(model: UpdateViewModel, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(model) { model.checkIfDue() }
     LifecycleResumeEffect(model) {
-        model.permissionMayHaveChanged()
+        model.returned()
         onPauseOrDispose { }
     }
     UpdateBanner(state, model::update, model::updateWithoutBackup, {

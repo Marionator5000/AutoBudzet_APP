@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
 import java.time.LocalDate
 
@@ -31,7 +32,10 @@ data class ExpenseUiState(
     val changed: Boolean = false,
     val categories: List<Category> = emptyList(),
     val categoryProblem: String? = null,
-    val odometerWarning: String? = null,
+    val odometerHint: String? = null,
+    val odometerNotice: OdometerNotice? = null,
+    /** Opisy użyte wcześniej w wybranej kategorii. */
+    val descriptions: List<String> = emptyList(),
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
 ) {
@@ -51,17 +55,20 @@ class ExpenseViewModel(
     saved: SavedStateHandle,
     private val repository: EntryRepository,
     private val entryId: Long?,
+    private val presetCategory: Long? = null,
     private val today: () -> LocalDate = LocalDate::now,
 ) : FormViewModel<ExpenseForm>(saved, ExpenseForm.serializer()), ExpenseInput {
     private val categoryProblem = MutableStateFlow<String?>(null)
 
     val state: StateFlow<ExpenseUiState> = combine(
-        form, repository.entries, repository.categories, categoryProblem, saving,
-    ) { form, entries, categories, categoryProblem, saving ->
+        form, combine(repository.entries, repository.car, ::Pair), repository.categories, categoryProblem, saving,
+    ) { form, (entries, car), categories, categoryProblem, saving ->
         if (form == null) return@combine ExpenseUiState(ExpenseForm(today().toString()))
         ExpenseUiState(
             form = form, ready = true, changed = isChanged(form), categories = categories, categoryProblem = categoryProblem,
-            odometerWarning = OdometerInput.warning(OdometerInput.parse(form.odometer), LocalDate.parse(form.date), entryId, entries),
+            odometerHint = OdometerInput.hint(OdometerInput.parse(form.odometer), LocalDate.parse(form.date), entryId, entries),
+            odometerNotice = OdometerInput.notice(OdometerInput.parse(form.odometer), LocalDate.parse(form.date), entryId, entries, car),
+            descriptions = form.categoryId?.let { Frequent.descriptions(entries, it) }.orEmpty(),
             problem = problem(form), save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(today().toString())))
@@ -70,7 +77,7 @@ class ExpenseViewModel(
         start {
             val expense = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Expense
             expense?.run { ExpenseForm(date.toString(), Numbers.money(amountGr), categoryId, odometerKm?.toString().orEmpty(), description.orEmpty()) }
-                ?: ExpenseForm(today().toString())
+                ?: ExpenseForm(today().toString(), categoryId = presetCategory)
         }
     }
 

@@ -40,6 +40,8 @@ fun FormScaffold(
     changed: Boolean,
     problem: String?,
     blocked: Boolean,
+    /** Powód, dla którego przed zapisem trzeba zapytać; null, gdy wszystko wygląda dobrze. */
+    doubt: String?,
     onBack: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -47,6 +49,7 @@ fun FormScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
+    var doubting by rememberSaveable { mutableStateOf(false) }
     val leave = { if (changed) asking = true else onBack() }
     BackHandler(enabled = changed) { asking = true }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().imePadding()) {
@@ -66,7 +69,10 @@ fun FormScaffold(
                 lineHeight = 19.sp, textAlign = TextAlign.Center,
             )
         }
-        PillButton("Zapisz", onSave, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
+        PillButton("Zapisz", { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
+    }
+    if (doubting && doubt != null) {
+        Question("Zapisać taki przebieg?", doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }
     }
     if (asking) {
         Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }
@@ -74,6 +80,9 @@ fun FormScaffold(
 }
 
 /** Mniejszy tekst pod polem: podpowiedź albo ostrzeżenie. */
+@Composable
+fun OdometerNote(hint: String?, notice: OdometerNotice?) = FieldNote(hint, notice?.text)
+
 @Composable
 fun FieldNote(hint: String?, warning: String?) {
     val text = warning ?: hint ?: return

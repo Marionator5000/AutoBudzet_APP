@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.005
+
+- Duże koło z plusem i krótka lista najczęstszych wpisów.
+- Przebieg, data i kwota zawsze w tym samym miejscu, na górze każdego formularza.
+- Pozycje serwisu i opisy wydatków do dotknięcia zamiast wpisywania.
+- Ostrzeżenia o za małym, za dużym i dawnym przebiegu; przy podejrzanym aplikacja pyta przed zapisem.
+- Kopia na żądanie nie przerywa się po wyjściu z „Więcej”.
+
 ## 0.004
 
 - Kopia na Dysku Google: codziennie sama, na żądanie i przed każdą aktualizacją.

@@ -197,17 +197,18 @@ class BackupManager(
                 if (settings.driveNeedsConsent) settings.driveNeedsConsent = false
                 return Answer.Ok(value)
             } catch (e: DriveException) {
-                if (e.code != 401 || attempt > 0) return Answer.Failed(describe(e.code))
+                if (e.code != 401 || attempt > 0) return Answer.Failed(describe(e))
                 forgetToken(token)
             }
         }
         error("Nieosiągalne: druga próba zawsze zwraca wynik")
     }
 
-    private fun describe(code: Int?): String = when (code) {
-        null -> "Brak połączenia z internetem."
-        403 -> "Dysk Google odmówił. Sprawdź, czy jest na nim wolne miejsce."
-        else -> "Dysk Google odpowiedział błędem $code. Spróbuj później."
+    private fun describe(e: DriveException): String = when {
+        e.code == null -> "Brak połączenia z internetem."
+        e.reason == "storageQuotaExceeded" -> "Na Dysku Google brakuje miejsca."
+        e.code == 403 -> "Dysk Google odmówił dostępu${e.reason?.let { " ($it)" }.orEmpty()}."
+        else -> "Dysk Google odpowiedział błędem ${e.code}. Spróbuj później."
     }
 
     private fun write(snapshot: Snapshot, at: Instant) =

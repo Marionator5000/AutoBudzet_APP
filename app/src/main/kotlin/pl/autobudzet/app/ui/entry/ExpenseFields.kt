@@ -27,7 +27,12 @@ import java.time.LocalDate
 fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput) {
     val form = state.form
     var naming by rememberSaveable { mutableStateOf(false) }
-    FieldBox("Kwota, zł", form.amount, on::setAmount, keyboard = KeyboardType.Decimal, big = true)
+    FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, placeholder = "opcjonalnie", big = true)
+    OdometerNote(state.odometerHint, state.odometerNotice)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
+        FieldBox("Kwota, zł", form.amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal)
+    }
     SectionTitle("Kategoria")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.categories.forEach { category ->
@@ -37,12 +42,8 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput) {
         Chip("+ Własna", selected = false) { naming = true }
     }
     FieldNote(hint = null, warning = state.categoryProblem)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie")
-    }
-    FieldNote(hint = null, warning = state.odometerWarning)
     FieldBox("Opis", form.description, on::setDescription, placeholder = "opcjonalnie", last = true)
+    Suggestions(state.descriptions.filter { it != form.description }.take(4), form.description, on::setDescription)
     if (naming) {
         NameQuestion("Nowa kategoria", "Nazwa kategorii", "", "Dodaj", onDone = { on.addCategory(it); naming = false }) { naming = false }
     }

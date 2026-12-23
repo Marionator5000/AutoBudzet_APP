@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -30,11 +29,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
-import pl.autobudzet.app.ui.theme.AppTabs
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BackupNotice
@@ -49,7 +49,7 @@ import pl.autobudzet.core.Refuel
 @Composable
 fun HistoryScreen(
     state: HistoryState?,
-    onAdd: () -> Unit,
+    add: AddMenu,
     onOpen: (Entry) -> Unit,
     onTab: (AppTab) -> Unit = {},
     deleted: Entry? = null,
@@ -57,32 +57,25 @@ fun HistoryScreen(
     onUndoExpired: (Entry) -> Unit = {},
     banner: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
-        AppTabs(AppTab.HISTORY, onTab, Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp))
-        Box(Modifier.weight(1f)) {
-            if (state != null) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
-                    item { Box(Modifier.padding(top = 12.dp)) { banner() } }
-                    if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { onTab(AppTab.MORE) } }
-                    item {
-                        Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
-                            Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                            BigNumber("${Numbers.money(state.current.totalGr)} zł")
-                        }
+    TabScaffold(AppTab.HISTORY, onTab, add, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
+        if (state != null) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
+                item { Box(Modifier.padding(top = 12.dp)) { banner() } }
+                if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { onTab(AppTab.MORE) } }
+                item {
+                    Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+                        Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        BigNumber("${Numbers.money(state.current.totalGr)} zł")
                     }
-                    if (state.isEmpty) item { EmptyHistory() }
-                    rows(state.current, onOpen)
-                    state.earlier.forEach { month ->
-                        item { MonthHeader(month) }
-                        rows(month, onOpen)
-                    }
+                }
+                if (state.isEmpty) item { EmptyHistory() }
+                rows(state.current, onOpen)
+                state.earlier.forEach { month ->
+                    item { MonthHeader(month) }
+                    rows(month, onOpen)
                 }
             }
         }
-        if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired)
-        PillButton(
-            "Dodaj wpis", onAdd, Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 16.dp), icon = AppIcons.Plus,
-        )
     }
 }
 

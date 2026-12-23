@@ -70,4 +70,19 @@ class ExpenseViewModelTest : FormTest() {
         assertEquals(LocalDate.of(2026, 12, 14).toString(), state.form.date)
         assertFalse(state.changed)
     }
+
+    @Test fun `kategoria wybrana z listy jest zaznaczona i nie liczy się jako zmiana`() {
+        val model = ExpenseViewModel(SavedStateHandle(), repo, null, presetCategory = 3) { today }
+        val state = model.state.await { it.ready }
+        assertEquals(3L, state.form.categoryId)
+        assertFalse(state.changed)
+    }
+
+    @Test fun `podpowiada opisy użyte w tej kategorii`() {
+        model().apply { setAmount("12"); setCategory(2); setDescription("Lotnisko"); now(); save() }.state.await { it.save == EntrySaveState.Saved }
+        val next = model()
+        assertEquals(emptyList<String>(), next.now().descriptions)
+        next.setCategory(2)
+        assertEquals(listOf("Lotnisko"), next.now().descriptions)
+    }
 }

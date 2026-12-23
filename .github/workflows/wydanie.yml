@@ -19,12 +19,12 @@ jobs:
   wydanie:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Czy jest co wydać
         id: numer
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           kod=$(sed -n 's/^versionCode=//p' version.properties | tr -d '[:space:]')
           numer=$(printf '%d.%03d' $((kod / 1000)) $((kod % 1000)))
@@ -45,6 +45,9 @@ jobs:
         if: steps.numer.outputs.wydaj == 'tak'
         with:
           cache-read-only: true
+      - name: Testy, jeszcze bez klucza
+        if: steps.numer.outputs.wydaj == 'tak'
+        run: ./gradlew :core:test :app:testDebugUnitTest
       - name: Klucz podpisu
         if: steps.numer.outputs.wydaj == 'tak'
         env:
@@ -55,14 +58,16 @@ jobs:
             echo "::error::Brakuje sekretu KEYSTORE_BASE64 lub KEYSTORE_PASSWORD"; exit 1
           fi
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/autobudzet.jks"
-      - name: Testy i podpisany APK
+      - name: Podpisany APK
         if: steps.numer.outputs.wydaj == 'tak'
         env:
           AUTOBUDZET_KEYSTORE: ${{ runner.temp }}/autobudzet.jks
           AUTOBUDZET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache
+        run: ./gradlew :app:assembleRelease --no-configuration-cache
       - name: Wydanie na GitHubie
         if: steps.numer.outputs.wydaj == 'tak'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           numer=${{ steps.numer.outputs.numer }}
           apk="$RUNNER_TEMP/AutoBudzet-$numer.apk"

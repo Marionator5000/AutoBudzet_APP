@@ -24,6 +24,7 @@ class FakeDrive : Dispatcher() {
     var now: Instant = Instant.parse("2026-12-23T08:00:00Z")
     var pageSize = 100
     var failWith: Int? = null
+    var failReason: String? = null
     var dropConnectionOnUpload = false
     var corruptUploads = false
     var garbage = false
@@ -35,7 +36,10 @@ class FakeDrive : Dispatcher() {
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (request.headers["Authorization"] != "Bearer token") return MockResponse(code = 401)
-        failWith?.let { return MockResponse(code = it) }
+        failWith?.let { code ->
+            val body = failReason?.let { """{"error":{"code":$code,"errors":[{"reason":"$it"}]}}""" }.orEmpty()
+            return MockResponse(code = code, body = body)
+        }
         if (garbage) return MockResponse(body = "<html>Zaloguj się do sieci</html>")
         val path = request.url.encodedPath
         val id = path.substringAfterLast('/')

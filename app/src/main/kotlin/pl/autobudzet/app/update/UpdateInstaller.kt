@@ -38,6 +38,10 @@ class UpdateInstaller(private val context: Context) : ApkInstaller {
             status.await()
         } catch (e: IOException) {
             "Nie udało się przygotować instalacji: ${e.message}"
+        } catch (e: SecurityException) {
+            "Telefon nie pozwolił na instalację: ${e.message}"
+        } catch (e: IllegalStateException) {
+            "Nie udało się przygotować instalacji: ${e.message}"
         } finally {
             context.unregisterReceiver(receiver)
         }

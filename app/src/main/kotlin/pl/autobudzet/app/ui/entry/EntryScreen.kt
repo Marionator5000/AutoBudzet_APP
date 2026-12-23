@@ -42,7 +42,7 @@ fun EntryScreen(
     }
 
     @Composable
-    fun form(ready: Boolean, problem: String?, save: EntrySaveState, onSave: () -> Unit, fields: @Composable () -> Unit) {
+    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, fields: @Composable () -> Unit) {
         LaunchedEffect(save) {
             if (save != EntrySaveState.Saved) return@LaunchedEffect
             val unfinished = unsaved.entries.find { (other, dirty) -> other != kind && dirty }?.key
@@ -55,7 +55,7 @@ fun EntryScreen(
             }
         }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, unsaved.values.any { it }, message, blocked = !ready || problem != null, onLeave, onSave, askDelete, header) {
+        FormScaffold(title, unsaved.values.any { it }, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, askDelete, header) {
             FieldNote(note, warning = null)
             if (ready) fields()
         }
@@ -64,15 +64,15 @@ fun EntryScreen(
     when (val model = open.getValue(kind)) {
         is RefuelViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.problem, state.save, model::save) { RefuelFields(state, today, model) }
+            form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { RefuelFields(state, today, model) }
         }
         is ExpenseViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.problem, state.save, model::save) { ExpenseFields(state, today, model) }
+            form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ExpenseFields(state, today, model) }
         }
         is ServiceViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.problem, state.save, model::save) { ServiceFields(state, today, model) }
+            form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ServiceFields(state, today, model) }
         }
     }
     if (deleting && onDelete != null) {

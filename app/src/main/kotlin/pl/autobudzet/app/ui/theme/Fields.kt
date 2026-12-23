@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -84,7 +85,9 @@ fun FieldBox(
         ),
         decorator = { input ->
             FieldFrame(label, big, error) {
-                if (value.isEmpty()) Text(computed ?: placeholder, style = style, color = if (computed != null) App.colors.ink else App.colors.secondary)
+                if (value.isEmpty()) {
+                    if (computed != null) Text(computed, style = style) else Text(placeholder, style = fieldText(false), color = App.colors.secondary)
+                }
                 input()
             }
         },
@@ -125,7 +128,10 @@ private fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextF
 @Composable
 fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Box(modifier.clip(fieldShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }) {
+    Box(
+        modifier.clip(fieldShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }
+            .semantics { contentDescription = label; stateDescription = Dates.full(date) },
+    ) {
         FieldFrame(label, big = false, error = false) { Text(Dates.full(date), style = fieldText(false)) }
     }
     if (open) {
@@ -146,6 +152,14 @@ fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (Local
             },
             dismissButton = { TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) } },
         ) { DatePicker(picker, showModeToggle = false) }
+    }
+}
+
+/** Wartość policzona przez aplikację, w tym samym wyglądzie co pole, ale bez wpisywania. */
+@Composable
+fun ValueBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Box(modifier.semantics(mergeDescendants = true) { contentDescription = label; stateDescription = value }) {
+        FieldFrame(label, big = false, error = false) { Text(value, style = fieldText(false), maxLines = 1) }
     }
 }
 

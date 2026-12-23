@@ -157,7 +157,12 @@ class BackupManagerTest {
     @Test fun `pełny Dysk ma własny komunikat`() {
         fill()
         drive.failWith = 403
-        assertEquals(BackupResult.Failed("Dysk Google odmówił. Sprawdź, czy jest na nim wolne miejsce."), backup())
+        drive.failReason = "storageQuotaExceeded"
+        assertEquals(BackupResult.Failed("Na Dysku Google brakuje miejsca."), backup())
+        drive.failReason = "insufficientPermissions"
+        assertEquals(BackupResult.Failed("Dysk Google odmówił dostępu (insufficientPermissions)."), backup())
+        drive.failReason = null
+        assertEquals(BackupResult.Failed("Dysk Google odmówił dostępu."), backup())
     }
 
     @Test fun `lista pokazuje tylko kopie aplikacji, od najnowszej`() {

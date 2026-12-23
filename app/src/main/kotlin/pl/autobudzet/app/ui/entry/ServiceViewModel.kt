@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
@@ -33,8 +34,10 @@ data class ServiceUiState(
     val ready: Boolean = false,
     val changed: Boolean = false,
     val odometerHint: String? = null,
-    val odometerWarning: String? = null,
-    val total: String = "0,00 zł",
+    val odometerNotice: OdometerNotice? = null,
+    /** Pozycje do dotknięcia zamiast wpisywania, bez już dodanych. */
+    val suggestions: List<String> = emptyList(),
+    val total: String = "0,00",
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
 ) {
@@ -47,6 +50,7 @@ interface ServiceInput {
     fun setWorkshop(text: String)
     fun setItem(index: Int, name: String, amount: String)
     fun addItem()
+    fun pickItem(name: String)
     fun removeItem(index: Int)
 }
 
@@ -56,14 +60,15 @@ class ServiceViewModel(
     private val entryId: Long?,
     private val today: () -> LocalDate = LocalDate::now,
 ) : FormViewModel<ServiceForm>(saved, ServiceForm.serializer()), ServiceInput {
-    val state: StateFlow<ServiceUiState> = combine(form, repository.entries, saving) { form, entries, saving ->
+    val state: StateFlow<ServiceUiState> = combine(form, repository.entries, repository.car, saving) { form, entries, car, saving ->
         if (form == null) return@combine ServiceUiState(ServiceForm(today().toString()))
         val date = LocalDate.parse(form.date)
         val km = OdometerInput.parse(form.odometer)
         ServiceUiState(
             form = form, ready = true, changed = isChanged(form),
-            odometerHint = OdometerInput.hint(km, date, entryId, entries), odometerWarning = OdometerInput.warning(km, date, entryId, entries),
-            total = "${Numbers.money(form.items.sumOf { it.amountGr ?: 0 })} zł", problem = problem(form), save = saving,
+            odometerHint = OdometerInput.hint(km, date, entryId, entries), odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
+            suggestions = Frequent.serviceItems(entries).filter { name -> form.items.none { it.name.trim().equals(name, ignoreCase = true) } },
+            total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form), save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ServiceUiState(ServiceForm(today().toString())))
 
@@ -86,6 +91,12 @@ class ServiceViewModel(
         edit { form -> form.copy(items = form.items.mapIndexed { i, item -> if (i == index) ItemForm(name, amount) else item }) }
 
     override fun addItem() = edit { it.copy(items = it.items + ItemForm()) }
+
+    override fun pickItem(name: String) = edit { form ->
+        val empty = form.items.indexOfFirst { it.isBlank }
+        val items = if (empty < 0) form.items + ItemForm(name) else form.items.mapIndexed { i, item -> if (i == empty) ItemForm(name) else item }
+        form.copy(items = items)
+    }
 
     override fun removeItem(index: Int) =
         edit { form -> form.copy(items = form.items.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(ItemForm()) }) }

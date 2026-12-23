@@ -14,6 +14,7 @@ import pl.autobudzet.app.data.EntryTrash
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupManager
+import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.BackupWorker
 import pl.autobudzet.app.drive.DriveAuth
 import pl.autobudzet.app.drive.googleDrive
@@ -27,7 +28,9 @@ open class AutoBudzetApp : Application() {
     val http by lazy { OkHttpClient() }
     val settings by lazy { SettingsStore(this) }
     val repository by lazy { EntryRepository(openDatabase(), settings) }
-    val trash by lazy { EntryTrash(repository, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val trash by lazy { EntryTrash(repository, scope) }
+    val backupRunner by lazy { BackupRunner(backups, scope) }
 
     /** Czy na ekranie jest formularz z niezapisaną treścią. */
     val formOpen = MutableStateFlow(false)

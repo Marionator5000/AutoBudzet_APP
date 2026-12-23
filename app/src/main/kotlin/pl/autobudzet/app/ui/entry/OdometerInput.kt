@@ -1,10 +1,15 @@
 package pl.autobudzet.app.ui.entry
 
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.OdometerCheck
 import pl.autobudzet.core.OdometerWarning
+import pl.autobudzet.core.plural
 import java.time.LocalDate
+
+/** Uwaga o przebiegu. [suspicious] znaczy, że wygląda na pomyłkę i przed zapisem trzeba zapytać. */
+data class OdometerNotice(val text: String, val suspicious: Boolean)
 
 /** Pole „Przebieg” wspólne dla wszystkich wpisów. */
 object OdometerInput {
@@ -25,10 +30,23 @@ object OdometerInput {
         return "Ostatnio ${Numbers.km(previous)} km$driven"
     }
 
-    fun warning(km: Int?, date: LocalDate, editedId: Long?, entries: List<Entry>): String? =
-        when (val warning = km?.let { OdometerCheck.check(it, date, editedId, entries) }) {
-            is OdometerWarning.BelowPrevious -> "Mniej niż ostatnio (${Numbers.km(warning.km)} km). Możesz zapisać mimo to."
-            is OdometerWarning.AboveNext -> "Więcej niż w następnym wpisie (${Numbers.km(warning.km)} km). Możesz zapisać mimo to."
+    fun notice(km: Int?, date: LocalDate, editedId: Long?, entries: List<Entry>, car: Car?): OdometerNotice? {
+        if (km == null) return null
+        return when (val warning = OdometerCheck.check(km, date, editedId, entries, car?.startOdometerKm)) {
             null -> null
+            is OdometerWarning.BelowPrevious -> suspicious(
+                "O ${Numbers.km(warning.km - km)} km mniej niż ostatnio (${Numbers.km(warning.km)} km). Możesz zapisać mimo to.",
+            )
+            is OdometerWarning.AboveNext -> suspicious("Więcej niż w następnym wpisie (${Numbers.km(warning.km)} km). Możesz zapisać mimo to.")
+            is OdometerWarning.BelowStart -> suspicious("Mniej niż przebieg początkowy (${Numbers.km(warning.km)} km). Możesz zapisać mimo to.")
+            is OdometerWarning.TooFar -> suspicious(
+                "Aż ${Numbers.km(warning.drivenKm)} km od ostatniego wpisu, w ${plural(warning.days, "dzień", "dni", "dni")}. Sprawdź, czy nie ma pomyłki.",
+            )
+            is OdometerWarning.Old -> OdometerNotice(
+                "Ten przebieg jest sprzed ${Numbers.km(warning.kmAgo)} km. Sprawdź, czy data też jest z tamtego dnia.", suspicious = false,
+            )
         }
+    }
+
+    private fun suspicious(text: String) = OdometerNotice(text, suspicious = true)
 }

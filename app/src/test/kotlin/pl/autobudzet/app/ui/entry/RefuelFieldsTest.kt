@@ -33,7 +33,7 @@ class RefuelFieldsTest : FormTest() {
         model.state.await { it.ready }
         rule.show(dark, fontScale) {
             val state by model.state.collectAsState()
-            FormScaffold("Nowe tankowanie", state.changed, state.problem, !state.canSave, onBack = { left++ }, onSave = model::save) { RefuelFields(state, today, model) }
+            FormScaffold("Nowe tankowanie", state.changed, state.problem, !state.canSave, doubt = null, onBack = { left++ }, onSave = model::save) { RefuelFields(state, today, model) }
         }
         return model
     }
@@ -83,7 +83,7 @@ class RefuelFieldsTest : FormTest() {
     @Test fun `ostrzeżenie o przebiegu w trybie ciemnym i z dużą czcionką`() {
         open(dark = true, fontScale = 1.3f)
         type("Przebieg, km", "83000")
-        rule.waitUntil(5_000) { rule.countText("Mniej niż ostatnio (83 790 km). Możesz zapisać mimo to.") == 1 }
+        rule.waitUntil(5_000) { rule.countText("O 790 km mniej niż ostatnio (83 790 km). Możesz zapisać mimo to.") == 1 }
         rule.photo("tankowanie-ostrzezenie")
     }
 }

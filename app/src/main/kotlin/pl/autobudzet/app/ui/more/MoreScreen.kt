@@ -1,6 +1,5 @@
 package pl.autobudzet.app.ui.more
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,10 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.autobudzet.app.BuildConfig
+import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
-import pl.autobudzet.app.ui.theme.AppTabs
 import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
 
@@ -39,14 +38,14 @@ fun MoreScreen(
     backup: BackupViewModel,
     onRestore: () -> Unit,
     onTab: (AppTab) -> Unit,
+    add: AddMenu,
     onCar: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
 ) {
     val update by updates.state.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
-        AppTabs(AppTab.MORE, onTab, Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    TabScaffold(AppTab.MORE, onTab, add) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)

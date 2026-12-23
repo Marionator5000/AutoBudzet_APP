@@ -7,7 +7,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,7 +125,7 @@ class UpdateViewModelTest {
         assertEquals(UpdateState.NeedsPermission(release), model.state.value)
         assertEquals(0, downloads)
         installer.allowed = true
-        model.permissionMayHaveChanged()
+        model.returned()
         assertEquals(UpdateState.Installing(release), model.state.value)
     }
 
@@ -132,7 +134,7 @@ class UpdateViewModelTest {
         val model = viewModel()
         model.checkIfDue()
         model.update()
-        model.permissionMayHaveChanged()
+        model.returned()
         assertEquals(UpdateState.NeedsPermission(release), model.state.value)
     }
 
@@ -191,5 +193,31 @@ class UpdateViewModelTest {
         assertNull(installer.installed)
         formClosed.complete(Unit)
         assertEquals(file, installer.installed)
+    }
+
+    @Test fun `powrót do otwartej aplikacji sprawdza wersję, gdy minęła godzina`() {
+        result = CheckResult.UpToDate
+        var time = now
+        val model = UpdateViewModel(
+            check = { checks++; result }, backup = { backup }, download = { file }, waitForForm = {}, installer, settings, now = { time },
+        )
+        model.checkNow()
+        model.returned()
+        assertEquals(1, checks)
+        time = now.plusSeconds(3600)
+        result = CheckResult.Newer(release)
+        model.returned()
+        assertEquals(UpdateState.Available(release), model.state.value)
+    }
+
+    @Test fun `porzucone pytanie systemu nie zostawia aplikacji w stanie instalowania`() = runTest(UnconfinedTestDispatcher()) {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        model.returned()
+        assertEquals(UpdateState.Installing(release), model.state.value)
+        advanceTimeBy(21_000)
+        assertEquals(UpdateState.Failed(release, "Instalacja nie ruszyła. Spróbuj ponownie."), model.state.value)
     }
 }

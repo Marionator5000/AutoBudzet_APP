@@ -2,6 +2,7 @@ package pl.autobudzet.app.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -48,7 +49,7 @@ class UpdateViewModel(
 
     /** Przy starcie aplikacji. Niepowodzenia pomija milczeniem. */
     fun checkIfDue() {
-        if (_state.value != UpdateState.Idle || !isUpdateCheckDue(settings.lastUpdateCheck, now())) return
+        if (_state.value !in settled || !isUpdateCheckDue(settings.lastUpdateCheck, now())) return
         check { UpdateState.Idle }
     }
 
@@ -100,9 +101,17 @@ class UpdateViewModel(
         }
     }
 
-    /** Po powrocie z ustawień telefonu. */
-    fun permissionMayHaveChanged() {
-        if (_state.value is UpdateState.NeedsPermission && installer.isAllowed()) update()
+    /** Przy każdym powrocie do aplikacji: z ustawień, z pytania systemu albo po prostu po przerwie. */
+    fun returned() {
+        when (val state = _state.value) {
+            is UpdateState.NeedsPermission -> if (installer.isAllowed()) update()
+            // Po zgodzie system zamyka aplikację w kilka sekund; jeśli tego nie zrobił, pytanie zostało porzucone
+            is UpdateState.Installing -> viewModelScope.launch {
+                delay(20_000)
+                if (_state.value == state) _state.value = UpdateState.Failed(state.release, "Instalacja nie ruszyła. Spróbuj ponownie.")
+            }
+            else -> checkIfDue()
+        }
     }
 
     private fun check(otherwise: (CheckResult) -> UpdateState) {
@@ -114,6 +123,8 @@ class UpdateViewModel(
             _state.value = if (result is CheckResult.Newer) UpdateState.Available(result.release) else otherwise(result)
         }
     }
+
+    private val settled = setOf(UpdateState.Idle, UpdateState.UpToDate, UpdateState.CheckFailed)
 
     private fun isBusy() = when (_state.value) {
         UpdateState.Checking, is UpdateState.BackingUp, is UpdateState.Downloading, is UpdateState.Installing -> true

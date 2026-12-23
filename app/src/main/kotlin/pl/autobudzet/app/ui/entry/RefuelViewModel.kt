@@ -66,7 +66,7 @@ data class RefuelUiState(
     val isNew: Boolean = true,
     val changed: Boolean = false,
     val odometerHint: String? = null,
-    val odometerWarning: String? = null,
+    val odometerNotice: OdometerNotice? = null,
     val consumption: String = "–",
     val computed: Computed? = null,
     /** Gdy kwota z paragonu nie jest iloczynem ceny i litrów. */
@@ -131,7 +131,7 @@ class RefuelViewModel(
             isNew = entryId == null,
             changed = isChanged(form),
             odometerHint = OdometerInput.hint(km, date, entryId, entries),
-            odometerWarning = OdometerInput.warning(km, date, entryId, entries),
+            odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
             consumption = consumption?.let { Numbers.consumption(it.mlPer100Km) } ?: "–",
             computed = form.completed().run { computed?.let { Computed(it, text(it)) } },
             amountNote = amountNote(form),

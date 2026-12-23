@@ -27,12 +27,12 @@ object OdometerCheck {
         val previous = readings.lastOrNull { it.date < date }
         val next = readings.firstOrNull { it.date > date }
         val newest = readings.lastOrNull()
+        val base = readings.lastOrNull { it.date < date || it.date == date && it.km <= km }
         return when {
             previous != null && km < previous.km -> OdometerWarning.BelowPrevious(previous.km)
             next != null && km > next.km -> OdometerWarning.AboveNext(next.km)
             newest == null -> if (startKm != null && km < startKm) OdometerWarning.BelowStart(startKm) else null
-            previous != null && isTooFar(km, date, previous, readings) ->
-                OdometerWarning.TooFar(km - previous.km, days(previous.date, date))
+            base != null && isTooFar(km, date, base, readings) -> OdometerWarning.TooFar(km - base.km, days(base.date, date))
             km < newest.km -> OdometerWarning.Old(newest.km - km)
             else -> null
         }

@@ -100,13 +100,13 @@ class RefuelViewModelTest : FormTest() {
 
     @Test fun `niższy przebieg ostrzega, ale pozwala zapisać`() {
         val model = model().apply { fill(odometer = "83000") }
-        assertEquals("Mniej niż ostatnio (83 790 km). Możesz zapisać mimo to.", model.now().odometerWarning)
+        assertEquals(OdometerNotice("O 790 km mniej niż ostatnio (83 790 km). Możesz zapisać mimo to.", suspicious = true), model.now().odometerNotice)
         assertTrue(model.now().canSave)
     }
 
     @Test fun `wpis wstecz z przebiegiem wyższym niż następny ostrzega`() {
         val model = model().apply { fill(odometer = "84000"); setDate(LocalDate.of(2026, 11, 20)) }
-        assertEquals("Więcej niż w następnym wpisie (83 681 km). Możesz zapisać mimo to.", model.now().odometerWarning)
+        assertEquals(OdometerNotice("Więcej niż w następnym wpisie (83 681 km). Możesz zapisać mimo to.", suspicious = true), model.now().odometerNotice)
     }
 
     @Test fun `bez kompletu danych nie da się zapisać i widać dlaczego`() {
@@ -168,7 +168,7 @@ class RefuelViewModelTest : FormTest() {
         assertEquals("83681", state.form.odometer)
         assertEquals("261,56", state.form.amount)
         assertEquals("6,8", state.consumption)
-        assertNull(state.odometerWarning)
+        assertEquals(OdometerNotice("Ten przebieg jest sprzed 109 km. Sprawdź, czy data też jest z tamtego dnia.", suspicious = false), state.odometerNotice)
         assertFalse(state.changed)
         model.set(PRICE, "6,00")
         assertEquals("poprawka ceny nie rusza litrów", "42,60", model.now().form.volume)
@@ -184,5 +184,11 @@ class RefuelViewModelTest : FormTest() {
         assertEquals("84320", model(older).state.await { it.ready }.form.odometer)
         val broken = SavedStateHandle(mapOf("formularz" to "{"))
         assertEquals("", model(broken).state.await { it.ready }.form.odometer)
+    }
+
+    @Test fun `za duży przebieg ostrzega i jest podejrzany`() {
+        val model = model().apply { fill(odometer = "94320") }
+        assertEquals(OdometerNotice("Aż 10 530 km od ostatniego wpisu, w 20 dni. Sprawdź, czy nie ma pomyłki.", suspicious = true), model.now().odometerNotice)
+        assertTrue(model.now().canSave)
     }
 }

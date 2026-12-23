@@ -5,10 +5,12 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,18 +46,27 @@ class AppFlowTest {
         type("Przebieg, km", "80000")
         waitGone("Wpisz przebieg")
         tap("Zapisz")
-        waitFor("Dodaj wpis")
+        waitForPlus()
+    }
+
+    private fun waitForPlus() =
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Dodaj wpis").fetchSemanticsNodes().isNotEmpty() }
+
+    private fun add(what: String) {
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        waitFor("Inny wydatek")
+        rule.onAllNodesWithText(what).onLast().performClick()
+        waitFor("Nowy wpis")
     }
 
     private fun addRefuel(km: String, amount: String) {
-        tap("Dodaj wpis")
-        waitFor("Nowy wpis")
+        add("Tankowanie")
         type("Przebieg, km", km)
         type("Cena za litr, zł", "6,00")
         type("Kwota, zł", amount)
         waitFor("Litry (policzone)")
         tap("Zapisz")
-        waitFor("Dodaj wpis")
+        waitForPlus()
     }
 
     @Test fun `od pierwszego uruchomienia do spalania, usunięcia i cofnięcia`() {
@@ -81,8 +92,7 @@ class AppFlowTest {
 
     @Test fun `przełączanie rodzaju wpisu nie gubi tego, co wpisano`() {
         setUpCar()
-        tap("Dodaj wpis")
-        waitFor("Nowy wpis")
+        add("Tankowanie")
         type("Przebieg, km", "80100")
         tap("Wydatek")
         waitFor("Kategoria")
@@ -97,8 +107,7 @@ class AppFlowTest {
 
     @Test fun `wydatek z własną kategorią`() {
         setUpCar()
-        tap("Dodaj wpis")
-        tap("Wydatek")
+        add("Inny wydatek")
         waitFor("Kategoria")
         type("Kwota, zł", "35")
         tap("+ Własna")
@@ -132,7 +141,7 @@ class AppFlowTest {
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Kategorie wydatków")
         tap("Historia")
-        waitFor("Dodaj wpis")
+        waitFor("0,00 zł")
     }
 
     private val app get() = rule.activity.application as OfflineApp
@@ -207,7 +216,7 @@ class AppFlowTest {
 
     @Test fun `zapisanie wydatku nie gubi zaczętego tankowania`() {
         setUpCar()
-        tap("Dodaj wpis")
+        add("Tankowanie")
         type("Przebieg, km", "80100")
         tap("Wydatek")
         type("Kwota, zł", "35")
@@ -225,7 +234,7 @@ class AppFlowTest {
 
     @Test fun `powrót z pustego wydatku pyta o zaczęte tankowanie`() {
         setUpCar()
-        tap("Dodaj wpis")
+        add("Tankowanie")
         type("Przebieg, km", "80100")
         tap("Wydatek")
         waitFor("Kategoria")
@@ -248,5 +257,63 @@ class AppFlowTest {
         tap("Historia")
         waitFor("0,00 zł")
         waitGone("Wpis usunięty")
+    }
+
+    @Test fun `przebieg, data i kwota są w każdym formularzu w tym samym miejscu`() {
+        setUpCar()
+        add("Tankowanie")
+        waitFor("Do pełna")
+        fun tops() = listOf("Przebieg, km", "Data", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
+        val refuel = tops()
+        tap("Wydatek")
+        waitFor("Kategoria")
+        assertEquals(refuel, tops())
+        tap("Serwis")
+        waitFor("Co zrobiono")
+        assertEquals(refuel, tops())
+    }
+
+    @Test fun `szybki wydatek z listy - wystarczy kwota`() {
+        setUpCar()
+        add("Myjnia")
+        type("Kwota, zł", "35")
+        waitGone("Wpisz kwotę")
+        tap("Zapisz")
+        waitFor("35,00 zł")
+        rule.onNodeWithText("Myjnia").assertIsDisplayed()
+    }
+
+    @Test fun `podejrzany przebieg pyta przed zapisem, dawny nie`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00")
+        add("Tankowanie")
+        type("Przebieg, km", "90100")
+        type("Cena za litr, zł", "6,00")
+        type("Kwota, zł", "60")
+        waitFor("Litry (policzone)")
+        tap("Zapisz")
+        waitFor("Zapisać taki przebieg?")
+        rule.photo("podejrzany-przebieg")
+        tap("Popraw")
+        waitGone("Zapisać taki przebieg?")
+        tap("Zapisz")
+        waitFor("Zapisać taki przebieg?")
+        tap("Zapisz mimo to")
+        waitFor("300,00 zł")
+    }
+
+    @Test fun `kopia na żądanie kończy się także po wyjściu z Więcej`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00")
+        tap("Więcej")
+        waitFor("Zrób kopię teraz")
+        app.drive.onUpload = { Thread.sleep(700) }
+        tap("Zrób kopię teraz")
+        tap("Historia")
+        rule.waitUntil(5_000) { app.settings.lastBackupAt != null }
+        tap("Więcej")
+        waitFor("Kopia gotowa.")
     }
 }

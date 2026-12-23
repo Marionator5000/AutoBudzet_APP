@@ -24,7 +24,7 @@ class ServiceViewModelTest : FormTest() {
             addItem()
             setItem(2, name = "Robocizna", amount = "80")
         }
-        assertEquals("309,30 zł", model.now().total)
+        assertEquals("309,30", model.now().total)
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
         val saved = entries().maxBy { it.id } as Service
@@ -59,7 +59,7 @@ class ServiceViewModelTest : FormTest() {
             setItem(2, name = "Filtr", amount = "50")
             removeItem(0)
         }
-        assertEquals("50,00 zł", model.now().total)
+        assertEquals("50,00", model.now().total)
         assertNull(model.now().problem)
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
@@ -76,5 +76,15 @@ class ServiceViewModelTest : FormTest() {
         assertEquals(listOf(ItemForm("Olej", "269,00"), ItemForm("Filtr", "40,30")), state.form.items)
         assertEquals("83790", state.form.odometer)
         assertFalse(state.changed)
+    }
+
+    @Test fun `pozycja z listy wypełnia pusty wiersz albo dodaje nowy`() {
+        val model = model()
+        assertEquals("używana w historii jest pierwsza", "Filtr", model.now().suggestions.first { it.startsWith("F") })
+        model.pickItem("Olej")
+        assertEquals(listOf(ItemForm("Olej", "")), model.now().form.items)
+        model.pickItem("Filtr oleju")
+        assertEquals(listOf("Olej", "Filtr oleju"), model.now().form.items.map { it.name })
+        assertFalse("wybrane znikają z podpowiedzi", "Olej" in model.now().suggestions)
     }
 }
