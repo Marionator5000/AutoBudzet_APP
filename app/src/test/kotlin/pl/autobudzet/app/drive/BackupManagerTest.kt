@@ -1,0 +1,214 @@
+package pl.autobudzet.app.drive
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import pl.autobudzet.app.data.AppDatabase
+import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.ui.sampleEntries
+import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.BackupKind
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.ReadResult
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class BackupManagerTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
+    private val settings = SettingsStore(context)
+    private val now = Instant.parse("2026-12-23T17:40:00Z")
+    private val repo = EntryRepository(db, settings) { now }
+    private val drive = FakeDrive()
+    private var auth: AuthResult = AuthResult.Token("token")
+    private val forgotten = mutableListOf<String>()
+    private val safety = File(context.filesDir, "przed-odtworzeniem.json")
+    private lateinit var manager: BackupManager
+
+    @Before fun start() {
+        drive.server.start()
+        drive.now = now
+        manager = BackupManager(
+            { auth }, { forgotten += it; auth = AuthResult.Token("token") }, DriveApi(OkHttpClient(), drive.server.url("/")),
+            repo, settings, context.filesDir, appVersion = 4, { now }, ZoneId.of("Europe/Warsaw"),
+        )
+    }
+
+    @After fun stop() {
+        drive.server.close()
+        db.close()
+    }
+
+    private fun fill() = runBlocking {
+        repo.saveCar(Car(1, "Moje auto", FuelType.BENZYNA, 80000))
+        sampleEntries.forEach { repo.save(it) }
+    }
+
+    private fun backup(kind: BackupKind = BackupKind.DZIENNA, force: Boolean = false) = runBlocking { manager.backup(kind, force) }
+    private fun entries() = runBlocking { repo.entries.first() }.sortedBy { it.id }
+
+    @Test fun `udana kopia jest w folderze, ma czytelną nazwę i całą treść`() {
+        fill()
+        assertEquals(BackupResult.Done, backup())
+        val file = drive.files.single()
+        assertEquals("autobudzet-2026-12-23-1840.json", file.name)
+        val content = (BackupFormat.read(file.bytes) as ReadResult.Ok).content
+        assertEquals(entries(), content.entries.sortedBy { it.id })
+        assertEquals(now, settings.lastBackupAt)
+        assertNull(settings.dirtySince)
+    }
+
+    @Test fun `kopia przed aktualizacją ma dopisek w nazwie i powstaje nawet bez zmian`() {
+        fill()
+        backup()
+        assertEquals(BackupResult.NothingToDo, backup())
+        assertEquals(BackupResult.Done, backup(BackupKind.AKTUALIZACJA, force = true))
+        assertEquals("autobudzet-2026-12-23-1840-przed-aktualizacja.json", drive.files.last().name)
+        assertEquals("AKTUALIZACJA", drive.files.last().kind)
+    }
+
+    @Test fun `pusta aplikacja nie robi kopii nawet na żądanie`() {
+        assertEquals(BackupResult.NothingToDo, backup(force = true))
+        runBlocking { repo.saveCar(Car(1, "Moje auto", FuelType.BENZYNA, 80000)) }
+        assertEquals(BackupResult.NothingToDo, backup(force = true))
+        assertTrue(drive.files.isEmpty())
+    }
+
+    private fun oldBackups(count: Int) =
+        (1..count).forEach { drive.addFile("autobudzet-stara-$it.json", "DZIENNA", now.minus(Duration.ofDays(it.toLong()))) }
+
+    @Test fun `po udanej kopii znikają najstarsze ponad dziesięć`() {
+        fill()
+        oldBackups(10)
+        backup()
+        assertEquals(10, drive.files.size)
+        assertFalse(drive.files.any { it.name == "autobudzet-stara-10.json" })
+    }
+
+    @Test fun `uszkodzone wysyłanie nie usuwa starych kopii i nie udaje sukcesu`() {
+        fill()
+        oldBackups(10)
+        drive.corruptUploads = true
+        assertTrue(backup() is BackupResult.Failed)
+        assertEquals((1..10).map { "autobudzet-stara-$it.json" }.toSet(), drive.files.map { it.name }.toSet())
+        assertNull(settings.lastBackupAt)
+        assertNotNull(settings.dirtySince)
+    }
+
+    @Test fun `zerwane połączenie nie usuwa starych kopii i nie udaje sukcesu`() {
+        fill()
+        oldBackups(10)
+        drive.dropConnectionOnUpload = true
+        assertEquals(BackupResult.Failed("Brak połączenia z internetem."), backup())
+        assertEquals(10, drive.files.size)
+        assertNull(settings.lastBackupAt)
+        assertNotNull(settings.dirtySince)
+    }
+
+    @Test fun `zmiana zrobiona w trakcie wysyłania czeka na następną kopię`() {
+        fill()
+        drive.onUpload = { runBlocking { repo.delete(1) } }
+        assertEquals(BackupResult.Done, backup())
+        assertNotNull(settings.dirtySince)
+        drive.onUpload = {}
+        assertEquals(BackupResult.Done, backup())
+        assertNull(settings.dirtySince)
+    }
+
+    @Test fun `brak zgody jest zapamiętany i znika po udanej kopii`() {
+        fill()
+        auth = AuthResult.NeedsConsent(null)
+        assertEquals(BackupResult.NeedsConsent, backup())
+        assertTrue(settings.driveNeedsConsent)
+        auth = AuthResult.Token("token")
+        backup()
+        assertFalse(settings.driveNeedsConsent)
+    }
+
+    @Test fun `odrzucony token jest wymieniany i kopia się udaje`() {
+        fill()
+        auth = AuthResult.Token("przeterminowany")
+        assertEquals(BackupResult.Done, backup())
+        assertEquals(listOf("przeterminowany"), forgotten)
+    }
+
+    @Test fun `pełny Dysk ma własny komunikat`() {
+        fill()
+        drive.failWith = 403
+        assertEquals(BackupResult.Failed("Dysk Google odmówił. Sprawdź, czy jest na nim wolne miejsce."), backup())
+    }
+
+    @Test fun `lista pokazuje tylko kopie aplikacji, od najnowszej`() {
+        drive.addFile("proba.json", "DZIENNA", now)
+        oldBackups(3)
+        val list = runBlocking { manager.list() } as BackupList.Ok
+        assertEquals((1..3).map { "autobudzet-stara-$it.json" }, list.files.map { it.name })
+        drive.failWith = 500
+        assertEquals(BackupList.Failed("Dysk Google odpowiedział błędem 500. Spróbuj później."), runBlocking { manager.list() })
+        auth = AuthResult.NeedsConsent(null)
+        assertEquals(BackupList.NeedsConsent, runBlocking { manager.list() })
+    }
+
+    @Test fun `odtworzenie przywraca wszystko i najpierw odkłada obecny stan`() {
+        fill()
+        val before = entries()
+        backup()
+        runBlocking { repo.delete(1); repo.delete(8); repo.saveCar(Car(1, "Inne", FuelType.DIESEL, 5)) }
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(before, entries())
+        assertEquals("Moje auto", runBlocking { repo.car.first() }!!.name)
+        val saved = (BackupFormat.read(safety.readBytes()) as ReadResult.Ok).content
+        assertEquals("Inne", saved.car.name)
+        assertEquals(6, saved.entries.size)
+    }
+
+    @Test fun `po odtworzeniu dane są zgodne z kopią, więc nie czekają na następną`() {
+        fill()
+        backup()
+        runBlocking { repo.delete(1); manager.restore(drive.files.single().id) }
+        assertNull(settings.dirtySince)
+        assertEquals(now, settings.lastBackupAt)
+    }
+
+    @Test fun `odtworzenie w świeżej aplikacji nie wymaga auta`() {
+        fill()
+        backup()
+        val bytes = drive.files.single().bytes
+        db.clearAllTables()
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.addFile("autobudzet-x.json", "DZIENNA", now, bytes).id) })
+        assertEquals(8, entries().size)
+    }
+
+    @Test fun `uszkodzona i za nowa kopia nie zmieniają bazy`() {
+        fill()
+        val before = entries()
+        val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
+        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":2,"appVersion":9}""".toByteArray())
+        assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(damaged.id) })
+        assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(tooNew.id) })
+        drive.failWith = 500
+        assertTrue(runBlocking { manager.restore(damaged.id) } is RestoreResult.Failed)
+        assertEquals(before, entries())
+        assertFalse(safety.exists())
+    }
+}
