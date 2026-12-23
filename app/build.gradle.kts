@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val appVersionCode = Properties()
@@ -50,6 +51,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        // Zrzuty ekranów z testów trafiają do app/build/zrzuty
+        all { it.systemProperty("roborazzi.test.record", "true") }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -62,4 +69,20 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.play.services)
+    implementation(libs.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.play.auth)
+    implementation(libs.work.runtime)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -59,7 +59,7 @@ jobs:
         env:
           AUTOBUDZET_KEYSTORE: ${{ runner.temp }}/autobudzet.jks
           AUTOBUDZET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew test :app:assembleRelease --no-configuration-cache
+        run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache
       - name: Wydanie na GitHubie
         if: steps.numer.outputs.wydaj == 'tak'
         run: |
