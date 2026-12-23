@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.010
+
+- Raty: podajesz kwotę, datę pierwszej i liczbę, a aplikacja dodaje je sama co miesiąc. W dniu raty powiadomienie pyta o przebieg.
+- „Więcej” → „Zakup auta i raty”: ile już zapłacono, ile rat zostało i wszystkie wpłaty.
+- Historia ma linię łączącą wpisy oraz karty miesięcy i lat: suma, kilometry i porównanie z poprzednim okresem.
+
 ## 0.009
 
 - Koło z plusem otwiera dymek: Myjnia, Tankowanie i Pozostałe.

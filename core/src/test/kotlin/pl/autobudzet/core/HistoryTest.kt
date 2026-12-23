@@ -63,7 +63,10 @@ class HistoryTest {
     fun `porównanie z poprzednim okresem`() {
         assertEquals("54% mniej niż w październiku", compared(52240, 113760, Dates.monthIn(YearMonth.of(2026, 10))))
         assertEquals("150% więcej niż we wrześniu", compared(25000, 10000, Dates.monthIn(YearMonth.of(2026, 9))))
-        assertEquals("tyle samo co w 2025 roku", compared(10020, 10000, "w 2025 roku"))
+        assertEquals("tyle samo co w 2025 roku", compared(10000, 10000, "w 2025 roku"))
+        assertEquals("prawie tyle samo co w maju", compared(10020, 10000, "w maju"))
+        assertEquals("coś jednak wydano", "99% mniej niż w maju", compared(30000, 8000000, "w maju"))
+        assertEquals("100% mniej niż w maju", compared(0, 10000, "w maju"))
         assertEquals("ponad 10 razy więcej niż w maju", compared(2500000, 10000, Dates.monthIn(YearMonth.of(2026, 5))))
         assertNull(compared(100, null, "w maju"))
         assertNull(compared(100, 0, "w maju"))

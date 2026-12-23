@@ -8,8 +8,8 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 |---|---|---|---|---|
 | 1 | Na dole duże koło z plusem, a po naciśnięciu krótka lista najczęstszych wydatków | Koło zamiast szerokiego przycisku. Lista: tankowanie, do 4 najczęstszych kategorii z ostatniego roku, inny wydatek, serwis. Wybór otwiera formularz z wybraną kategorią | 2 | ✅ 0.005 |
 | 2 | Ekrany wydatków podobne do siebie, przebieg zawsze w tym samym miejscu, na górze | Wszystkie trzy formularze zaczynają się tak samo: przebieg, pod nim data i kwota. Przy wydatku przebieg zostaje opcjonalny | 2 | ✅ 0.005 |
-| 3 | Automatyczne uzupełnianie rat kredytu w tym samym dniu miesiąca | Podajesz kwotę, dzień, pierwszą ratę i liczbę rat; aplikacja sama dodaje wpis. Gdy miesiąc nie ma takiego dnia, rata wpada ostatniego dnia miesiąca | 3 | ⬜ |
-| 4 | Powiadomienie o uzupełnieniu licznika po automatycznej racie | W dniu raty powiadomienie „Dodano ratę. Jaki jest teraz przebieg?”; dotknięcie otwiera ten wpis | 3 | ⬜ |
+| 3 | Automatyczne uzupełnianie rat kredytu w tym samym dniu miesiąca | Podajesz kwotę, dzień, pierwszą ratę i liczbę rat; aplikacja sama dodaje wpis. Gdy miesiąc nie ma takiego dnia, rata wpada ostatniego dnia miesiąca | 3 | ✅ 0.010 |
+| 4 | Powiadomienie o uzupełnieniu licznika po automatycznej racie | W dniu raty powiadomienie „Dodano ratę. Jaki jest teraz przebieg?”; dotknięcie otwiera ten wpis | 3 | ✅ 0.010 |
 | 5 | Lista wydatków i serwisu, żeby nie wpisywać za każdym razem | Gotowe pozycje serwisu do dotknięcia (olej, filtry, klocki…), a najczęściej używane na początku. Przy wydatku podpowiedzi opisów użytych wcześniej w tej kategorii | 2 | ✅ 0.005 |
 | 6 | Skanowanie licznika kilometrów i paragonu przy tankowaniu, z autouzupełnianiem | Dwa zdjęcia: licznik uzupełnia przebieg, paragon uzupełnia litry, cenę i kwotę. Odczyt w telefonie, zawsze do potwierdzenia. Skan licznika jest nowy, paragon był w planie | 4 | ⬜ |
 | 7 | Powiadomienie o za dużym lub za małym wpisanym przebiegu | Ostrzeżenie pod polem w trakcie wpisywania i pytanie przed zapisem. „Za duży” to więcej niż 1000 km i więcej niż dwa razy Twoje zwykłe tempo od ostatniego wpisu | 2 | ✅ 0.005 |
@@ -18,7 +18,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 10 | Nowy podział na kategorie, z dwoma poziomami | 8 kategorii i „Inne”, a w każdej opcjonalna podkategoria. Szczegóły w części „Uwaga 10” poniżej | przed ratami | ✅ 0.009 |
 | 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | razem z 10 | ✅ 0.009 |
 | 12 | Dodawanie podobne do Drivvo: dymek nad kołem i trzy przyciski | Myjnia, Tankowanie i Pozostałe; koło zmienia się w „×”. „Pozostałe” otwiera listę wszystkich kategorii, z której wybiera się podkategorię. Zastępuje listę najczęstszych z uwagi 1 | razem z 10 | ✅ 0.009 |
-| 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | 🔨 |
+| 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | ✅ 0.010 |
 
 ## Uwaga 10: kategorie
 

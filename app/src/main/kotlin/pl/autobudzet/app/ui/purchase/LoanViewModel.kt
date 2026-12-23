@@ -53,7 +53,7 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
     val state: StateFlow<LoanUiState> = combine(form, repository.loan, repository.entries, saving) { form, before, entries, saving ->
         if (form == null) return@combine LoanUiState()
         val problem = problem(form)
-        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before), entries) else null, problem, saving)
+        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before), entries, creating = before == null) else null, problem, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LoanUiState())
 
     init {
@@ -97,8 +97,8 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
         }
     }
 
-    private fun summary(form: LoanForm, loan: Loan, entries: List<Entry>): LoanSummary {
-        val due = loan.due(today(), entries)
+    private fun summary(form: LoanForm, loan: Loan, entries: List<Entry>, creating: Boolean): LoanSummary {
+        val due = loan.due(today(), entries, creating)
         val overdue = due.entries
         val repeated = due.added - loan.added - overdue.size
         val notes = buildList {
@@ -108,7 +108,10 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
                 val total = Numbers.money(overdue.sumOf { it.amountGr })
                 add("Dodam od razu ${plural(overdue.size, "ratę", "raty", "rat")}, które już minęły: od ${Dates.full(overdue.first().date)} do ${Dates.full(overdue.last().date)}, razem $total zł.")
             }
-            if (repeated > 0) add("W historii ${if (repeated in 2..4) "są" else "jest"} już ${plural(repeated, "rata", "raty", "rat")} z tego okresu, więc nie dodam ich drugi raz.")
+            if (repeated > 0) {
+                val are = plural(repeated, "jest", "są", "jest").substringAfter(' ')
+                add("W historii $are już ${plural(repeated, "rata", "raty", "rat")} z tego okresu, więc nie dodam ${if (repeated == 1) "jej" else "ich"} drugi raz.")
+            }
             if (due.added < loan.count) {
                 val who = if (due.added > loan.added || form.added > 0) "Następne" else "Raty"
                 val short = if (loan.day > 28) ", a w krótszym miesiącu ostatniego dnia" else ""

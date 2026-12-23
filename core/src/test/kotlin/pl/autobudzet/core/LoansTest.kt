@@ -46,12 +46,21 @@ class LoansTest {
     }
 
     @Test
-    fun `rata wpisana wcześniej ręcznie liczy się, ale nie powtarza`() {
-        val today = LocalDate.of(2026, 3, 20)
-        val byHand = listOf(rata(5, "01-12"), rata(6, "02-10", amount = 130000), rata(7, "03-02", amount = 50000), expense(8, "03-10", 124500))
-        val due = loan.due(today, byHand)
+    fun `przy zakładaniu rata wpisana już ręcznie liczy się, ale nie powtarza`() {
+        val withFee = Expense(9, 1, day("01-12"), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500), ExpenseItem(2004, 5000)))
+        val byHand = listOf(withFee, rata(6, "02-10", amount = 130000), rata(7, "03-02", amount = 50000), expense(8, "03-10", 124500))
+        val due = loan.due(LocalDate.of(2026, 3, 20), byHand, creating = true)
         assertEquals("ta sama kwota w tym miesiącu albo ta sama data; nadpłata i inna kategoria nie", listOf("2026-03-10"), dates(due))
         assertEquals(3, due.added)
+    }
+
+    @Test
+    fun `co miesiąc pomija tylko ratę z tą samą datą i kwotą, więc nadpłata jej nie zabiera`() {
+        val later = loan.copy(added = 2)
+        val today = LocalDate.of(2026, 3, 10)
+        assertEquals("nadpłata tego samego dnia", listOf("2026-03-10"), dates(later.due(today, listOf(rata(5, "03-10", amount = 50000)))))
+        assertEquals("rata z tego miesiąca po zmianie dnia", listOf("2026-03-10"), dates(later.due(today, listOf(rata(5, "03-01")))))
+        assertEquals("ta rata już jest", DueInstallments(emptyList(), 3), later.due(today, listOf(rata(5, "03-10"))))
     }
 
     @Test

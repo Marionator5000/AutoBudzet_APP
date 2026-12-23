@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -14,10 +16,11 @@ import org.robolectric.Shadows.shadowOf
 import pl.autobudzet.app.ui.FlowTest
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
-import java.time.LocalDate
-import java.time.YearMonth
 
 class PurchaseFlowTest : FlowTest() {
     private val today = LocalDate.now()
@@ -97,7 +100,7 @@ class PurchaseFlowTest : FlowTest() {
         tap("Zapisz")
         waitForPlus()
         val last = entries().maxBy { it.date }
-        assertEquals(Triple(today, 81500, 124500L), Triple(last.date, last.odometerKm, last.amountGr))
+        assertEquals("poza przebiegiem nic się nie zmienia", Expense(last.id, 1, today, 81500, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500, "13 z 60"))), last)
         rule.photo("historia-raty")
     }
 

@@ -137,6 +137,8 @@ class BackupManager(
             repository.replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders, content.loan))
             // Odtworzone wpisy mogą mieć dawne kategorie; gdy nie ma czego proponować, nic się nie pokaże
             settings.reviewCategories = true
+            // Odtworzone raty i terminy mogą być zaległe, choć dziś już sprawdzano
+            settings.lastDailyCheck = null
         } catch (_: IOException) {
             return RestoreResult.Failed("Za mało miejsca w telefonie.") to null
         } catch (_: SQLException) {

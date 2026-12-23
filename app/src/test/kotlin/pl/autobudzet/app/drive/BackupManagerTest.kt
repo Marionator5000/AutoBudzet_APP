@@ -1,9 +1,14 @@
 package pl.autobudzet.app.drive
 
-import pl.autobudzet.core.Reminder
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -28,12 +33,9 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.ReadResult
-import java.io.File
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import pl.autobudzet.core.Reminder
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -280,5 +282,19 @@ class BackupManagerTest {
         assertEquals(mine, entries())
         assertEquals("propozycje kategorii można obejrzeć jeszcze raz", true, settings.reviewCategories)
         assertNotNull("odzyskany stan czeka na nową kopię", settings.dirtySince)
+    }
+
+    @Test fun `raty wracają z kopii na Dysku i z kopii w telefonie, a zaległe dojdą jeszcze dziś`() {
+        fill()
+        val loan = Loan(1, 124500, YearMonth.of(2027, 1), 10, 60)
+        runBlocking { repo.save(loan, LocalDate.of(2026, 12, 23)) }
+        backup()
+        runBlocking { repo.deleteLoan() }
+        settings.lastDailyCheck = LocalDate.of(2026, 12, 23)
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(loan, runBlocking { repo.loan.first() })
+        assertNull(settings.lastDailyCheck)
+        assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().last().name) })
+        assertNull("stan sprzed odtworzenia nie miał rat", runBlocking { repo.loan.first() })
     }
 }

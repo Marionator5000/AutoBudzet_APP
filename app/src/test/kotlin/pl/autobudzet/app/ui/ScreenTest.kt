@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -47,4 +48,4 @@ fun ComposeContentTestRule.show(dark: Boolean = false, fontScale: Float = 1f, co
 
 fun ComposeContentTestRule.photo(name: String) = onRoot().captureRoboImage("build/zrzuty/$name.png")
 
-fun ComposeContentTestRule.countText(text: String): Int = onAllNodesWithText(text).fetchSemanticsNodes().size
+fun ComposeTestRule.countText(text: String): Int = onAllNodesWithText(text).fetchSemanticsNodes().size

@@ -11,6 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.app.ui.expense
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
@@ -77,6 +79,15 @@ class DailyCheckTest : FormTest() {
         assertEquals(listOf("Dodano ratę 1 245,00 zł|$ask"), check(now.plusDays(1)))
         assertEquals(emptyList<String>(), check(now.plusHours(2)))
         assertEquals(listOf("Dodano 3 raty, razem 3 735,00 zł|$ask"), check(LocalDateTime.of(2027, 3, 25, 9, 0)))
+    }
+
+    @Test fun `nadpłata wpisana w dniu raty nie zabiera samej raty`() {
+        runBlocking {
+            repo.save(Loan(1, 124500, YearMonth.of(2026, 12), day = 24, count = 5), now.toLocalDate())
+            repo.save(expense(0, LocalDate.of(2026, 12, 24), 50000, BuiltInCategories.INSTALLMENT, "nadpłata"))
+        }
+        assertEquals(1, check(now.plusDays(1)).size)
+        assertEquals(listOf(50000L, 124500L), entries().filter { it.date == LocalDate.of(2026, 12, 24) }.map { it.amountGr }.sorted())
     }
 
     @Test fun `rata dochodzi także przy wyłączonych powiadomieniach`() {

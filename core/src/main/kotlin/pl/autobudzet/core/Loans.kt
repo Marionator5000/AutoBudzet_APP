@@ -18,13 +18,21 @@ data class Loan(val carId: Long, val amountGr: Long, val firstMonth: YearMonth, 
 /** Raty do dodania i nowy stan licznika [Loan.added]. */
 data class DueInstallments(val entries: List<Expense>, val added: Int)
 
-/** Raty, których dzień nadszedł. Wpisana już ręcznie liczy się do licznika, ale nie dochodzi drugi raz. */
-fun Loan.due(today: LocalDate, entries: List<Entry>): DueInstallments {
+/**
+ * Raty, których dzień nadszedł. Pomija tylko te, które na pewno już są: z tą samą datą i kwotą. Przy zakładaniu ([creating]) wystarczy
+ * ta sama data albo ten sam miesiąc i kwota, bo zaległe raty mogły być wpisane ręcznie, a formularz mówi wtedy, ile ich pominie.
+ */
+fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false): DueInstallments {
     val numbers = (added + 1..count).takeWhile { dateOf(it) <= today }
-    val known = entries.filterIsInstance<Expense>().filter { entry -> entry.items.any { it.categoryId == BuiltInCategories.INSTALLMENT } }
+    val known = entries.filterIsInstance<Expense>().mapNotNull { entry ->
+        val installments = entry.items.filter { it.categoryId == BuiltInCategories.INSTALLMENT }
+        if (installments.isEmpty()) null else entry.date to installments.sumOf { it.amountGr }
+    }
     val missing = numbers.filter { number ->
         val date = dateOf(number)
-        known.none { it.date == date || YearMonth.from(it.date) == YearMonth.from(date) && it.amountGr == amountGr }
+        known.none { (day, amount) ->
+            if (creating) day == date || YearMonth.from(day) == YearMonth.from(date) && amount == amountGr else day == date && amount == amountGr
+        }
     }
     return DueInstallments(missing.map { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, amountGr, "$it z $count"))) }, numbers.lastOrNull() ?: added)
 }

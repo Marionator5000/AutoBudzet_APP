@@ -17,9 +17,10 @@ private const val MANY_TIMES = 10
 fun compared(totalGr: Long, previousGr: Long?, period: String): String? {
     if (previousGr == null || previousGr <= 0) return null
     if (totalGr > previousGr * MANY_TIMES) return "ponad $MANY_TIMES razy więcej niż $period"
-    val percent = ((totalGr - previousGr) * 100.0 / previousGr).roundToInt()
+    val percent = ((totalGr - previousGr) * 100.0 / previousGr).roundToInt().coerceAtLeast(if (totalGr > 0) -99 else -100)
     return when {
-        percent == 0 -> "tyle samo co $period"
+        totalGr == previousGr -> "tyle samo co $period"
+        percent == 0 -> "prawie tyle samo co $period"
         percent > 0 -> "$percent% więcej niż $period"
         else -> "${-percent}% mniej niż $period"
     }

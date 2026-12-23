@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFrom(intent: Intent) {
+        // Powrót z listy ostatnich aplikacji podaje jeszcze raz to samo, już obsłużone powiadomienie
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.getStringExtra(Notifications.OPEN)?.let { app.openFromNotification.value = it }
     }
 }

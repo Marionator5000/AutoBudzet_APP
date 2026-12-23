@@ -64,17 +64,18 @@ abstract class EntryDao {
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(today: LocalDate): List<Entry> {
+    open suspend fun addDueInstallments(today: LocalDate, creating: Boolean = false): List<Entry> {
         val loan = currentLoan()?.toLoan() ?: return emptyList()
-        val due = loan.due(today, currentEntries().map { it.toEntry() })
+        val due = loan.due(today, currentEntries().map { it.toEntry() }, creating)
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
     }
 
     @Transaction
     open suspend fun save(loan: Loan, today: LocalDate) {
+        val creating = currentLoan() == null
         putLoan(loan.toRow())
-        addDueInstallments(today)
+        addDueInstallments(today, creating)
     }
 
     @Query("SELECT station FROM entries WHERE station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")

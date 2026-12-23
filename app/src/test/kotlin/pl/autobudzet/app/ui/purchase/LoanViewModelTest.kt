@@ -63,7 +63,7 @@ class LoanViewModelTest : FormTest() {
         )
         assertEquals(listOf("Dodam od razu ratę, która już minęła: 10.12.2026, 1 245,00 zł."), notes("2026-12-10", "1"))
         runBlocking { repo.save(expense(0, LocalDate.of(2026, 11, 10), 124500, BuiltInCategories.INSTALLMENT)) }
-        assertEquals("W historii jest już 1 rata z tego okresu, więc nie dodam ich drugi raz.", notes("2026-11-10", "2")[1])
+        assertEquals("W historii jest już 1 rata z tego okresu, więc nie dodam jej drugi raz.", notes("2026-11-10", "2")[1])
     }
 
     @Test fun `zmiana kwoty i liczby dotyczy tylko następnych rat`() {
@@ -95,6 +95,26 @@ class LoanViewModelTest : FormTest() {
         model.saveNow()
         assertEquals(12, installments().size)
         assertEquals(12 to LocalDate.of(2027, 1, 23), loan()!!.run { added to nextDate })
+    }
+
+    @Test fun `rata doszła w czasie zmiany dnia - nie powtarza się i nie ginie`() {
+        stored(Loan(1, 124500, YearMonth.of(2026, 1), 23, 60), on = today.minusDays(1))
+        val model = model().apply { change { it.copy(date = "2026-12-30") } }
+        model.now()
+        runBlocking { repo.addDueInstallments(today) }
+        model.saveNow()
+        assertEquals(12, installments().size)
+        assertEquals(12 to LocalDate.of(2027, 1, 30), loan()!!.run { added to nextDate })
+        assertEquals("następna dochodzi w nowym dniu", 1, runBlocking { repo.addDueInstallments(LocalDate.of(2027, 1, 30)) }.size)
+    }
+
+    @Test fun `ponowne założenie tych samych rat niczego nie powtarza`() {
+        stored(Loan(1, 124500, YearMonth.of(2026, 1), 10, 60))
+        runBlocking { repo.deleteLoan() }
+        val model = model().fill()
+        assertEquals("W historii jest już 12 rat z tego okresu, więc nie dodam ich drugi raz.", model.now().summary!!.notes.first())
+        model.saveNow()
+        assertEquals(12 to 12, installments().size to loan()!!.added)
     }
 
     @Test fun `przerwany formularz wraca po zamknięciu aplikacji`() {
