@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.014
+
+- Historia: pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Data i godzina są po prawej, pod kwotą.
+
 ## 0.013
 
 - Odczyt aparatem: ikona na górze formularza czyta przebieg z licznika, a przy tankowaniu od razu potem paragon.

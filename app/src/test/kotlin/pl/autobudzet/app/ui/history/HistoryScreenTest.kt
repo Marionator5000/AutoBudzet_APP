@@ -48,6 +48,23 @@ class HistoryScreenTest {
             HistoryScreen(historyState(entries, categories, day), actions(onAdd = { picked = it }), onOpen = { opened = it })
         }
 
+    /** Tak jak na ekranie: odstępy w środku nie dają się złamać. */
+    private fun line(vararg parts: String) = parts.joinToString(" · ") { it.replace(' ', '\u00A0') }
+
+    @Test fun `tankowanie z godziną mieści się w jednym wierszu`() {
+        val time = LocalTime.of(17, 42)
+        open(sampleEntries.map { if (it is Refuel) it.copy(time = time) else it })
+        fun height(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().size.height
+        assertEquals(height("21 gru, 17:42"), height(line("84 320 km", "6,9 l/100 km", "44,10 l")))
+        rule.photo("historia-tankowanie-z-godzina")
+    }
+
+    @Test fun `tankowanie nie do pełna i pierwsze, bez spalania`() {
+        open(listOf(refuel(1, LocalDate.of(2026, 12, 1), 84000, 40000, 24000, 6000), refuel(2, LocalDate.of(2026, 12, 5), 84300, 20000, 12000, 6000).copy(full = false)))
+        rule.onNodeWithText(line("84 000 km", "40,00 l")).assertIsDisplayed()
+        rule.onNodeWithText(line("84 300 km", "nie do pełna", "20,00 l")).assertIsDisplayed()
+    }
+
     @Test fun `na górze jest suma bieżącego miesiąca`() {
         open()
         rule.onNodeWithText("Grudzień 2026").assertIsDisplayed()
@@ -60,22 +77,24 @@ class HistoryScreenTest {
         rule.photo("historia")
     }
 
-    @Test fun `wpis pokazuje datę, spalanie albo przebieg i kwotę`() {
+    @Test fun `po lewej przebieg, a przy tankowaniu też spalanie i litry, po prawej kwota i data`() {
         open()
-        rule.onNodeWithText("21.12, 6,9 l/100 km").assertIsDisplayed()
+        rule.onNodeWithText(line("84 320 km", "6,9 l/100 km", "44,10 l")).assertIsDisplayed()
+        rule.onNodeWithText("21 gru").assertIsDisplayed()
         rule.onNodeWithText("268,13").assertIsDisplayed()
         rule.onNodeWithText("Olej i filtr").assertIsDisplayed()
-        rule.onNodeWithText("03.12, 83 790 km").assertIsDisplayed()
-        rule.onNodeWithText("14.12").assertIsDisplayed()
+        rule.onNodeWithText(line("83 790 km")).assertIsDisplayed()
+        rule.onNodeWithText("3 gru").assertIsDisplayed()
+        rule.onNodeWithText("14 gru").assertIsDisplayed()
     }
 
     @Test fun `znana godzina stoi po dacie, a wpisy z jednego dnia idą od najpóźniejszego`() {
         val day = LocalDate.of(2026, 12, 22)
         open(sampleEntries + refuel(30, day, 84400, 5000, 3040, 6080).copy(time = LocalTime.of(9, 5)) + expense(31, day, 3500, 6005).copy(time = LocalTime.of(17, 42)))
-        rule.onNodeWithText("22.12, 17:42").assertIsDisplayed()
-        rule.onNodeWithText("22.12, 9:05, 6,3 l/100 km").assertIsDisplayed()
+        rule.onNodeWithText("22 gru, 17:42").assertIsDisplayed()
+        rule.onNodeWithText(line("84 400 km", "6,3 l/100 km", "5,00 l")).assertIsDisplayed()
         val top = { text: String -> rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top }
-        assertEquals(true, top("22.12, 17:42") < top("22.12, 9:05, 6,3 l/100 km"))
+        assertEquals(true, top("22 gru, 17:42") < top("22 gru, 9:05"))
         rule.photo("historia-godziny")
     }
 

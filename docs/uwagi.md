@@ -26,6 +26,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 18 | Wygląd nie do końca się podoba | Wybrane połączenie odmian 7 i 9: kolorowe ikony kategorii i zakładki na dole. Makiety na stronie „Nowy wygląd” | przed etapem 4 | ✅ 0.012 |
 | 19 | Na górze auto, które jest wybrane | Nazwa auta i przebieg nad każdą z czterech zakładek; dotknięcie otwiera „Dane auta”. Na razie jest jedno auto, więc bez przełączania | razem z 18 | ✅ 0.012 |
 | 20 | Na razie bez trybu ciemnego | Aplikacja jest zawsze jasna, a wybór „Wygląd” z uwagi 14 znika | razem z 18 | ✅ 0.012 |
+| 21 | Układ wpisu w historii jak w Drivvo | Pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Po prawej, pod kwotą, data z godziną: na obrazku właściciela jest tam data, a przebieg już stoi po lewej | od razu | ✅ 0.014 |
 
 ## Uwaga 10: kategorie
 

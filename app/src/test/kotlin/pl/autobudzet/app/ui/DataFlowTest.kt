@@ -57,7 +57,7 @@ class DataFlowTest : FlowTest() {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("dziś, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("dziś, ", substring = true).performClick()
         waitFor("268,13")
-        rule.onNodeWithText("21.12, 6,9 l/100 km").assertIsDisplayed()
+        rule.onNodeWithText("6,9\u00A0l/100\u00A0km", substring = true).assertIsDisplayed()
     }
 
     @Test fun `odtworzenie pyta, gdy są już wpisy`() {

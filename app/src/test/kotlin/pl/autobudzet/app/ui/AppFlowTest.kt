@@ -32,7 +32,7 @@ class AppFlowTest : FlowTest() {
         waitFor("240,00")
         addRefuel("80600", "210")
         waitFor("450,00 zł")
-        rule.onNodeWithText("7,0 l/100 km", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("7,0\u00A0l/100\u00A0km", substring = true).assertIsDisplayed()
 
         tap("210,00")
         waitFor("80600")

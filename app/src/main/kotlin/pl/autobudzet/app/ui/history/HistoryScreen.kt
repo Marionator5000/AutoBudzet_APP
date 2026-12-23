@@ -25,7 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -141,20 +145,36 @@ private fun EntryRow(row: HistoryRow, line: Modifier, onClick: () -> Unit) {
     ) {
         CategoryIcon(row.categoryId, row.mainId, circle)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-            Text(row.title, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-            Text(details(row), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(row.title, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                Text(Numbers.money(row.entry.amountGr), color = App.colors.ink, fontSize = 22.sp, letterSpacing = (-0.02).em)
+            }
+            // Bez dodatkowych odstępów między literami, żeby tankowanie z godziną zmieściło się w jednym wierszu
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(details(row), Modifier.weight(1f), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+                Text(moment(row.entry), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+            }
         }
-        Text(Numbers.money(row.entry.amountGr), color = App.colors.ink, fontSize = 24.sp, letterSpacing = (-0.02).em)
     }
 }
 
-/** „21.12, 17:42, 6,9 l/100 km”, a gdy spalania nie ma, przebieg. */
-private fun details(row: HistoryRow): String {
+/** „84 320 km · 6,9 l/100 km · 44,10 l”; przy innym wydatku sam przebieg. Odstępy w środku są nierozdzielne, żeby wiersz łamał się między nimi. */
+private fun details(row: HistoryRow): AnnotatedString = buildAnnotatedString {
+    fun part(text: String) = append((if (length > 0) " · " else "") + text.replace(' ', '\u00A0'))
+    row.entry.odometerKm?.let { part("${Numbers.km(it)} km") }
+    val refuel = row.entry as? Refuel ?: return@buildAnnotatedString
     val consumption = row.mlPer100Km?.let { "${Numbers.consumption(it)} l/100 km" }
-    val partial = "nie do pełna".takeIf { (row.entry as? Refuel)?.full == false }
-    val odometer = row.entry.odometerKm?.let { "${Numbers.km(it)} km" }
-    return listOfNotNull(Dates.short(row.entry.date), row.entry.time?.let(Dates::time), consumption ?: partial ?: odometer).joinToString(", ")
+    if (consumption != null) {
+        append(" · ")
+        withStyle(SpanStyle(color = App.colors.ink, fontWeight = FontWeight.Medium)) { append(consumption.replace(' ', '\u00A0')) }
+    } else if (!refuel.full) {
+        part("nie do pełna")
+    }
+    part("${Numbers.litres(refuel.volumeMl)} l")
 }
+
+/** „21 gru, 17:42” */
+private fun moment(entry: Entry): String = listOfNotNull(Dates.day(entry.date), entry.time?.let(Dates::time)).joinToString(", ")
 
 @Composable
 private fun NoticeBanner(notice: BackupNotice, onOpen: () -> Unit) {
