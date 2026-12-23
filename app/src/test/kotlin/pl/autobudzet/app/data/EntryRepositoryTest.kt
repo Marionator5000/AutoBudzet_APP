@@ -23,18 +23,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.Reading
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
+import pl.autobudzet.core.rateNano
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -390,5 +394,26 @@ class EntryRepositoryTest {
             assertNotNull("zmiana $i", other.dirtySince)
             assertNull("zmiana $i", state.dirtySince)
         }
+    }
+
+    private val credit = Credit(500000, LocalDate.of(2026, 10, 23), rateNano(500000, 124500, 5)!!)
+    private fun own() = Expense(0, 0, LocalDate.of(2026, 10, 1), null, listOf(ExpenseItem(BuiltInCategories.OWN_PAYMENT, 2500000)))
+
+    @Test fun `zakup zapisuje się razem z autem, wpłatą i podzielonymi ratami`() = runBlocking {
+        val new = Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b", now = Reading(900, LocalDate.of(2026, 12, 22)), bought = Bought(3000000, LocalDate.of(2026, 10, 1)))
+        val id = repo.savePurchase(new, listOf(own()), loan.copy(carId = 0, credit = credit), divideOld = false, today = LocalDate.of(2026, 12, 22))
+        val saved = repo.snapshot(id)!!
+        assertEquals(new.copy(id = id) to id, saved.car to repo.carId())
+        assertEquals(listOf(listOf(2002L), listOf(2003L, 2006L), listOf(2003L, 2006L)), saved.entries.sortedBy { it.date }.map { e -> (e as Expense).items.map { it.categoryId } })
+        assertEquals(credit to 2, saved.loan!!.credit to saved.loan!!.added)
+        assertEquals("pierwsze auto bez zmian", 0, repo.entriesOf(1).size)
+        val other = repo.restore(listOf(saved.copy(car = saved.car.copy(uid = "c", name = "Trzecie")))).single()
+        assertEquals("wszystko wraca z kopii", saved.car.now to credit, repo.snapshot(other)!!.run { car.now to loan!!.credit })
+    }
+
+    @Test fun `błąd w połowie zapisu zakupu nie zostawia auta bez zakupu`() = runBlocking {
+        val broken = own().copy(items = listOf(ExpenseItem(555, 1)))
+        assertTrue(runCatching { repo.savePurchase(Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b"), listOf(broken), null, false, LocalDate.of(2026, 12, 22)) }.isFailure)
+        assertEquals(listOf(1L) to 1L, repo.cars.first().map { it.id } to repo.carId())
     }
 }

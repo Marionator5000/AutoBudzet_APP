@@ -29,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 6
+    const val VERSION = 7
     private const val TWO_LEVELS = 4
 
     private val json = Json {
@@ -43,11 +43,11 @@ object BackupFormat {
     ): ByteArray {
         val file = FileDto(
             VERSION, appVersion, at.toString(),
-            car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid) },
+            car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString()) },
             categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
             reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
-            loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added) },
+            loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano) },
         )
         return json.encodeToString(FileDto.serializer(), file).encodeToByteArray()
     }
@@ -86,7 +86,10 @@ object BackupFormat {
         car.run {
             // Numer trafia do nazw plików i pytań do Dysku
             require(UID.matches(uid))
-            Car(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid)
+            Car(
+                id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(requireNotNull(nowDate))) },
+                priceGr?.let { Bought(it, LocalDate.parse(requireNotNull(boughtOn))) },
+            )
         },
         BuiltInCategories.all + categories.map { Category(it.id, it.name, it.builtIn, it.parentId) }.let { saved ->
             if (formatVersion < TWO_LEVELS) LegacyCategories.own(saved) else saved.filterNot { it.builtIn }
@@ -95,7 +98,10 @@ object BackupFormat {
         Instant.parse(createdAt),
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
         oldCategories = formatVersion < TWO_LEVELS,
-        loan = loan?.run { Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added) },
+        loan = loan?.run {
+            val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), requireNotNull(rateNano)) }
+            Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added, credit)
+        },
     )
 
     private fun EntryDto.toEntry(version: Int): Entry {
@@ -133,7 +139,11 @@ object BackupFormat {
     )
 
     @Serializable
-    private class LoanDto(val carId: Long, val amountGr: Long, val firstMonth: String, val day: Int, val count: Int, val added: Int)
+    private class LoanDto(
+        val carId: Long, val amountGr: Long, val firstMonth: String, val day: Int, val count: Int, val added: Int,
+        /** Trzy pola od wersji 7. */
+        val creditGr: Long? = null, val creditFrom: String? = null, val rateNano: Long? = null,
+    )
 
     @Serializable
     private class CarDto(
@@ -141,6 +151,8 @@ object BackupFormat {
         val year: Int?, val plate: String?, val vin: String?, val tankMl: Long?,
         /** Od wersji 6. */
         val uid: String = Car.FIRST,
+        /** Cztery pola od wersji 7. */
+        val nowKm: Int? = null, val nowDate: String? = null, val priceGr: Long? = null, val boughtOn: String? = null,
     )
 
     @Serializable

@@ -22,12 +22,14 @@ import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.rateNano
 
 /** Baza założona dokładnie tak, jak zrobiła to starsza wersja aplikacji, otwierana przez obecną. */
 @RunWith(RobolectricTestRunner::class)
@@ -141,6 +143,26 @@ class MigrationTest {
         settings.of(car.uid).run { assertEquals(listOf(1000L, 2000L, 9L, false), listOf(lastBackupAt!!.toEpochMilli(), dirtySince!!.toEpochMilli(), changeId, reviewCategories)) }
         assertEquals(2L, repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 0, uid = "b")))
         assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
+        db.close()
+    }
+
+    @Test fun `wersja 6 przechodzi na obecną, a zakupu i kwoty kredytu jeszcze nie zna`() = runBlocking {
+        createOld(6) {
+            execSQL("INSERT INTO cars VALUES (1, 'Moje auto', 'BENZYNA', 80000, NULL, NULL, NULL, NULL, NULL, NULL, 'auto-1'), (2, 'Drugie', 'DIESEL', 5, NULL, NULL, NULL, NULL, NULL, NULL, 'b')")
+            BuiltInCategories.all.filter { it.id != BuiltInCategories.INTEREST }.forEach { execSQL("INSERT INTO categories VALUES (?, ?, 1, ?)", arrayOf<Any?>(it.id, it.name, it.parentId)) }
+            execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr) VALUES (7, 1, 'WYDATEK', '2026-01-10', 80100, 124500)")
+            execSQL("INSERT INTO expense_items VALUES (7, 0, 2003, 124500, '1 z 60')")
+            execSQL("INSERT INTO loans VALUES (1, 124500, '2026-01', 10, 60, 1)")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        assertEquals(listOf(Car(1, "Moje auto", FuelType.BENZYNA, 80000), Car(2, "Drugie", FuelType.DIESEL, 5, uid = "b")), repo.cars.first())
+        val loan = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, 1)
+        assertEquals(loan, repo.loan.first())
+        val credit = Credit(6000000, LocalDate.of(2026, 1, 10), rateNano(6000000, 124500, 60)!!)
+        repo.save(loan.copy(credit = credit), LocalDate.of(2026, 1, 20), divideOld = true)
+        assertEquals("nowa podkategoria już jest", listOf(ExpenseItem(2003, 79586, "1 z 60"), ExpenseItem(2006, 44914)), (repo.entries.first().single() as Expense).items)
+        assertEquals(credit, repo.loan.first()!!.credit)
         db.close()
     }
 

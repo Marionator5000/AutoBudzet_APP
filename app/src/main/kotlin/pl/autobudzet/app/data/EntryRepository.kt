@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
@@ -69,8 +70,14 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     }
 
     /** Auto z numerem 0 jest nowe i od razu zostaje wybrane. */
-    suspend fun saveCar(car: Car): Long {
-        val id = changing(setOf(car.uid)) { dao.save(car.toRow()) }
+    suspend fun saveCar(car: Car): Long = selectNew(car) { dao.save(car.toRow()) }
+
+    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divideOld] dzieli też raty, które już są w historii. */
+    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divideOld: Boolean, today: LocalDate): Long =
+        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divideOld, today) }
+
+    private suspend fun selectNew(car: Car, save: suspend () -> Long): Long {
+        val id = changing(setOf(car.uid), save)
         if (car.id == 0L) select(id)
         return id
     }
@@ -91,7 +98,7 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     suspend fun deleteReminder(id: Long) = changingCars(dao.carOfReminder(id)) { dao.deleteReminder(id) }
 
     /** Zapisuje raty i od razu dodaje te, które już minęły. */
-    suspend fun save(loan: Loan, today: LocalDate) = changingCars(loan.carId) { dao.save(loan, today) }
+    suspend fun save(loan: Loan, today: LocalDate, divideOld: Boolean = false) = changingCars(loan.carId) { dao.save(loan, today, divideOld) }
 
     /** Kończy raty; dodane wpisy zostają. */
     suspend fun deleteLoan(carId: Long) = changingCars(carId) { dao.deleteLoan(carId) }

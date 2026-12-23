@@ -3,6 +3,12 @@ package pl.autobudzet.core
 import java.time.LocalDate
 import java.time.LocalTime
 
+/** Odczyt licznika. */
+data class Reading(val km: Int, val date: LocalDate)
+
+/** Za ile i kiedy kupiono auto. */
+data class Bought(val priceGr: Long, val date: LocalDate)
+
 enum class FuelType(val label: String) { BENZYNA("Benzyna"), DIESEL("Diesel"), LPG("LPG") }
 
 data class Car(
@@ -18,6 +24,9 @@ data class Car(
     val tankMl: Long? = null,
     /** Stały numer, ten sam w telefonie i w kopiach. [id] może być na każdym telefonie inne. */
     val uid: String = FIRST,
+    /** Przebieg podany przy dodawaniu auta; liczy się, dopóki nie ma nowszego wpisu. */
+    val now: Reading? = null,
+    val bought: Bought? = null,
 ) {
     companion object {
         /** Auto sprzed obsługi kilku aut: ma je baza po aktualizacji i każda starsza kopia. Nowe auta dostają numer losowy. */

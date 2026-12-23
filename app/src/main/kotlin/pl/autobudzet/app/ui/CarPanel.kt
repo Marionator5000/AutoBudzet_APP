@@ -38,7 +38,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Numbers
-import pl.autobudzet.core.entryOrder
+import pl.autobudzet.core.lastKm
 
 /** Auto na pasku u góry i na liście; [km] to ostatni znany przebieg. */
 data class CarLine(val id: Long, val name: String, val km: Int, val details: String)
@@ -49,8 +49,8 @@ data class CarLines(val all: List<CarLine> = emptyList(), val selected: Long? = 
 
 /** [entries] to wpisy tego auta. */
 fun carLine(car: Car, entries: List<Entry>): CarLine = CarLine(
-    car.id, car.name, entries.filter { it.odometerKm != null }.maxWithOrNull(entryOrder)?.odometerKm ?: car.startOdometerKm,
-    listOfNotNull(car.fuel.label, entries.minOfOrNull { it.date }?.let { "od ${Dates.full(it)}" }).joinToString(", "),
+    car.id, car.name, lastKm(car, entries),
+    listOfNotNull(car.fuel.label, (car.bought?.date ?: entries.minOfOrNull { it.date })?.let { "od ${Dates.full(it)}" }).joinToString(", "),
 )
 
 class CarLinesViewModel(repository: EntryRepository) : ViewModel() {

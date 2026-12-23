@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -64,9 +65,9 @@ class ReminderViewModel(
     private val done = MutableStateFlow<DoneReminder?>(null)
     private var finishing = false
 
-    val state: StateFlow<ReminderUiState> = combine(form, repository.entries, saving, done) { form, entries, saving, done ->
-        if (form == null) return@combine ReminderUiState()
-        val mileage = estimateMileage(entries, today())?.let { "Teraz około ${Numbers.km(it.km)} km" }
+    val state: StateFlow<ReminderUiState> = combine(form, repository.current, saving, done) { form, current, saving, done ->
+        if (form == null || current == null) return@combine ReminderUiState()
+        val mileage = "Teraz około ${Numbers.km(estimateMileage(current.car, current.entries, today()).km)} km"
         ReminderUiState(form, true, isChanged(form), mileage, problem(form), saving, done)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ReminderUiState())
 
@@ -111,7 +112,8 @@ class ReminderViewModel(
         finishing = true
         viewModelScope.launch {
             val reminder = stored() ?: return@launch
-            val next = reminder.next(today(), estimateMileage(repository.entriesOf(reminder.carId), today())?.km)
+            val car = repository.cars.first().find { it.id == reminder.carId } ?: return@launch
+            val next = reminder.next(today(), estimateMileage(car, repository.entriesOf(car.id), today()).km)
             try {
                 if (next != null) repository.save(next) else repository.deleteReminder(id)
             } catch (_: SQLException) {

@@ -24,9 +24,9 @@ object OdometerInput {
         else -> "Popraw liczbę w polu „Przebieg”"
     }
 
-    /** Ostatni przebieg przed tym dniem, a bez wpisów początkowy; mówi aparatowi, jakiej liczby szukać. */
+    /** Ostatni przebieg przed tym dniem, także podany przy dodawaniu auta, a bez żadnego początkowy; mówi aparatowi, jakiej liczby szukać. */
     fun last(date: LocalDate, editedId: Long?, entries: List<Entry>, car: Car?): Int? =
-        OdometerCheck.previous(Int.MAX_VALUE, date, editedId, entries) ?: car?.startOdometerKm
+        listOfNotNull(OdometerCheck.previous(Int.MAX_VALUE, date, editedId, entries), car?.now?.takeIf { it.date <= date }?.km).maxOrNull() ?: car?.startOdometerKm
 
     fun hint(km: Int?, date: LocalDate, editedId: Long?, entries: List<Entry>): String? {
         val previous = OdometerCheck.previous(km ?: Int.MAX_VALUE, date, editedId, entries) ?: return null

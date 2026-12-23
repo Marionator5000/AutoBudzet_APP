@@ -84,6 +84,14 @@ class DailyCheckTest : FormTest() {
         assertEquals(listOf("terminy/1", "wpis/$rate", "terminy/$second"), open)
     }
 
+    @Test fun `nowe auto bez wpisów też przypomina o terminie z przebiegiem`() {
+        runBlocking {
+            val id = repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 150000, uid = "b"))
+            repo.save(Reminder(0, id, "Olej", null, 150200, null, null))
+        }
+        assertEquals(listOf("Olej za 200 km|Drugie: 150 200 km"), check())
+    }
+
     @Test fun `wyłączone powiadomienia nie przepadają`() {
         add(LocalDate.of(2026, 12, 25))
         allowed = false

@@ -225,7 +225,7 @@ class BackupManagerTest {
         fill()
         val before = entries()
         val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
-        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":7,"appVersion":10}""".toByteArray())
+        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":${BackupFormat.VERSION + 1},"appVersion":10}""".toByteArray())
         assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(listOf(damaged.id)) })
         assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(listOf(tooNew.id)) })
         drive.failWith = 500

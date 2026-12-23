@@ -9,13 +9,16 @@ import androidx.room.Relation
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import pl.autobudzet.core.Bought
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.Reading
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
@@ -34,6 +37,12 @@ data class CarRow(
     val vin: String?,
     val tankMl: Long?,
     val uid: String,
+    val nowKm: Int? = null,
+    /** RRRR-MM-DD */
+    val nowDate: String? = null,
+    val priceGr: Long? = null,
+    /** RRRR-MM-DD */
+    val boughtOn: String? = null,
 )
 
 @Entity(tableName = "categories")
@@ -100,6 +109,10 @@ data class LoanRow(
     val day: Int,
     val count: Int,
     val added: Int,
+    val creditGr: Long? = null,
+    /** RRRR-MM-DD */
+    val creditFrom: String? = null,
+    val rateNano: Long? = null,
 )
 
 data class EntryWithItems(
@@ -110,9 +123,14 @@ data class EntryWithItems(
 private const val REFUEL = "TANKOWANIE"
 private const val EXPENSE = "WYDATEK"
 
-fun CarRow.toCar() = Car(id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid)
+fun CarRow.toCar() = Car(
+    id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(nowDate)) },
+    priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) },
+)
 
-fun Car.toRow() = CarRow(id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid)
+fun Car.toRow() = CarRow(
+    id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(),
+)
 
 fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)
 
@@ -123,9 +141,11 @@ fun ReminderRow.toReminder() =
 
 fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
 
-fun LoanRow.toLoan() = Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added)
+fun LoanRow.toLoan() = Loan(
+    carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano!!) },
+)
 
-fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added)
+fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano)
 
 fun EntryWithItems.toEntry(): Entry = with(entry) {
     val day = LocalDate.parse(date)

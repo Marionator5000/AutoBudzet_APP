@@ -14,6 +14,7 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.divide
 import pl.autobudzet.core.due
 
 @Dao
@@ -95,10 +96,20 @@ abstract class EntryDao {
     }
 
     @Transaction
-    open suspend fun save(loan: Loan, today: LocalDate) {
+    open suspend fun save(loan: Loan, today: LocalDate, divideOld: Boolean = false) {
         val creating = currentLoan(loan.carId) == null
         putLoan(loan.toRow())
+        if (divideOld) loan.divide(currentEntries(loan.carId).map { it.toEntry() }).forEach { save(it) }
         addDueInstallments(loan.carId, today, creating)
+    }
+
+    /** Auto, wpisy o zakupie i raty: wszystko albo nic. Numer auta w [payments] i [loan] uzupełnia sam. */
+    @Transaction
+    open suspend fun savePurchase(car: CarRow, payments: List<Expense>, loan: Loan?, divideOld: Boolean, today: LocalDate): Long {
+        val id = save(car)
+        payments.forEach { save(it.copy(carId = id)) }
+        if (loan != null) save(loan.copy(carId = id), today, divideOld)
+        return id
     }
 
     @Query("SELECT station FROM entries WHERE carId = :carId AND station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")

@@ -37,18 +37,24 @@ private const val EARLY_DAYS = 7
 private const val EARLY_KM = 300
 private const val SAME_ANNIVERSARY_DAYS = 30L
 
-/** Ostatni odczyt powiększony o tempo z 90 dni przed nim. Null, gdy nie ma żadnego odczytu. */
-fun estimateMileage(entries: List<Entry>, today: LocalDate): Mileage? {
-    val readings = entries.filter { it.odometerKm != null }.sortedWith(entryOrder)
-    val last = readings.lastOrNull() ?: return null
-    val lastKm = last.odometerKm!!
+/** Odczyty licznika od najstarszego: z wpisów i ten podany przy dodawaniu auta. Tego samego dnia nowszy jest wpis. */
+private fun readings(car: Car, entries: List<Entry>): List<Reading> =
+    (listOfNotNull(car.now) + entries.filter { it.odometerKm != null }.sortedWith(entryOrder).map { Reading(it.odometerKm!!, it.date) }).sortedBy { it.date }
+
+/** Ostatni znany przebieg. */
+fun lastKm(car: Car, entries: List<Entry>): Int = readings(car, entries).lastOrNull()?.km ?: car.startOdometerKm
+
+/** Ostatni odczyt powiększony o tempo z 90 dni przed nim; bez żadnego odczytu przebieg początkowy. */
+fun estimateMileage(car: Car, entries: List<Entry>, today: LocalDate): Mileage {
+    val readings = readings(car, entries)
+    val last = readings.lastOrNull() ?: return Mileage(car.startOdometerKm, null)
     val recent = readings.filter { it.date >= last.date.minusDays(PACE_DAYS) }
     val days = days(recent.first().date, last.date)
     // Spadek to nowy licznik, więc nie zmniejsza przejechanych kilometrów
-    val driven = recent.zipWithNext { a, b -> (b.odometerKm!! - a.odometerKm!!).coerceAtLeast(0) }.sum()
-    if (days < SHORTEST_PACE_DAYS || driven == 0) return Mileage(lastKm, null)
+    val driven = recent.zipWithNext { a, b -> (b.km - a.km).coerceAtLeast(0) }.sum()
+    if (days < SHORTEST_PACE_DAYS || driven == 0) return Mileage(last.km, null)
     val perDay = (driven * 1000L / days).toInt()
-    return Mileage(lastKm + (perDay.toLong() * days(last.date, today).coerceAtLeast(0) / 1000).toInt(), perDay)
+    return Mileage(last.km + (perDay.toLong() * days(last.date, today).coerceAtLeast(0) / 1000).toInt(), perDay)
 }
 
 fun Reminder.status(mileage: Mileage?, today: LocalDate): ReminderStatus {

@@ -51,7 +51,7 @@ class DailyCheck(
             // Przy jednym aucie nazwa niczego nie wyjaśnia
             val prefix = if (cars.size > 1) "${car.name}: " else ""
             askForMileage(repository.addDueInstallments(car.id, today), prefix)
-            val mileage = estimateMileage(repository.entriesOf(car.id), today)
+            val mileage = estimateMileage(car, repository.entriesOf(car.id), today)
             repository.remindersOf(car.id).map { it.status(mileage, today) }.filter { it.stage > it.reminder.notified }.forEach { status ->
                 val reminder = status.reminder
                 val shown = notify(

@@ -62,8 +62,9 @@ data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus
 
 class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = LocalDate::now) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
-    val state: StateFlow<RemindersUiState?> = combine(repository.entries, repository.reminders) { entries, reminders ->
-        val mileage = estimateMileage(entries, today())
+    val state: StateFlow<RemindersUiState?> = combine(repository.current, repository.reminders) { current, reminders ->
+        val (car, entries) = current ?: return@combine null
+        val mileage = estimateMileage(car, entries, today())
         RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, today()) }))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
