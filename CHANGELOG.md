@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.015
+
+- Historia: pod kwotą jest sama data, bez godziny.
+
 ## 0.014
 
 - Historia: pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Data i godzina są po prawej, pod kwotą.

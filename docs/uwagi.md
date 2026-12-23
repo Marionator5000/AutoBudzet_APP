@@ -20,13 +20,13 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 12 | Dodawanie podobne do Drivvo: dymek nad kołem i trzy przyciski | Myjnia, Tankowanie i Pozostałe; koło zmienia się w „×”. „Pozostałe” otwiera listę wszystkich kategorii, z której wybiera się podkategorię. Zastępuje listę najczęstszych z uwagi 1 | razem z 10 | ✅ 0.009 |
 | 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | ✅ 0.010 |
 | 14 | Nie da się zmienić kolorów na jasne | „Więcej” → „Wygląd”: Jasny, Ciemny albo jak telefon | od razu | ✅ 0.011, usunięte w 0.012 (uwaga 20) |
-| 15 | Nie widać godziny wpisu | Pole „Godzina” w każdym formularzu i godzina w historii. Dziś podpowiada się bieżąca, przy innym dniu zostaje pusta | od razu | ✅ 0.011 |
+| 15 | Nie widać godziny wpisu | Pole „Godzina” w każdym formularzu i godzina w historii. Dziś podpowiada się bieżąca, przy innym dniu zostaje pusta | od razu | ✅ 0.011; w historii od 0.015 sama data (uwaga 21) |
 | 16 | Na górze „Tankowanie” i ikona aparatu zamiast „Nowy wpis” | Tytuł mówi, co się dodaje, a zakładki do przełączania znikają. Aparat dojdzie razem ze skanowaniem | od razu, aparat w etapie 4 | ✅ 0.013 |
 | 17 | Skanowanie jednym ciągiem | Najpierw licznik, zatwierdzenie, od razu paragon, zatwierdzenie i pola się wypełniają. Zdjęcia się nie zapisują | 4 | ✅ 0.013 |
 | 18 | Wygląd nie do końca się podoba | Wybrane połączenie odmian 7 i 9: kolorowe ikony kategorii i zakładki na dole. Makiety na stronie „Nowy wygląd” | przed etapem 4 | ✅ 0.012 |
 | 19 | Na górze auto, które jest wybrane | Nazwa auta i przebieg nad każdą z czterech zakładek; dotknięcie otwiera „Dane auta”. Na razie jest jedno auto, więc bez przełączania | razem z 18 | ✅ 0.012 |
 | 20 | Na razie bez trybu ciemnego | Aplikacja jest zawsze jasna, a wybór „Wygląd” z uwagi 14 znika | razem z 18 | ✅ 0.012 |
-| 21 | Układ wpisu w historii jak w Drivvo | Pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Po prawej, pod kwotą, data z godziną: na obrazku właściciela jest tam data, a przebieg już stoi po lewej | od razu | ✅ 0.014 |
+| 21 | Układ wpisu w historii jak w Drivvo | Pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Po prawej, pod kwotą, sama data; godzina jest w otwartym wpisie | od razu | ✅ 0.015 |
 
 ## Uwaga 10: kategorie
 

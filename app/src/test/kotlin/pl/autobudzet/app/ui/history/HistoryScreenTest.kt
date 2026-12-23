@@ -51,12 +51,10 @@ class HistoryScreenTest {
     /** Tak jak na ekranie: odstępy w środku nie dają się złamać. */
     private fun line(vararg parts: String) = parts.joinToString(" · ") { it.replace(' ', '\u00A0') }
 
-    @Test fun `tankowanie z godziną mieści się w jednym wierszu`() {
-        val time = LocalTime.of(17, 42)
-        open(sampleEntries.map { if (it is Refuel) it.copy(time = time) else it })
+    @Test fun `tankowanie mieści się w jednym wierszu`() {
+        open()
         fun height(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().size.height
-        assertEquals(height("21 gru, 17:42"), height(line("84 320 km", "6,9 l/100 km", "44,10 l")))
-        rule.photo("historia-tankowanie-z-godzina")
+        assertEquals(height("21 gru"), height(line("84 320 km", "6,9 l/100 km", "44,10 l")))
     }
 
     @Test fun `tankowanie nie do pełna i pierwsze, bez spalania`() {
@@ -88,14 +86,13 @@ class HistoryScreenTest {
         rule.onNodeWithText("14 gru").assertIsDisplayed()
     }
 
-    @Test fun `znana godzina stoi po dacie, a wpisy z jednego dnia idą od najpóźniejszego`() {
+    @Test fun `godziny nie widać, ale układa wpisy z jednego dnia od najpóźniejszego`() {
         val day = LocalDate.of(2026, 12, 22)
-        open(sampleEntries + refuel(30, day, 84400, 5000, 3040, 6080).copy(time = LocalTime.of(9, 5)) + expense(31, day, 3500, 6005).copy(time = LocalTime.of(17, 42)))
-        rule.onNodeWithText("22 gru, 17:42").assertIsDisplayed()
-        rule.onNodeWithText(line("84 400 km", "6,3 l/100 km", "5,00 l")).assertIsDisplayed()
+        open(listOf(refuel(30, day, 84400, 5000, 3040, 6080).copy(time = LocalTime.of(9, 5)), expense(31, day, 3500, 6005).copy(time = LocalTime.of(17, 42))))
+        rule.onAllNodesWithText("22 gru").assertCountEquals(2)
+        rule.onAllNodesWithText("17:42", substring = true).assertCountEquals(0)
         val top = { text: String -> rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top }
-        assertEquals(true, top("22 gru, 17:42") < top("22 gru, 9:05"))
-        rule.photo("historia-godziny")
+        assertEquals(true, top("Myjnia") < top("Tankowanie"))
     }
 
     @Test fun `miesiąc bez wpisów pokazuje zero, a starsze zostają pod nim`() {

@@ -149,10 +149,10 @@ private fun EntryRow(row: HistoryRow, line: Modifier, onClick: () -> Unit) {
                 Text(row.title, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 Text(Numbers.money(row.entry.amountGr), color = App.colors.ink, fontSize = 22.sp, letterSpacing = (-0.02).em)
             }
-            // Bez dodatkowych odstępów między literami, żeby tankowanie z godziną zmieściło się w jednym wierszu
+            // Bez dodatkowych odstępów między literami, żeby tankowanie zmieściło się w jednym wierszu
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(details(row), Modifier.weight(1f), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
-                Text(moment(row.entry), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+                Text(Dates.day(row.entry.date), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
             }
         }
     }
@@ -172,9 +172,6 @@ private fun details(row: HistoryRow): AnnotatedString = buildAnnotatedString {
     }
     part("${Numbers.litres(refuel.volumeMl)} l")
 }
-
-/** „21 gru, 17:42” */
-private fun moment(entry: Entry): String = listOfNotNull(Dates.day(entry.date), entry.time?.let(Dates::time)).joinToString(", ")
 
 @Composable
 private fun NoticeBanner(notice: BackupNotice, onOpen: () -> Unit) {
