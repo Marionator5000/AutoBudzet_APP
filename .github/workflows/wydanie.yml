@@ -1,0 +1,71 @@
+name: Wydanie
+
+# Wydaje podpisany APK, gdy numer z version.properties ma opis w CHANGELOG.md i nie był jeszcze wydany.
+on:
+  push:
+    branches: [main]
+    paths: [version.properties, CHANGELOG.md]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autobudzet
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  wydanie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Czy jest co wydać
+        id: numer
+        run: |
+          kod=$(sed -n 's/^versionCode=//p' version.properties | tr -d '[:space:]')
+          numer=$(printf '%d.%03d' $((kod / 1000)) $((kod % 1000)))
+          echo "numer=$numer" >> "$GITHUB_OUTPUT"
+          if gh release view "v$numer" >/dev/null 2>&1; then
+            echo "Wersja $numer jest już wydana."
+          elif ! bash scripts/opis-wydania.sh "$numer" > "$RUNNER_TEMP/opis.md"; then
+            echo "Wersja $numer nie ma jeszcze opisu."
+          else
+            echo "wydaj=tak" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        if: steps.numer.outputs.wydaj == 'tak'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        if: steps.numer.outputs.wydaj == 'tak'
+        with:
+          cache-read-only: true
+      - name: Klucz podpisu
+        if: steps.numer.outputs.wydaj == 'tak'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Brakuje sekretu KEYSTORE_BASE64 lub KEYSTORE_PASSWORD"; exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/autobudzet.jks"
+      - name: Testy i podpisany APK
+        if: steps.numer.outputs.wydaj == 'tak'
+        env:
+          AUTOBUDZET_KEYSTORE: ${{ runner.temp }}/autobudzet.jks
+          AUTOBUDZET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: ./gradlew test :app:assembleRelease --no-configuration-cache
+      - name: Wydanie na GitHubie
+        if: steps.numer.outputs.wydaj == 'tak'
+        run: |
+          numer=${{ steps.numer.outputs.numer }}
+          apk="$RUNNER_TEMP/AutoBudzet-$numer.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "$apk"
+          gh release create "v$numer" "$apk" --target "$GITHUB_SHA" --title "AutoBudżet $numer" --notes-file "$RUNNER_TEMP/opis.md"
+          rm -f "$RUNNER_TEMP/autobudzet.jks"

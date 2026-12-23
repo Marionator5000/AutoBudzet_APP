@@ -24,6 +24,27 @@ android {
         versionName = "%d.%03d".format(appVersionCode / 1000, appVersionCode % 1000)
     }
 
+    // Klucz podpisu żyje tylko w sekretach GitHuba i u właściciela
+    val keystorePath = providers.environmentVariable("AUTOBUDZET_KEYSTORE").orNull
+    val keystorePassword = providers.environmentVariable("AUTOBUDZET_KEYSTORE_PASSWORD").orNull
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = "autobudzet"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
