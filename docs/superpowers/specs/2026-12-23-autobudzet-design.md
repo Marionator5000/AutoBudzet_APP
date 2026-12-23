@@ -1,6 +1,6 @@
 # AutoBudżet – projekt aplikacji
 
-Stan na 23 grudnia 2026. Do zatwierdzenia przed rozpoczęciem budowy.
+Zatwierdzony 23 grudnia 2026.
 
 Punkty oznaczone **(moja decyzja)** to szczegóły, o które nie pytałem wprost. Jeśli któryś Ci nie pasuje, zmieniamy go.
 
