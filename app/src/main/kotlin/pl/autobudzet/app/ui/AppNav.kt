@@ -45,6 +45,10 @@ import pl.autobudzet.app.ui.more.RestoreScreen
 import pl.autobudzet.app.ui.more.RestoreViewModel
 import pl.autobudzet.app.ui.more.UpdateBanner
 import pl.autobudzet.app.ui.more.writeCsv
+import pl.autobudzet.app.ui.purchase.LoanScreen
+import pl.autobudzet.app.ui.purchase.LoanViewModel
+import pl.autobudzet.app.ui.purchase.PurchaseScreen
+import pl.autobudzet.app.ui.purchase.PurchaseViewModel
 import pl.autobudzet.app.ui.reminders.ReminderScreen
 import pl.autobudzet.app.ui.reminders.ReminderViewModel
 import pl.autobudzet.app.ui.reminders.RemindersScreen
@@ -83,8 +87,12 @@ import pl.autobudzet.core.Refuel
 /** [id] równe 0 to nowy wpis. */
 @Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null)
 
-/** Wybór kategorii przed nowym wydatkiem. */
-@Serializable internal object CategoryRoute
+/** Wybór kategorii przed nowym wydatkiem; [open] to kategoria rozwinięta od razu. */
+@Serializable internal data class CategoryRoute(val open: Long? = null)
+
+@Serializable internal object PurchaseRoute
+
+@Serializable internal object LoanRoute
 
 @Serializable internal object RemindersRoute
 
@@ -103,7 +111,7 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() }
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -113,13 +121,19 @@ fun AppNav(app: AutoBudzetApp) {
             app.formOpen.first { open -> !open }
             app.openFromNotification.value = null
             if (it == Notifications.REMINDERS) nav.openTab(AppTab.REMINDERS)
+            if (it.startsWith(Notifications.ENTRY)) {
+                // Wpis mógł już zostać usunięty; wtedy zostaje sama historia
+                val entry = app.repository.entries.first().find { entry -> entry.id == it.removePrefix(Notifications.ENTRY).toLongOrNull() }
+                nav.openTab(AppTab.HISTORY)
+                if (entry != null) nav.navigate(EntryRoute(entry.kind, entry.id)) { launchSingleTop = true }
+            }
         }
     }
     val add = { item: QuickAdd ->
         val route: Any = when (item) {
             QuickAdd.CAR_WASH -> EntryRoute(EntryKind.EXPENSE, 0, BuiltInCategories.CAR_WASH)
             QuickAdd.REFUEL -> EntryRoute(EntryKind.REFUEL, 0)
-            QuickAdd.OTHER -> CategoryRoute
+            QuickAdd.OTHER -> CategoryRoute()
         }
         nav.navigate(route) { launchSingleTop = true }
     }
@@ -138,7 +152,7 @@ fun AppNav(app: AutoBudzetApp) {
                 banner = { UpdateBanner(updates) },
             )
         }
-        composable<CategoryRoute> {
+        composable<CategoryRoute> { entry ->
             val scope = rememberCoroutineScope()
             val picker by viewModel { PickerViewModel(app.repository) }.state.collectAsStateWithLifecycle()
             fun open(categoryId: Long, text: String?) =
@@ -146,12 +160,13 @@ fun AppNav(app: AutoBudzetApp) {
             CategoryPicker(
                 picker.categories, picker.suggester, picked = null, onPick = ::open,
                 onAdd = { name, parent -> scope.launch { app.repository.addOrFindCategory(name, parent)?.let { open(it.id, null) } } },
-                onBack = { nav.popBackStack() },
+                onBack = { nav.popBackStack() }, startOpen = entry.toRoute<CategoryRoute>().open,
             )
         }
         composable<EntryRoute> { entry ->
             val route = entry.toRoute<EntryRoute>()
             val id = route.id.takeIf { it != 0L }
+            LaunchedEffect(id) { if (id != null) Notifications(app).hideInstallment(id) }
             EntryScreen(
                 route.kind,
                 model = { kind ->
@@ -184,6 +199,7 @@ fun AppNav(app: AutoBudzetApp) {
             MoreScreen(
                 updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
                 onTab = { nav.openTab(it) }, onAdd = add, onCar = { nav.navigate(CarRoute(first = false)) },
+                onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
@@ -193,6 +209,18 @@ fun AppNav(app: AutoBudzetApp) {
             CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository) }, onBack = { nav.popBackStack() }) {
                 if (first) nav.startOver() else nav.popBackStack()
             }
+        }
+        composable<PurchaseRoute> {
+            val model = viewModel { PurchaseViewModel(app.repository) }
+            val state by model.state.collectAsStateWithLifecycle()
+            PurchaseScreen(
+                state, onBack = { nav.popBackStack() }, onLoan = { nav.navigate(LoanRoute) { launchSingleTop = true } }, onFinish = model::finish,
+                onAdd = { nav.navigate(CategoryRoute(BuiltInCategories.PURCHASE)) { launchSingleTop = true } },
+                onOpen = { nav.navigate(EntryRoute(EntryKind.EXPENSE, it)) { launchSingleTop = true } },
+            )
+        }
+        composable<LoanRoute> {
+            LoanScreen(viewModel { LoanViewModel(createSavedStateHandle(), app.repository) }) { nav.popBackStack() }
         }
         composable<StartRoute> {
             StartScreen(onNew = { nav.navigate(CarRoute(first = true)) }, onRestore = { nav.navigate(RestoreRoute) })

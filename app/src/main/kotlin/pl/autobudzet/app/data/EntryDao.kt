@@ -6,11 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
-import java.time.LocalTime
+import pl.autobudzet.core.Loan
+import pl.autobudzet.core.due
 
 @Dao
 abstract class EntryDao {
@@ -47,6 +50,33 @@ abstract class EntryDao {
     @Query("DELETE FROM reminders")
     protected abstract suspend fun clearReminders()
 
+    @Query("SELECT * FROM loans LIMIT 1")
+    abstract fun loan(): Flow<LoanRow?>
+
+    @Query("SELECT * FROM loans LIMIT 1")
+    protected abstract suspend fun currentLoan(): LoanRow?
+
+    @Upsert
+    protected abstract suspend fun putLoan(loan: LoanRow)
+
+    @Query("DELETE FROM loans")
+    abstract suspend fun deleteLoan()
+
+    /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
+    @Transaction
+    open suspend fun addDueInstallments(today: LocalDate): List<Entry> {
+        val loan = currentLoan()?.toLoan() ?: return emptyList()
+        val due = loan.due(today, currentEntries().map { it.toEntry() })
+        if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
+        return due.entries.map { it.copy(id = save(it)) }
+    }
+
+    @Transaction
+    open suspend fun save(loan: Loan, today: LocalDate) {
+        putLoan(loan.toRow())
+        addDueInstallments(today)
+    }
+
     @Query("SELECT station FROM entries WHERE station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")
     abstract suspend fun stations(): List<String>
 
@@ -71,6 +101,7 @@ abstract class EntryDao {
         val car = currentCar() ?: return null
         return Snapshot(
             car.toCar(), currentCategories().map { it.toCategory() }, currentEntries().map { it.toEntry() }, currentReminders().map { it.toReminder() },
+            currentLoan()?.toLoan(),
         )
     }
 
@@ -143,6 +174,7 @@ abstract class EntryDao {
     @Transaction
     open suspend fun replaceAll(snapshot: Snapshot) {
         clearReminders()
+        deleteLoan()
         clearEntries()
         clearCategories()
         clearCars()
@@ -150,5 +182,6 @@ abstract class EntryDao {
         snapshot.categories.forEach { insert(it.toRow()) }
         snapshot.entries.forEach { save(it) }
         snapshot.reminders.forEach { save(it.toRow()) }
+        snapshot.loan?.let { putLoan(it.toRow()) }
     }
 }

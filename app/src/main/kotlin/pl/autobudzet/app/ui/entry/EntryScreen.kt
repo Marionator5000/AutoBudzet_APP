@@ -46,7 +46,7 @@ fun EntryScreen(
     }
 
     @Composable
-    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, fields: @Composable () -> Unit) {
+    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, name: String? = null, fields: @Composable () -> Unit) {
         LaunchedEffect(save) {
             if (save != EntrySaveState.Saved) return@LaunchedEffect
             val unfinished = unsaved.entries.find { (other, dirty) -> other != kind && dirty }?.key
@@ -59,7 +59,7 @@ fun EntryScreen(
             }
         }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, unsaved.values.any { it }, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, askDelete, header, scrolls.getValue(kind)) {
+        FormScaffold(name ?: title, unsaved.values.any { it }, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, askDelete, header, scrolls.getValue(kind)) {
             FieldNote(note, warning = null)
             if (ready) fields()
         }
@@ -79,7 +79,7 @@ fun EntryScreen(
                     onAdd = { name, parent -> model.addCategory(name, parent); close() }, onBack = close,
                 )
             } else {
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ExpenseFields(state, today, model) { picking = true } }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, state.installment) { ExpenseFields(state, today, model) { picking = true } }
             }
         }
     }

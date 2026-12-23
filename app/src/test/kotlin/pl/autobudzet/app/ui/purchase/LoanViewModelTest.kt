@@ -1,0 +1,106 @@
+package pl.autobudzet.app.ui.purchase
+
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import pl.autobudzet.app.ui.entry.EntrySaveState
+import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.app.ui.expense
+import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Loan
+import java.time.LocalDate
+import java.time.YearMonth
+
+class LoanViewModelTest : FormTest() {
+    private fun model(saved: SavedStateHandle = SavedStateHandle()) = LoanViewModel(saved, repo) { today }.also { it.state.await { s -> s.ready } }
+    private fun LoanViewModel.now() = state.await { it.ready && it.form == currentForm }
+    private fun LoanViewModel.fill(amount: String = "1245", date: String? = "2026-01-10", count: String = "60") = apply { change { it.copy(amount = amount, date = date, count = count) } }
+    private fun LoanViewModel.saveNow() { now(); save(); state.await { it.save == EntrySaveState.Saved } }
+    private fun loan(): Loan? = runBlocking { repo.loan.first() }
+    private fun installments() = entries().filterIsInstance<Expense>().filter { entry -> entry.items.any { it.categoryId == BuiltInCategories.INSTALLMENT } }.sortedBy { it.date }
+    private fun stored(loan: Loan, on: LocalDate = today) = runBlocking { repo.save(loan, on) }
+
+    @Test fun `mówi, czego brakuje`() {
+        val model = model()
+        fun problem(amount: String, date: String?, count: String) = model.fill(amount, date, count).now().problem
+        assertEquals("Wpisz kwotę raty", problem("", null, ""))
+        assertEquals("Popraw liczbę w polu „Kwota raty”", problem("12x", null, ""))
+        assertEquals("Kwota musi być większa od zera", problem("0", null, ""))
+        assertEquals("Wybierz datę pierwszej raty", problem("1245", null, ""))
+        assertEquals("Wpisz liczbę rat", problem("1245", "2026-01-10", ""))
+        assertEquals("Popraw liczbę rat", problem("1245", "2026-01-10", "0"))
+        assertEquals("Popraw liczbę rat", problem("1245", "2026-01-10", "6000"))
+        assertEquals(null, problem("1245", "2026-01-10", "60"))
+    }
+
+    @Test fun `przed zapisem mówi, co doda, a potem dokładnie to dodaje`() {
+        val model = model().fill()
+        assertEquals(
+            LoanSummary(
+                "74 700,00", "zł razem", "10.12.2030",
+                listOf(
+                    "Dodam od razu 12 rat, które już minęły: od 10.01.2026 do 10.12.2026, razem 14 940,00 zł.",
+                    "Następne dodadzą się same, zawsze 10. dnia miesiąca. Dostaniesz wtedy powiadomienie z pytaniem o przebieg.",
+                ),
+            ),
+            model.now().summary,
+        )
+        model.saveNow()
+        assertEquals(Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, added = 12), loan())
+        assertEquals(12 to 1494000L, installments().size to installments().sumOf { it.amountGr })
+    }
+
+    @Test fun `raty w przyszłości, spłacone i wpisane już ręcznie`() {
+        fun notes(date: String, count: String) = model().fill(date = date, count = count).now().summary!!.notes
+        assertEquals(
+            listOf("Raty dodadzą się same, zawsze 31. dnia miesiąca, a w krótszym miesiącu ostatniego dnia. Dostaniesz wtedy powiadomienie z pytaniem o przebieg."),
+            notes("2027-01-31", "12"),
+        )
+        assertEquals(listOf("Dodam od razu ratę, która już minęła: 10.12.2026, 1 245,00 zł."), notes("2026-12-10", "1"))
+        runBlocking { repo.save(expense(0, LocalDate.of(2026, 11, 10), 124500, BuiltInCategories.INSTALLMENT)) }
+        assertEquals("W historii jest już 1 rata z tego okresu, więc nie dodam ich drugi raz.", notes("2026-11-10", "2")[1])
+    }
+
+    @Test fun `zmiana kwoty i liczby dotyczy tylko następnych rat`() {
+        stored(Loan(1, 124500, YearMonth.of(2026, 1), 10, 60))
+        val model = model()
+        assertEquals(LoanForm("1 245,00", "2027-01-10", "60", added = 12, planned = "2027-01-10"), model.now().form)
+        assertFalse(model.now().changed)
+        model.change { it.copy(amount = "1300", count = "48") }
+        assertEquals("46 800,00" to "zł zostało", model.now().summary!!.run { money to moneyLabel })
+        model.saveNow()
+        assertEquals(Loan(1, 130000, YearMonth.of(2026, 1), 10, 48, added = 12), loan())
+        assertEquals(setOf(124500L), installments().map { it.amountGr }.toSet())
+        assertEquals("Dodano już 12 rat, więc nie może być ich mniej", model().apply { change { it.copy(count = "11") } }.now().problem)
+    }
+
+    @Test fun `nowy dzień następnej raty przesuwa też kolejne`() {
+        stored(Loan(1, 124500, YearMonth.of(2026, 1), 10, 60))
+        model().apply { change { it.copy(date = "2027-01-31") } }.saveNow()
+        val after = loan()!!
+        assertEquals(listOf("2027-01-31", "2027-02-28", "2027-03-31"), (13..15).map { after.dateOf(it).toString() })
+        assertEquals("dodane zostają na swoich miejscach", 12, installments().size)
+    }
+
+    @Test fun `rata, która doszła w czasie wpisywania, nie dochodzi drugi raz`() {
+        stored(Loan(1, 124500, YearMonth.of(2026, 1), 23, 60), on = today.minusDays(1))
+        val model = model().apply { change { it.copy(amount = "1300") } }
+        model.now()
+        runBlocking { repo.addDueInstallments(today) }
+        model.saveNow()
+        assertEquals(12, installments().size)
+        assertEquals(12 to LocalDate.of(2027, 1, 23), loan()!!.run { added to nextDate })
+    }
+
+    @Test fun `przerwany formularz wraca po zamknięciu aplikacji`() {
+        val saved = SavedStateHandle()
+        model(saved).fill(count = "5")
+        val restored = model(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+        assertEquals("5", restored.now().form.count)
+    }
+}

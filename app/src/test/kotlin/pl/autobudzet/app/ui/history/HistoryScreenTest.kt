@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -17,15 +18,17 @@ import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.categories
+import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
+import pl.autobudzet.app.ui.refuel
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
-import pl.autobudzet.app.ui.today
 import pl.autobudzet.app.ui.theme.AppTab
+import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Entry
-import pl.autobudzet.core.History
-import java.time.LocalDate
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Refuel
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -37,7 +40,7 @@ class HistoryScreenTest {
 
     private fun open(entries: List<Entry> = sampleEntries, day: LocalDate = today, dark: Boolean = false, fontScale: Float = 1f) =
         rule.show(dark, fontScale) {
-            HistoryScreen(historyState(History.build(entries, categories), day), onAdd = { picked = it }, onOpen = { opened = it })
+            HistoryScreen(historyState(entries, categories, day), onAdd = { picked = it }, onOpen = { opened = it })
         }
 
     @Test fun `na górze jest suma bieżącego miesiąca`() {
@@ -45,7 +48,10 @@ class HistoryScreenTest {
         rule.onNodeWithText("Grudzień 2026").assertIsDisplayed()
         rule.onNodeWithText("612,43 zł").assertIsDisplayed()
         rule.onNodeWithText("Listopad 2026").assertIsDisplayed()
-        rule.onNodeWithText("522,40 zł").assertIsDisplayed()
+        rule.onNodeWithText("639 km").assertIsDisplayed()
+        rule.onNodeWithText("W 2026 roku: 2 272,43 zł  ·  1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("522,40 zł  ·  1 192 km").assertIsDisplayed()
+        rule.onNodeWithText("Wydano 54% mniej niż w październiku").assertIsDisplayed()
         rule.photo("historia")
     }
 
@@ -85,6 +91,25 @@ class HistoryScreenTest {
         rule.onNodeWithText("Terminy").assertIsDisplayed()
     }
 
+    /** Te same wpisy rok wcześniej i dwa z bieżącego roku. */
+    private val twoYears = listOf(
+        refuel(50, LocalDate.of(2026, 1, 6), 84900, 42000, 25575, 6090), expense(51, LocalDate.of(2026, 1, 13), 23000, 8001), expense(52, LocalDate.of(2026, 1, 27), 2200, 6005),
+    ) + sampleEntries.map { if (it is Refuel) it.copy(date = it.date.minusYears(1)) else (it as Expense).copy(date = it.date.minusYears(1)) }
+
+    @Test fun `zakończony rok ma kartę nad swoim ostatnim miesiącem`() {
+        open(twoYears, LocalDate.of(2026, 1, 28))
+        rule.onNodeWithText("Rok 2025").assertIsDisplayed()
+        rule.onNodeWithText("2 272,43 zł  ·  1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("Grudzień 2025").assertIsDisplayed()
+        assertEquals("styczeń to na razie cały rok, więc nie powtarza sumy", 0, rule.onAllNodesWithText("W 2026 roku", substring = true).fetchSemanticsNodes().size)
+        rule.photo("historia-rok")
+    }
+
+    @Test fun `karta roku w trybie ciemnym i z dużą czcionką`() {
+        open(twoYears, LocalDate.of(2026, 2, 3), dark = true, fontScale = 1.3f)
+        rule.photo("historia-rok-ciemna")
+    }
+
     @Test fun `tryb ciemny`() {
         open(dark = true)
         rule.photo("historia-ciemna")
@@ -98,7 +123,7 @@ class HistoryScreenTest {
 
     @Test fun `przypomnienie o kopii prowadzi do Więcej`() {
         var tab: AppTab? = null
-        val state = historyState(History.build(sampleEntries, categories), today)
+        val state = historyState(sampleEntries, categories, today)
         rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), onAdd = {}, onOpen = {}, onTab = { tab = it }) }
         rule.onNodeWithText("Kopia czeka od kilku dni").assertIsDisplayed()
         rule.photo("historia-kopia")
@@ -131,7 +156,7 @@ class HistoryScreenTest {
 
     @Test fun `propozycje kategorii są na górze historii`() {
         var opened = false
-        val state = historyState(History.build(sampleEntries, categories), today)
+        val state = historyState(sampleEntries, categories, today)
         rule.show { HistoryScreen(state.copy(toReview = 5), onAdd = {}, onOpen = {}, onReview = { opened = true }) }
         rule.onNodeWithText("Mam propozycje dokładniejszych kategorii dla 5 wpisów.").assertIsDisplayed()
         rule.photo("historia-kategorie")

@@ -42,6 +42,7 @@ fun MoreScreen(
     onTab: (AppTab) -> Unit,
     onAdd: (QuickAdd) -> Unit,
     onCar: () -> Unit,
+    onPurchase: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
     export: ExportViewModel,
@@ -55,6 +56,7 @@ fun MoreScreen(
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)
+            MoreRow("Zakup auta i raty", "Wpłaty, raty i ile zostało do spłaty", onPurchase)
             MoreRow("Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow("Zapisz do pliku CSV", exported ?: "Wszystkie wpisy, do otwarcia w Excelu") { saveTo.launch(export.fileName()) }
             MoreRow("Wczytaj z pliku CSV", "Dodaje wpisy z pliku do obecnych", onImport)

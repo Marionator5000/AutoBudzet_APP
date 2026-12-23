@@ -35,10 +35,17 @@ class Notifications(private val context: Context) {
     /** Zdejmuje powiadomienie o terminie, który już załatwiono. */
     fun hideReminder(id: Long) = NotificationManagerCompat.from(context).cancel(REMINDER_TAG, id.toInt())
 
+    /** Wpis raty jest już otwarty, więc pytanie o przebieg nie jest potrzebne. */
+    fun hideInstallment(id: Long) = NotificationManagerCompat.from(context).cancel(INSTALLMENT_TAG, id.toInt())
+
     companion object {
+        const val INSTALLMENT_TAG = "rata"
         const val REMINDER_TAG = "termin"
         const val OPEN = "otworz"
         const val REMINDERS = "terminy"
+
+        /** Za przedrostkiem stoi numer wpisu. */
+        const val ENTRY = "wpis/"
         private const val CHANNEL = "terminy"
     }
 }

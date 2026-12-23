@@ -34,7 +34,7 @@ fun NotificationsOff(modifier: Modifier = Modifier) {
     // Po odmowie system już nie pyta, więc zostają ustawienia
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (enabled()) on = true else openSettings() }
     if (on) return
-    Banner("Powiadomienia są wyłączone", "Bez nich telefon nie przypomni o terminach.", modifier) {
+    Banner("Powiadomienia są wyłączone", "Bez nich telefon nie przypomni o terminach i ratach.", modifier) {
         PillButton(
             "Włącz powiadomienia",
             { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openSettings() },

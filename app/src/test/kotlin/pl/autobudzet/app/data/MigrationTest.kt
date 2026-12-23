@@ -8,6 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +25,7 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
 
@@ -92,6 +95,27 @@ class MigrationTest {
         assertEquals(if (version >= 2) listOf(4L) else emptyList(), snapshot.reminders.map { it.id })
         if (version == 3) assertEquals("odtworzenie starej kopii daje dokładnie to samo", snapshot, oldBackup())
         assertEquals("nowy wpis nie dostaje numeru starego", 29, repo.save(simple.first().copy(id = 0)))
+        assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
+        db.close()
+    }
+
+    @Test fun `wersja 4 przechodzi na obecną bez zmian, a raty da się dodać`() = runBlocking {
+        createOld(4) {
+            execSQL("INSERT INTO cars VALUES (1, 'Moje auto', 'BENZYNA', 80000, NULL, NULL, NULL, NULL, NULL, NULL)")
+            BuiltInCategories.all.forEach { execSQL("INSERT INTO categories VALUES (?, ?, 1, ?)", arrayOf<Any?>(it.id, it.name, it.parentId)) }
+            execSQL("INSERT INTO categories VALUES (9001, 'Narty', 0, 8000)")
+            execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, place, time) VALUES (7, 1, 'WYDATEK', '2026-12-03', 83790, 30930, 'U Jana', '14:18')")
+            execSQL("INSERT INTO expense_items VALUES (7, 1, 9001, 4030, NULL), (7, 0, 4002, 26900, '5W30')")
+            execSQL("INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        val entry = Expense(7, 1, LocalDate.of(2026, 12, 3), 83790, listOf(ExpenseItem(4002, 26900, "5W30"), ExpenseItem(9001, 4030)), "U Jana", LocalTime.of(14, 18))
+        val snapshot = repo.snapshot()!!
+        assertEquals(listOf(entry) to null, snapshot.entries to snapshot.loan)
+        assertEquals(BuiltInCategories.all.size + 1 to listOf(4L), snapshot.categories.size to snapshot.reminders.map { it.id })
+        repo.save(Loan(1, 124500, YearMonth.of(2026, 12), 10, 3), LocalDate.of(2026, 12, 23))
+        assertEquals(1 to 2, repo.loan.first()!!.added to repo.entries.first().size)
         assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
         db.close()
     }

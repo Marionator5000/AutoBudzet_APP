@@ -6,18 +6,20 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.withTime
-import java.time.LocalDate
-import java.time.LocalTime
 
 @Entity(tableName = "cars")
 data class CarRow(
@@ -87,6 +89,18 @@ data class ReminderRow(
     val notified: String,
 )
 
+/** Klucz to auto, więc rat naraz nie może być więcej niż jedne. */
+@Entity(tableName = "loans", foreignKeys = [ForeignKey(CarRow::class, ["id"], ["carId"])])
+data class LoanRow(
+    @PrimaryKey val carId: Long,
+    val amountGr: Long,
+    /** RRRR-MM */
+    val firstMonth: String,
+    val day: Int,
+    val count: Int,
+    val added: Int,
+)
+
 data class EntryWithItems(
     @Embedded val entry: EntryRow,
     @Relation(parentColumn = "id", entityColumn = "entryId") val items: List<ExpenseItemRow>,
@@ -107,6 +121,10 @@ fun ReminderRow.toReminder() =
     Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, ReminderStage.valueOf(notified))
 
 fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
+
+fun LoanRow.toLoan() = Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added)
+
+fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added)
 
 fun EntryWithItems.toEntry(): Entry = with(entry) {
     val day = LocalDate.parse(date)

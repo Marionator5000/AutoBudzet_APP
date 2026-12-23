@@ -60,6 +60,8 @@ fun CategoryPicker(
     onPick: (Long, String?) -> Unit,
     onAdd: (String, Long) -> Unit,
     onBack: () -> Unit,
+    /** Kategoria główna rozwinięta od razu, gdy żadna nie jest jeszcze wybrana. */
+    startOpen: Long? = null,
 ) {
     BackHandler(onBack = onBack)
     var naming by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -76,7 +78,7 @@ fun CategoryPicker(
                     suggestions.forEach { SuggestionCard(it) { onPick(it.category.id, it.description) } }
                 }
             }
-            CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }, startOpen = current?.let { it.parentId ?: it.id }) { main, parts ->
+            CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }, startOpen = current?.let { it.parentId ?: it.id } ?: startOpen) { main, parts ->
                 FlowRow(
                     Modifier.padding(top = 2.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
                 ) {

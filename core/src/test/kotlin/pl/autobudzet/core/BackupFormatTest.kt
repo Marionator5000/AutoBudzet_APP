@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalTime
+import java.time.YearMonth
 
 class BackupFormatTest {
     private val at = Instant.parse("2026-12-23T18:40:05Z")
@@ -20,10 +21,11 @@ class BackupFormatTest {
         reminders = listOf(
             Reminder(1, 1, "OC/AC", day("10-27"), null, 12, null), Reminder(4, 1, "Olej i filtr", day("12-30"), 90000, 12, 15000, ReminderStage.EARLY),
         ),
+        loan = Loan(1, 124500, YearMonth.of(2026, 1), day = 31, count = 60, added = 12),
     )
 
     private fun write(content: BackupContent = this.content) =
-        BackupFormat.write(content.car, content.categories, content.entries, appVersion = 3, at = content.createdAt, reminders = content.reminders)
+        BackupFormat.write(content.car, content.categories, content.entries, appVersion = 3, at = content.createdAt, reminders = content.reminders, loan = content.loan)
 
     private fun text() = write().decodeToString()
 
@@ -33,7 +35,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 4"))
+        assertTrue(text().contains("\"formatVersion\": 5"))
     }
 
     @Test
@@ -42,7 +44,7 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z nowszej wersji jest rozpoznana, nawet gdy reszta wygląda inaczej`() {
-        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 5, "appVersion": 500, "auta": []}""".toByteArray()))
+        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 6, "appVersion": 500, "auta": []}""".toByteArray()))
     }
 
     @Test
@@ -68,6 +70,13 @@ class BackupFormatTest {
         assertEquals(ReadResult.Ok(expected), BackupFormat.read(old.toByteArray()))
         val oldest = old.replace("\"formatVersion\": 3", "\"formatVersion\": 1").replace(", \"time\": \"14:18\"", "")
         assertEquals(expected.entries.map { it.withTime(null) }, (BackupFormat.read(oldest.toByteArray()) as ReadResult.Ok).content.entries)
+    }
+
+    @Test
+    fun `kopia z wersji 4 nie ma rat, a kategorie zostają bez zmian`() {
+        val old = text().replace("\"formatVersion\": 5", "\"formatVersion\": 4").replace(Regex(""",\s*"loan": \{[^}]*}"""), "")
+        assertEquals(false, old.contains("loan"))
+        assertEquals(ReadResult.Ok(content.copy(loan = null)), BackupFormat.read(old.toByteArray()))
     }
 
     @Test

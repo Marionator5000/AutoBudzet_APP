@@ -1,9 +1,10 @@
 package pl.autobudzet.core
 
+import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.YearMonth
 
 class HistoryTest {
     private val categories = BuiltInCategories.all
@@ -44,6 +45,28 @@ class HistoryTest {
         assertEquals("Olej, filtr i 2 inne", title(service(1, "12-21", 1, "Olej" to 1L, "Filtr" to 1L, "A" to 1L, "B" to 1L)))
         assertEquals("Olej, filtr i 5 innych", title(service(1, "12-21", 1, *Array(7) { listOf("Olej", "Filtr").getOrElse(it) { "Inne" } to 1L })))
         assertEquals("Płyn DOT i VIN", title(service(1, "12-21", 1, "Płyn DOT" to 1L, "VIN" to 1L)))
+    }
+
+    @Test
+    fun `miesiąc i rok mają kilometry i poprzedni okres do porównania`() {
+        val entries = listOf(
+            refuel(1, "11-05", 80000, amount = 20000), refuel(2, "11-29", 80500, amount = 30000), refuel(3, "12-21", 81200, amount = 40000),
+            refuel(4, "12-22", 81300, amount = 10000), expense(5, "09-01", amount = 7000),
+        ).map { if (it is Refuel && it.id == 4L) it.copy(date = LocalDate.of(2027, 1, 4)) else it }
+        val months = History.build(entries, categories)
+        assertEquals(listOf(100, 700, 500, null), months.map { it.km })
+        assertEquals("przerwa w październiku to brak porównania", listOf(40000L, 50000L, null, null), months.map { it.previousGr })
+        assertEquals(listOf(HistoryYear(2027, 10000, 100, 97000), HistoryYear(2026, 97000, 1200, null)), History.years(entries))
+    }
+
+    @Test
+    fun `porównanie z poprzednim okresem`() {
+        assertEquals("54% mniej niż w październiku", compared(52240, 113760, Dates.monthIn(YearMonth.of(2026, 10))))
+        assertEquals("150% więcej niż we wrześniu", compared(25000, 10000, Dates.monthIn(YearMonth.of(2026, 9))))
+        assertEquals("tyle samo co w 2025 roku", compared(10020, 10000, "w 2025 roku"))
+        assertEquals("ponad 10 razy więcej niż w maju", compared(2500000, 10000, Dates.monthIn(YearMonth.of(2026, 5))))
+        assertNull(compared(100, null, "w maju"))
+        assertNull(compared(100, 0, "w maju"))
     }
 
     @Test

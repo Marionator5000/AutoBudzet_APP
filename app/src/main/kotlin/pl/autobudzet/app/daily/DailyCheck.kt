@@ -1,17 +1,20 @@
 package pl.autobudzet.app.daily
 
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.estimateMileage
 import pl.autobudzet.core.headline
+import pl.autobudzet.core.plural
 import pl.autobudzet.core.status
 import pl.autobudzet.core.whenText
-import java.time.Duration
-import java.time.LocalDateTime
-import java.time.LocalTime
 
 /** [tag] i [id] sprawiają, że nowsze powiadomienie o tym samym zastępuje starsze. */
 data class Notice(val tag: String, val id: Int, val title: String, val text: String, val open: String)
@@ -23,7 +26,7 @@ fun untilNextNine(now: LocalDateTime): Duration {
     return Duration.between(now, if (now < today) today else today.plusDays(1))
 }
 
-/** Sprawdza raz dziennie, o czym przypomnieć. [notify] zwraca false, gdy powiadomienia są wyłączone. */
+/** Raz dziennie dodaje raty i sprawdza, o czym przypomnieć. [notify] zwraca false, gdy powiadomienia są wyłączone. */
 class DailyCheck(
     private val repository: EntryRepository,
     private val settings: SettingsStore,
@@ -43,6 +46,7 @@ class DailyCheck(
 
     private suspend fun check(now: LocalDateTime) {
         val today = now.toLocalDate()
+        askForMileage(repository.addDueInstallments(today))
         val mileage = estimateMileage(repository.entries.first(), today)
         repository.reminders.first().map { it.status(mileage, today) }.filter { it.stage > it.reminder.notified }.forEach { status ->
             val reminder = status.reminder
@@ -50,5 +54,13 @@ class DailyCheck(
             if (shown) repository.markNotified(reminder.id, status.stage)
         }
         settings.lastDailyCheck = today
+    }
+
+    /** Po kilku ratach naraz pyta raz, przy ostatniej. */
+    private fun askForMileage(added: List<Entry>) {
+        val last = added.lastOrNull() ?: return
+        val total = "${Numbers.money(added.sumOf { it.amountGr })} zł"
+        val title = if (added.size == 1) "Dodano ratę $total" else "Dodano ${plural(added.size, "ratę", "raty", "rat")}, razem $total"
+        val _ = notify(Notice(Notifications.INSTALLMENT_TAG, last.id.toInt(), title, "Jaki jest teraz przebieg? Dotknij, żeby go wpisać.", Notifications.ENTRY + last.id))
     }
 }

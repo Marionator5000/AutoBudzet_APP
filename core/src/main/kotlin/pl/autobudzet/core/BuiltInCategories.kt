@@ -17,6 +17,7 @@ object BuiltInCategories {
 
     /** Jedyny rodzaj energii, którego nie da się wpisać jako tankowanie. */
     const val ELECTRICITY = 1004L
+    const val INSTALLMENT = 2003L
     const val OC_AC = 3001L
     const val INSPECTION = 3006L
     const val SERVICE_CHECK = 4001L

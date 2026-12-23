@@ -47,6 +47,10 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
             ValueBox("Razem, zł", state.total, Modifier.weight(1f))
         }
     }
+    if (state.installment != null) {
+        FieldNote("Kwotę można poprawić tylko w tej racie, na przykład przy nadpłacie. Pozostałe raty się nie zmienią.", warning = null)
+        return
+    }
     form.items.forEachIndexed { i, item ->
         if (i == form.open) OpenItem(item, state, on, onList) else ItemRow(item, state.categories, { on.openItem(i) }) { on.removeItem(i) }
     }

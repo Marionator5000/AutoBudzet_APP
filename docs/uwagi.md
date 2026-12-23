@@ -18,6 +18,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 10 | Nowy podział na kategorie, z dwoma poziomami | 8 kategorii i „Inne”, a w każdej opcjonalna podkategoria. Szczegóły w części „Uwaga 10” poniżej | przed ratami | ✅ 0.009 |
 | 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | razem z 10 | ✅ 0.009 |
 | 12 | Dodawanie podobne do Drivvo: dymek nad kołem i trzy przyciski | Myjnia, Tankowanie i Pozostałe; koło zmienia się w „×”. „Pozostałe” otwiera listę wszystkich kategorii, z której wybiera się podkategorię. Zastępuje listę najczęstszych z uwagi 1 | razem z 10 | ✅ 0.009 |
+| 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | 🔨 |
 
 ## Uwaga 10: kategorie
 

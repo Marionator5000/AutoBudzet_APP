@@ -11,11 +11,17 @@ object Dates {
         "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
         "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień",
     )
+    private val locative = listOf(
+        "styczniu", "lutym", "marcu", "kwietniu", "maju", "czerwcu", "lipcu", "sierpniu", "wrześniu", "październiku", "listopadzie", "grudniu",
+    )
     private val short = DateTimeFormatter.ofPattern("dd.MM")
     private val full = DateTimeFormatter.ofPattern("d.MM.yyyy")
     private val time = DateTimeFormatter.ofPattern("H:mm")
 
     fun month(month: YearMonth): String = "${months[month.monthValue - 1]} ${month.year}"
+
+    /** „w listopadzie”, „we wrześniu”. */
+    fun monthIn(month: YearMonth): String = (if (month.monthValue == 9) "we " else "w ") + locative[month.monthValue - 1]
 
     /** „sty”, „paź”: trzy litery pod słupkiem wykresu. */
     fun monthShort(month: YearMonth): String = months[month.monthValue - 1].take(3).lowercase()

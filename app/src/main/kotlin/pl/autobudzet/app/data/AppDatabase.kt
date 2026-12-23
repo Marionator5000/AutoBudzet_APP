@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import pl.autobudzet.core.BuiltInCategories
 
-@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class], version = 4)
+@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class, LoanRow::class], version = 5)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): EntryDao
 
@@ -85,8 +85,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Raty. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `loans` (`carId` INTEGER NOT NULL, `amountGr` INTEGER NOT NULL, `firstMonth` TEXT NOT NULL, `day` INTEGER NOT NULL, " +
+                    "`count` INTEGER NOT NULL, `added` INTEGER NOT NULL, PRIMARY KEY(`carId`), " +
+                    "FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+        }
+
         // Bez fallbackToDestructiveMigration: brak przejścia między wersjami ma być błędem, a nie skasowaniem danych
         fun open(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }

@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.core.BackupPolicy
-import pl.autobudzet.core.History
 import pl.autobudzet.core.reviewCategories
 import java.time.Instant
 import java.time.LocalDate
@@ -24,7 +23,7 @@ class HistoryViewModel(
 ) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<HistoryState?> = combine(repository.entries, repository.categories, settings.changes) { entries, categories, _ ->
-        historyState(History.build(entries, categories), today())
+        historyState(entries, categories, today())
             .copy(
                 notice = BackupPolicy.notice(entries.size, settings.lastBackupAt, settings.dirtySince, now()),
                 toReview = if (settings.reviewCategories) reviewCategories(entries, categories).distinctBy { it.entry.id }.size else 0,

@@ -76,7 +76,7 @@ object Statistics {
     private fun perKm(costs: List<Cost>, km: Int): Long = (costs.sumOf { it.amountGr } + km / 2) / km
 
     /** Suma przyrostów licznika. Spadek oznacza nowy licznik, więc jego odczyt tylko zaczyna liczenie od nowa. */
-    private fun driven(entries: List<Entry>, period: Period): Int? {
+    internal fun driven(entries: List<Entry>, period: Period): Int? {
         val readings = entries.sortedWith(entryOrder).filter { it.odometerKm != null && it.date <= period.to }
         val before = readings.lastOrNull { it.date < period.from }
         val counted = listOfNotNull(before) + readings.filter { it.date >= period.from }

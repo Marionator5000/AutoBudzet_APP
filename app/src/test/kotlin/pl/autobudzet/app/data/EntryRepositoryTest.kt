@@ -5,6 +5,12 @@ import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -19,22 +25,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import pl.autobudzet.core.Car
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.ImportPlan
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -193,6 +195,46 @@ class EntryRepositoryTest {
         assertEquals(listOf(id), repo.reminders.first().map { it.id })
         repo.replaceAll(broken.copy(entries = emptyList()))
         assertEquals(broken.reminders, repo.reminders.first())
+    }
+
+    private val loan = Loan(1, 124500, YearMonth.of(2026, 10), day = 23, count = 5)
+
+    @Test fun `raty dochodzą w swoim dniu, raz, i bez godziny`() = runBlocking {
+        val today = LocalDate.of(2026, 12, 22)
+        repo.save(loan, today)
+        assertEquals(listOf("2026-10-23", "2026-11-23"), entries().map { it.date.toString() }.sorted())
+        settings.markBackedUp(settings.changeId, now)
+        assertEquals(emptyList<Entry>(), repo.addDueInstallments(today))
+        assertNull("gdy nic nie doszło, kopia jest aktualna", settings.dirtySince)
+        val added = repo.addDueInstallments(today.plusDays(1)).single()
+        assertEquals(entries().single { it.date == today.plusDays(1) }, added)
+        assertEquals(null to now, added.time to settings.dirtySince)
+        repo.delete(added.id)
+        assertEquals("usunięta rata nie wraca", emptyList<Entry>(), repo.addDueInstallments(today.plusDays(1)))
+        assertEquals(3, repo.loan.first()!!.added)
+    }
+
+    @Test fun `błąd w połowie dodawania rat nie zostawia ani wpisów, ani zmienionego licznika`() = runBlocking {
+        repo.save(loan, LocalDate.of(2026, 10, 1))
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER awaria BEFORE INSERT ON expense_items WHEN NEW.description = '2 z 5' BEGIN SELECT RAISE(ABORT, 'test'); END")
+        assertTrue(runCatching { repo.addDueInstallments(LocalDate.of(2026, 12, 23)) }.isFailure)
+        assertEquals(emptyList<Entry>(), entries())
+        assertEquals(0, repo.loan.first()!!.added)
+    }
+
+    @Test fun `raty trafiają do kopii, wracają z niej i dają się zakończyć`() = runBlocking {
+        repo.save(loan, LocalDate.of(2026, 11, 1))
+        val snapshot = repo.snapshot()!!
+        assertEquals(loan.copy(added = 1), snapshot.loan)
+        repo.deleteLoan()
+        assertEquals(null to 1, repo.loan.first() to entries().size)
+        repo.replaceAll(snapshot)
+        assertEquals(snapshot, repo.snapshot())
+        repo.replaceAll(snapshot.copy(loan = null))
+        assertNull("starsza kopia nie zna rat", repo.loan.first())
+        repo.save(loan, LocalDate.of(2026, 10, 1))
+        repo.saveCar(car.copy(name = "Inna nazwa"))
+        assertEquals("poprawienie auta nie kasuje rat", 5, repo.loan.first()!!.count)
     }
 
     @Test fun `nowy wpis z dziś dostaje bieżącą godzinę, a poprawiany zachowuje swoją`() = runBlocking {

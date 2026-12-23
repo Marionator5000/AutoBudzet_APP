@@ -1,17 +1,19 @@
 package pl.autobudzet.app.daily
 
+import androidx.test.core.app.ApplicationProvider
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
-import androidx.test.core.app.ApplicationProvider
-import java.time.Duration
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 class DailyCheckTest : FormTest() {
     private val settings = SettingsStore(ApplicationProvider.getApplicationContext())
@@ -66,6 +68,23 @@ class DailyCheckTest : FormTest() {
         assertEquals(ReminderStage.NONE, stage())
         allowed = true
         assertEquals(listOf("Przegląd jutro|25.12.2026"), check(now.plusDays(1)))
+    }
+
+    @Test fun `w dniu raty dodaje ją i pyta o przebieg, a po przerwie pyta raz`() {
+        runBlocking { repo.save(Loan(1, 124500, YearMonth.of(2026, 12), day = 24, count = 5), now.toLocalDate()) }
+        assertEquals(emptyList<String>(), check())
+        val ask = "Jaki jest teraz przebieg? Dotknij, żeby go wpisać."
+        assertEquals(listOf("Dodano ratę 1 245,00 zł|$ask"), check(now.plusDays(1)))
+        assertEquals(emptyList<String>(), check(now.plusHours(2)))
+        assertEquals(listOf("Dodano 3 raty, razem 3 735,00 zł|$ask"), check(LocalDateTime.of(2027, 3, 25, 9, 0)))
+    }
+
+    @Test fun `rata dochodzi także przy wyłączonych powiadomieniach`() {
+        runBlocking { repo.save(Loan(1, 124500, YearMonth.of(2026, 12), day = 24, count = 5), now.toLocalDate()) }
+        allowed = false
+        val before = entries().size
+        check(now.plusDays(1))
+        assertEquals(before + 1, entries().size)
     }
 
     @Test fun `następne sprawdzenie jest o najbliższej dziewiątej`() {

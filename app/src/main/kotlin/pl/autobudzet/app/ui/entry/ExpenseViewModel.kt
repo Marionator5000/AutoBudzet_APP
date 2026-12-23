@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -18,8 +19,8 @@ import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
+import pl.autobudzet.core.installment
 import pl.autobudzet.core.mainId
-import java.time.LocalDate
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
 @Serializable
@@ -54,6 +55,8 @@ data class ExpenseUiState(
     val total: String = "0,00",
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
+    /** „Rata 13 z 60”, gdy to rata dodana automatycznie; formularz pyta wtedy tylko o przebieg i kwotę. */
+    val installment: String? = null,
 ) {
     val canSave get() = ready && problem == null
 }
@@ -99,12 +102,14 @@ class ExpenseViewModel(
         val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
         val hint = OdometerInput.hint(km, date, entryId, entries)
         val open = form.items[form.open]
+        val stored = entries.find { it.id == entryId } as? Expense
         ExpenseUiState(
             form = form, ready = true, changed = isChanged(form), categories = data.categories, suggester = data.suggester,
             suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
             odometerHint = if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
             odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
+            installment = stored?.items?.singleOrNull()?.installment(),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(today().toString())))
 

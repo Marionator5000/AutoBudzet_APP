@@ -9,11 +9,13 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 
 data class BackupContent(
     val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant, val reminders: List<Reminder> = emptyList(),
     /** Kopia sprzed podziału na dwa poziomy; kategorie zostały przypisane ogólnie i można je doprecyzować. */
     val oldCategories: Boolean = false,
+    val loan: Loan? = null,
 )
 
 sealed interface ReadResult {
@@ -27,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 4
+    const val VERSION = 5
     private const val TWO_LEVELS = 4
 
     private val json = Json {
@@ -37,7 +39,7 @@ object BackupFormat {
     }
 
     fun write(
-        car: Car, categories: List<Category>, entries: List<Entry>, appVersion: Int, at: Instant, reminders: List<Reminder> = emptyList(),
+        car: Car, categories: List<Category>, entries: List<Entry>, appVersion: Int, at: Instant, reminders: List<Reminder> = emptyList(), loan: Loan? = null,
     ): ByteArray {
         val file = FileDto(
             VERSION, appVersion, at.toString(),
@@ -45,6 +47,7 @@ object BackupFormat {
             categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
             reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
+            loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added) },
         )
         return json.encodeToString(FileDto.serializer(), file).encodeToByteArray()
     }
@@ -86,6 +89,7 @@ object BackupFormat {
         Instant.parse(createdAt),
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
         oldCategories = formatVersion < TWO_LEVELS,
+        loan = loan?.run { Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added) },
     )
 
     private fun EntryDto.toEntry(version: Int): Entry {
@@ -118,7 +122,12 @@ object BackupFormat {
         val car: CarDto, val categories: List<CategoryDto>, val entries: List<EntryDto>,
         /** Od wersji 2. */
         val reminders: List<ReminderDto> = emptyList(),
+        /** Od wersji 5. */
+        val loan: LoanDto? = null,
     )
+
+    @Serializable
+    private class LoanDto(val carId: Long, val amountGr: Long, val firstMonth: String, val day: Int, val count: Int, val added: Int)
 
     @Serializable
     private class CarDto(

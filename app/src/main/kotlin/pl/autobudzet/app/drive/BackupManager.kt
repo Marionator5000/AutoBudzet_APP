@@ -134,7 +134,7 @@ class BackupManager(
         }
         try {
             putAside()
-            repository.replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders))
+            repository.replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders, content.loan))
             // Odtworzone wpisy mogą mieć dawne kategorie; gdy nie ma czego proponować, nic się nie pokaże
             settings.reviewCategories = true
         } catch (_: IOException) {
@@ -222,7 +222,7 @@ class BackupManager(
     }
 
     private fun write(snapshot: Snapshot, at: Instant) =
-        BackupFormat.write(snapshot.car, snapshot.categories, snapshot.entries, appVersion, at, snapshot.reminders)
+        BackupFormat.write(snapshot.car, snapshot.categories, snapshot.entries, appVersion, at, snapshot.reminders, snapshot.loan)
 
     private fun name(kind: BackupKind, at: Instant): String {
         val suffix = if (kind == BackupKind.AKTUALIZACJA) "-przed-aktualizacja" else ""

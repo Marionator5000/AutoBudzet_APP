@@ -1,22 +1,48 @@
 package pl.autobudzet.core
 
 import java.time.YearMonth
+import kotlin.math.roundToInt
 
 /** [categoryId] i [mainId] to kategoria pierwszej pozycji, dla ikony. */
 data class HistoryRow(val entry: Entry, val title: String, val mlPer100Km: Long?, val categoryId: Long? = null, val mainId: Long? = null)
 
-data class HistoryMonth(val month: YearMonth, val totalGr: Long, val rows: List<HistoryRow>)
+/** [km] jest puste, gdy nie ma z czego ich policzyć, a [previousGr], gdy miesiąc wcześniej nie było wpisów. */
+data class HistoryMonth(val month: YearMonth, val totalGr: Long, val rows: List<HistoryRow>, val km: Int? = null, val previousGr: Long? = null)
+
+data class HistoryYear(val year: Int, val totalGr: Long, val km: Int?, val previousGr: Long?)
+
+private const val MANY_TIMES = 10
+
+/** „15% mniej niż w listopadzie”; [period] to na przykład „w listopadzie”. Null, gdy nie ma z czym porównać. */
+fun compared(totalGr: Long, previousGr: Long?, period: String): String? {
+    if (previousGr == null || previousGr <= 0) return null
+    if (totalGr > previousGr * MANY_TIMES) return "ponad $MANY_TIMES razy więcej niż $period"
+    val percent = ((totalGr - previousGr) * 100.0 / previousGr).roundToInt()
+    return when {
+        percent == 0 -> "tyle samo co $period"
+        percent > 0 -> "$percent% więcej niż $period"
+        else -> "${-percent}% mniej niż $period"
+    }
+}
 
 object History {
     /** Miesiące i wpisy od najnowszych. */
     fun build(entries: List<Entry>, categories: List<Category>): List<HistoryMonth> {
         val names = categories.associateBy { it.id }
         val consumption = FuelType.entries.flatMap { Consumption.segments(entries, it) }.associate { it.endEntryId to it.mlPer100Km }
-        return entries.sortedWith(entryOrder.reversed())
-            .groupBy { YearMonth.from(it.date) }
-            .map { (month, inMonth) ->
-                HistoryMonth(month, inMonth.sumOf { it.amountGr }, inMonth.map { row(it, names, consumption[it.id]) })
-            }
+        val months = entries.sortedWith(entryOrder.reversed()).groupBy { YearMonth.from(it.date) }
+        return months.map { (month, inMonth) ->
+            HistoryMonth(
+                month, inMonth.sumOf { it.amountGr }, inMonth.map { row(it, names, consumption[it.id]) },
+                km = Statistics.driven(entries, Period.month(month)), previousGr = months[month.minusMonths(1)]?.sumOf { it.amountGr },
+            )
+        }
+    }
+
+    /** Lata z wpisami, od najnowszego. */
+    fun years(entries: List<Entry>): List<HistoryYear> {
+        val totals = entries.groupBy { it.date.year }.mapValues { (_, inYear) -> inYear.sumOf { it.amountGr } }
+        return totals.keys.sortedDescending().map { HistoryYear(it, totals.getValue(it), Statistics.driven(entries, Period.year(it)), totals[it - 1]) }
     }
 
     private fun row(entry: Entry, categories: Map<Long, Category>, mlPer100Km: Long?): HistoryRow {
@@ -34,6 +60,7 @@ object History {
 
     /** Podkategoria, a gdy jej nie wybrano, opis: „Inne” albo „Serwis i naprawy” mówiłyby za mało. */
     private fun name(item: ExpenseItem, categories: Map<Long, Category>): String {
+        item.installment()?.let { return it }
         val category = categories[item.categoryId]
         return if (category?.parentId == null && item.description != null) item.description else category?.name ?: "Wydatek"
     }
