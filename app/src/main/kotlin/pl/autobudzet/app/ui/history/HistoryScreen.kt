@@ -17,15 +17,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
@@ -46,6 +50,9 @@ fun HistoryScreen(
     onAdd: () -> Unit,
     onOpen: (Entry) -> Unit,
     onTab: (AppTab) -> Unit = {},
+    deleted: Entry? = null,
+    onUndo: () -> Unit = {},
+    onUndoExpired: (Entry) -> Unit = {},
     banner: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
@@ -69,6 +76,7 @@ fun HistoryScreen(
                 }
             }
         }
+        if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired)
         PillButton(
             "Dodaj wpis", onAdd, Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 16.dp), icon = AppIcons.Plus,
         )
@@ -109,6 +117,22 @@ private fun details(row: HistoryRow): String {
     val partial = "nie do pełna".takeIf { (row.entry as? Refuel)?.full == false }
     val odometer = row.entry.odometerKm?.let { "${Numbers.km(it)} km" }
     return listOfNotNull(Dates.short(row.entry.date), consumption ?: partial ?: odometer).joinToString(", ")
+}
+
+/** Znika sam po kilku sekundach. */
+@Composable
+private fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> Unit) {
+    LaunchedEffect(deleted) {
+        delay(8_000)
+        onExpired(deleted)
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(App.colors.ink, RoundedCornerShape(16.dp)).padding(start = 18.dp, end = 6.dp),
+        Arrangement.SpaceBetween, Alignment.CenterVertically,
+    ) {
+        Text("Wpis usunięty", color = App.colors.background, fontSize = 16.sp)
+        TextButton(onUndo) { Text("Cofnij", color = App.colors.background, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    }
 }
 
 @Composable

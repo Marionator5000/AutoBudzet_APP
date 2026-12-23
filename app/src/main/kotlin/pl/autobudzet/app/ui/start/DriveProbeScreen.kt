@@ -32,24 +32,21 @@ import pl.autobudzet.app.drive.DriveException
 import pl.autobudzet.app.drive.DriveProbe
 import pl.autobudzet.app.drive.checkDrive
 import pl.autobudzet.app.drive.googleDrive
-import pl.autobudzet.app.ui.more.UpdateBanner
+import pl.autobudzet.app.ui.more.ScreenTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.PillButton
-import pl.autobudzet.app.update.UpdateState
-import pl.autobudzet.app.update.UpdateViewModel
 import pl.autobudzet.core.BackupKind
 import java.time.LocalDateTime
 
-/** Jedyny ekran wersji 0.001: sprawdza połączenie z Dyskiem, zanim powstanie reszta aplikacji. */
+/** Próba połączenia z Dyskiem i jej dziennik. Zniknie, gdy powstaną kopie. */
 @Composable
-fun DriveProbeScreen(updates: UpdateViewModel) {
+fun DriveProbeScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val auth = remember { DriveAuth(context) }
     val drive = remember { googleDrive() }
     val probe = remember { DriveProbe(context.applicationContext) }
     val log by probe.log.collectAsState()
-    val update by updates.state.collectAsState()
     var busy by remember { mutableStateOf(false) }
 
     fun work(block: suspend () -> Unit) {
@@ -66,13 +63,13 @@ fun DriveProbeScreen(updates: UpdateViewModel) {
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { work { check() } }
 
+    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
+    ScreenTitle("Połączenie z Dyskiem", onBack)
     Column(
-        Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        Text("AutoBudżet ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineMedium)
-        UpdateBanner(updates)
-        Text("Wersja próbna. Sprawdza tylko, czy kopia na Dysku Google będzie działać. Zostaw ją zainstalowaną na 8 dni.")
+        Text("Aplikacja raz dziennie sprawdza połączenie w tle. Dziennik z 31 grudnia pokaże, czy dostęp nie wygasa.")
         val wide = Modifier.fillMaxWidth()
         PillButton("1. Połącz z Dyskiem", {
             work {
@@ -97,15 +94,9 @@ fun DriveProbeScreen(updates: UpdateViewModel) {
             }
         }, wide, primary = false, enabled = !busy)
         PillButton("3. Sprawdź połączenie w tle", probe::checkInBackgroundNow, wide, primary = false)
-        PillButton("Sprawdź aktualizacje", updates::checkNow, wide, primary = false)
-        when (update) {
-            UpdateState.Checking -> Text("Sprawdzam…")
-            UpdateState.UpToDate -> Text("Masz najnowszą wersję.")
-            UpdateState.CheckFailed -> Text("Nie udało się sprawdzić. Sprawdź internet.")
-            else -> Unit
-        }
         Text("Dziennik", style = MaterialTheme.typography.titleMedium)
         if (log.isEmpty()) Text("Jeszcze pusto.")
         log.forEach { Text(it) }
+    }
     }
 }

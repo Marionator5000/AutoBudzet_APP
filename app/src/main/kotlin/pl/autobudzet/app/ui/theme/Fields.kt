@@ -175,6 +175,23 @@ fun Question(title: String, text: String, yes: String, no: String, onYes: () -> 
     )
 }
 
+/** Pytanie o nazwę; pustej nie da się zatwierdzić. */
+@Composable
+fun NameQuestion(title: String, label: String, start: String, yes: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(start) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        confirmButton = {
+            TextButton({ onDone(name.trim()) }, enabled = name.isNotBlank()) {
+                Text(yes, color = if (name.isBlank()) App.colors.secondary else App.colors.accentInk, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onCancel) { Text("Anuluj", color = App.colors.ink) } },
+        title = { Text(title) },
+        text = { FieldBox(label, name, { name = it }, last = true) },
+    )
+}
+
 @Composable
 private fun FieldFrame(label: String, big: Boolean, error: Boolean, content: @Composable () -> Unit) {
     Column(

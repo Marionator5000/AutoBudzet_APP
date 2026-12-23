@@ -1,0 +1,61 @@
+package pl.autobudzet.app.ui.more
+
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import pl.autobudzet.app.ui.entry.EntrySaveState
+import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.FuelType
+
+class CarViewModelTest : FormTest() {
+    private fun model() = CarViewModel(SavedStateHandle(), repo) { today }.also { it.state.await { s -> s.ready } }
+
+    private fun CarViewModel.now() = state.await { it.ready && it.form == currentForm }
+
+    @Test fun `otwiera zapisane dane`() {
+        val state = model().now()
+        assertEquals("Moje auto", state.form.name)
+        assertEquals("80000", state.form.odometer)
+        assertEquals(FuelType.BENZYNA, state.form.fuel)
+        assertFalse(state.changed)
+    }
+
+    @Test fun `wymaga nazwy i przebiegu`() {
+        val model = model()
+        model.change { it.copy(name = " ") }
+        assertEquals("Wpisz nazwę auta", model.now().problem)
+        model.change { it.copy(name = "Auto", odometer = "") }
+        assertEquals("Wpisz przebieg", model.now().problem)
+        model.change { it.copy(odometer = "81000") }
+        assertNull(model.now().problem)
+    }
+
+    @Test fun `sprawdza rok i pojemność baku tylko, gdy są wpisane`() {
+        val model = model()
+        model.change { it.copy(year = "18") }
+        assertEquals("Popraw rok produkcji", model.now().problem)
+        model.change { it.copy(year = "2018", tank = "x") }
+        assertEquals("Popraw pojemność baku", model.now().problem)
+        model.change { it.copy(tank = "50") }
+        assertNull(model.now().problem)
+    }
+
+    @Test fun `zapisuje wszystkie pola`() {
+        val model = model()
+        model.change {
+            CarForm("Auto", FuelType.DIESEL, "81000", " Marka ", "Model", "2018", "xx 00000", "vin0", "50,5")
+        }
+        model.now()
+        model.save()
+        model.state.await { it.save == EntrySaveState.Saved }
+        assertEquals(
+            Car(1, "Auto", FuelType.DIESEL, 81000, "Marka", "Model", 2018, "XX 00000", "VIN0", 50500), runBlocking { repo.car.first() },
+        )
+    }
+}

@@ -33,7 +33,7 @@ class RefuelFieldsTest : FormTest() {
         model.state.await { it.ready }
         rule.show(dark, fontScale) {
             val state by model.state.collectAsState()
-            FormScaffold("Nowe tankowanie", state.changed, state.problem, onBack = { left++ }, onSave = model::save) { RefuelFields(state, today, model) }
+            FormScaffold("Nowe tankowanie", state.changed, state.problem, !state.canSave, onBack = { left++ }, onSave = model::save) { RefuelFields(state, today, model) }
         }
         return model
     }

@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.003
+
+- Historia wpisów z sumą miesiąca i spalaniem.
+- Dodawanie tankowania, wydatku i serwisu; poprawianie i usuwanie z możliwością cofnięcia.
+- Dane auta i własne kategorie wydatków.
+- Kopii na Dysku jeszcze nie ma, dlatego na razie wpisuj tylko próbne dane.
+
 ## 0.002
 
 - Aplikacja sama znajduje nowe wersje, pobiera je i instaluje po jednym dotknięciu.
