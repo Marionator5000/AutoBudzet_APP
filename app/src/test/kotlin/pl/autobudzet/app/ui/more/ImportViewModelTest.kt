@@ -10,8 +10,10 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
 import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.withTime
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** W aplikacji jest siedem z ośmiu przykładowych wpisów, brakuje ostatniego tankowania. */
 class ImportViewModelTest : FormTest() {
@@ -42,7 +44,7 @@ class ImportViewModelTest : FormTest() {
     @Test fun `obecny stan jest odkładany przed zapisem, a drugi import nie dodaje niczego`() {
         read<ImportState.Preview>(file(accessory))
         model.confirm()
-        assertEquals(ImportState.Done(2), model.state.await { it is ImportState.Done })
+        assertEquals(ImportState.Done(2, 0), model.state.await { it is ImportState.Done })
         assertEquals(7, entriesWhenPutAside)
         assertEquals(9, entries().size)
         val again = read<ImportState.Preview>(file(accessory))
@@ -50,8 +52,18 @@ class ImportViewModelTest : FormTest() {
         assertEquals(emptyList<String>(), again.newCategories)
     }
 
+    @Test fun `ponowne wczytanie pliku z godzinami tylko je uzupełnia`() {
+        val timed = CsvFormat.write(sampleEntries.dropLast(1).map { it.withTime(LocalTime.of(12, 30)) }, names)
+        val preview = read<ImportState.Preview>(timed)
+        assertEquals(0 to 7, preview.plan.add.size to preview.plan.times.size)
+        model.confirm()
+        assertEquals(ImportState.Done(0, 7), model.state.await { it is ImportState.Done })
+        assertEquals(List(7) { LocalTime.of(12, 30) }, entries().map { it.time })
+        assertEquals(0, read<ImportState.Preview>(timed).plan.times.size)
+    }
+
     @Test fun `błąd w pliku blokuje cały import`() {
-        val text = String(file()) + "wydatek;21/12;;12,00;;;;;;Parking;;;\r\n"
+        val text = String(file()) + "wydatek;21/12;;;12,00;;;;;;Parking;;;\r\n"
         assertEquals(ImportState.Problems(listOf("Wiersz 10: nieczytelna data „21/12”")), read<ImportState.Problems>(text.toByteArray()))
         model.confirm()
         assertEquals(7, entries().size)

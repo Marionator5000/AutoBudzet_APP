@@ -44,7 +44,7 @@ class RefuelViewModelTest : FormTest() {
         model.state.await { it.save == EntrySaveState.Saved }
         val saved = entries().filterIsInstance<Refuel>().maxBy { it.id }
         assertEquals(
-            Refuel(saved.id, 1, today, 84320, 26813, 6080, 44100, FuelType.BENZYNA, "Przy obwodnicy", full = true, missedPrevious = false), saved,
+            Refuel(saved.id, 1, today, 84320, 26813, 6080, 44100, FuelType.BENZYNA, "Przy obwodnicy", full = true, missedPrevious = false, time = NOW), saved,
         )
     }
 

@@ -21,19 +21,25 @@ import pl.autobudzet.app.data.AppDatabase
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.ui.sampleEntries
+import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.FuelType
+import java.time.LocalTime
+import java.time.ZoneId
 
 /** Wspólna baza testów formularzy: prawdziwa baza w pamięci z wpisami z makiet, bez ostatniego tankowania. */
 @OptIn(ExperimentalCoroutinesApi::class)
+/** Godzina, którą dostają nowe wpisy z dnia [today]. */
+val NOW: LocalTime = LocalTime.of(14, 18)
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 abstract class FormTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
         .addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
-    protected val repo = EntryRepository(db, SettingsStore(context))
+    protected val repo = EntryRepository(db, SettingsStore(context)) { today.atTime(NOW).atZone(ZoneId.systemDefault()).toInstant() }
 
     @Before fun prepare() {
         Dispatchers.setMain(UnconfinedTestDispatcher())

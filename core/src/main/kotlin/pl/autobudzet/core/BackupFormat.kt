@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class BackupContent(
     val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant, val reminders: List<Reminder> = emptyList(),
@@ -24,7 +25,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 2
+    const val VERSION = 3
 
     private val json = Json {
         prettyPrint = true
@@ -64,15 +65,15 @@ object BackupFormat {
         is Refuel -> EntryDto(
             entry.id, entry.carId, "tankowanie", entry.date.toString(), entry.odometerKm, entry.amountGr,
             priceMilli = entry.priceMilli, volumeMl = entry.volumeMl, fuel = entry.fuel, station = entry.station,
-            full = entry.full, missedPrevious = entry.missedPrevious,
+            full = entry.full, missedPrevious = entry.missedPrevious, time = entry.time?.toString(),
         )
         is Expense -> EntryDto(
             entry.id, entry.carId, "wydatek", entry.date.toString(), entry.odometerKm, entry.amountGr,
-            categoryId = entry.categoryId, description = entry.description,
+            categoryId = entry.categoryId, description = entry.description, time = entry.time?.toString(),
         )
         is Service -> EntryDto(
             entry.id, entry.carId, "serwis", entry.date.toString(), entry.odometerKm, entry.amountGr,
-            workshop = entry.workshop, items = entry.items.map { ItemDto(it.name, it.amountGr) },
+            workshop = entry.workshop, items = entry.items.map { ItemDto(it.name, it.amountGr) }, time = entry.time?.toString(),
         )
     }
 
@@ -94,7 +95,7 @@ object BackupFormat {
             "wydatek" -> Expense(id, carId, day, odometerKm, amountGr, requireNotNull(categoryId), description)
             "serwis" -> Service(id, carId, day, requireNotNull(odometerKm), workshop, requireNotNull(items).map { ServiceItem(it.name, it.amountGr) })
             else -> throw IllegalArgumentException("Nieznany rodzaj wpisu: $kind")
-        }
+        }.withTime(time?.let(LocalTime::parse))
     }
 
     @Serializable
@@ -129,5 +130,7 @@ object BackupFormat {
         val priceMilli: Long? = null, val volumeMl: Long? = null, val fuel: FuelType? = null, val station: String? = null,
         val full: Boolean? = null, val missedPrevious: Boolean? = null, val categoryId: Long? = null, val description: String? = null,
         val workshop: String? = null, val items: List<ItemDto>? = null,
+        /** GG:MM, od wersji 3. */
+        val time: String? = null,
     )
 }

@@ -26,7 +26,7 @@ class ExpenseViewModelTest : FormTest() {
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
         val saved = entries().maxBy { it.id }
-        assertEquals(Expense(saved.id, 1, today, null, 3500, 3, null), saved)
+        assertEquals(Expense(saved.id, 1, today, null, 3500, 3, null, NOW), saved)
     }
 
     @Test fun `zapisuje opis i przebieg`() {

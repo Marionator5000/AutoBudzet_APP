@@ -2,6 +2,11 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.008
+
+- Godzina wpisu: nowy wpis z dzisiejszą datą zapamiętuje ją sam, a plik CSV ma kolumnę „godzina”.
+- Ponowne wczytanie pliku z godzinami uzupełnia je we wpisach, które już są, i niczego nie dubluje.
+
 ## 0.007
 
 - Zakładka „Terminy”: przegląd, OC/AC, olej, opony, rozrząd i własne, według daty, przebiegu albo obu naraz.

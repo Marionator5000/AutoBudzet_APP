@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalTime
 
 class BackupFormatTest {
     private val at = Instant.parse("2026-12-23T18:40:05Z")
@@ -12,7 +13,7 @@ class BackupFormatTest {
         categories = listOf(Category(1, "OC/AC", true), Category(9, "Winiety", false)),
         entries = listOf(
             refuel(1, "12-21", 84320, 44.1).copy(station = "Przy obwodnicy", missedPrevious = true, full = false),
-            expense(2, "12-14", category = 9, km = 84000, description = "Czechy"), expense(3, "12-15"),
+            expense(2, "12-14", category = 9, km = 84000, description = "Czechy"), expense(3, "12-15").copy(time = LocalTime.of(14, 18)),
             service(4, "12-03", 83790, "Olej" to 26900L, "Filtr" to 4030L).copy(workshop = "Warsztat"),
         ),
         createdAt = at,
@@ -32,7 +33,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 2"))
+        assertTrue(text().contains("\"formatVersion\": 3"))
     }
 
     @Test
@@ -41,7 +42,7 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z nowszej wersji jest rozpoznana, nawet gdy reszta wygląda inaczej`() {
-        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 3, "appVersion": 500, "auta": []}""".toByteArray()))
+        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 4, "appVersion": 500, "auta": []}""".toByteArray()))
     }
 
     @Test

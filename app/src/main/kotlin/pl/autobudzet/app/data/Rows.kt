@@ -16,7 +16,9 @@ import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
+import pl.autobudzet.core.withTime
 import java.time.LocalDate
+import java.time.LocalTime
 
 @Entity(tableName = "cars")
 data class CarRow(
@@ -61,6 +63,8 @@ data class EntryRow(
     val categoryId: Long? = null,
     val description: String? = null,
     val workshop: String? = null,
+    /** GG:MM */
+    val time: String? = null,
 )
 
 @Entity(
@@ -114,7 +118,7 @@ fun EntryWithItems.toEntry(): Entry = with(entry) {
         EXPENSE -> Expense(id, carId, day, odometerKm, amountGr, categoryId!!, description)
         SERVICE -> Service(id, carId, day, odometerKm!!, workshop, items.sortedBy { it.position }.map { ServiceItem(it.name, it.amountGr) })
         else -> error("Nieznany rodzaj wpisu: $kind")
-    }
+    }.withTime(time?.let(LocalTime::parse))
 }
 
 fun Entry.toRow(): EntryRow = when (this) {
@@ -124,7 +128,7 @@ fun Entry.toRow(): EntryRow = when (this) {
     )
     is Expense -> EntryRow(id, carId, EXPENSE, date.toString(), odometerKm, amountGr, categoryId = categoryId, description = description)
     is Service -> EntryRow(id, carId, SERVICE, date.toString(), odometerKm, amountGr, workshop = workshop)
-}
+}.copy(time = time?.toString())
 
 fun Entry.itemRows(entryId: Long): List<ServiceItemRow> =
     if (this is Service) items.mapIndexed { i, item -> ServiceItemRow(entryId, i, item.name, item.amountGr) } else emptyList()

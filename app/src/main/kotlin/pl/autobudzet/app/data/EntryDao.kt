@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import java.time.LocalTime
 
 @Dao
 abstract class EntryDao {
@@ -122,9 +123,13 @@ abstract class EntryDao {
         return id
     }
 
+    @Query("UPDATE entries SET time = :time WHERE id = :id AND time IS NULL")
+    protected abstract suspend fun setTime(id: Long, time: String)
+
     /** Wszystkie wpisy z pliku albo żaden. Kategorii szuka po nazwie, a brakujące zakłada. */
     @Transaction
-    open suspend fun addAll(rows: List<CsvRow>) {
+    open suspend fun addAll(rows: List<CsvRow>, times: Map<Long, LocalTime>) {
+        times.forEach { (id, time) -> setTime(id, time.toString()) }
         val ids = currentCategories().associateTo(mutableMapOf()) { it.name.lowercase() to it.id }
         rows.forEach { row ->
             val entry = row.entry

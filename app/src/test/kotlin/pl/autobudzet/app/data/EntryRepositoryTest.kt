@@ -32,6 +32,9 @@ import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -190,6 +193,29 @@ class EntryRepositoryTest {
         assertEquals(listOf(id), repo.reminders.first().map { it.id })
         repo.replaceAll(broken.copy(entries = emptyList()))
         assertEquals(broken.reminders, repo.reminders.first())
+    }
+
+    @Test fun `nowy wpis z dziś dostaje bieżącą godzinę, a poprawiany zachowuje swoją`() = runBlocking {
+        val today = LocalDate.of(2026, 12, 23)
+        val local = LocalDateTime.ofInstant(now, ZoneId.systemDefault()).toLocalTime()
+        val id = repo.save(expense.copy(date = today))
+        assertEquals(local, entries().single().time)
+        now = now.plusSeconds(3600)
+        repo.save(expense.copy(id = id, date = today, amountGr = 4000))
+        assertEquals(expense.copy(id = id, date = today, amountGr = 4000, time = local), entries().single())
+        val deleted = repo.delete(id)!!
+        repo.save(deleted)
+        assertEquals("cofnięcie usunięcia", listOf(deleted), entries())
+        repo.delete(id)
+        repo.save(expense)
+        assertEquals("wpis wstecz nie zgaduje godziny", null, entries().single().time)
+    }
+
+    @Test fun `import uzupełnia godziny we wpisach, które już są`() = runBlocking {
+        val id = repo.save(expense)
+        repo.addAll(listOf(CsvRow(refuel.copy(time = LocalTime.of(7, 40)), null)), mapOf(id to LocalTime.of(18, 29)))
+        assertEquals(setOf(LocalTime.of(7, 40), LocalTime.of(18, 29)), entries().map { it.time }.toSet())
+        assertEquals(2, entries().size)
     }
 
     @Test fun `import dodaje wpisy i brakujące kategorie, a znane rozpoznaje mimo wielkości liter`() = runBlocking {

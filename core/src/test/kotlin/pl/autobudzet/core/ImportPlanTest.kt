@@ -2,6 +2,7 @@ package pl.autobudzet.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalTime
 
 class ImportPlanTest {
     private val categories = listOf(Category(2, "Parking", true), Category(3, "Myjnia", true))
@@ -37,5 +38,23 @@ class ImportPlanTest {
         val service = CsvRow(service(0, "11-17", 83100, "Olej" to 2200L), null)
         val rows = listOf(wash, service)
         assertEquals(ImportPlan(rows, emptyList(), emptyList()), plan(rows, expense(8, "11-18", 2200, category = 3), expense(9, "11-17", 2201, category = 3)))
+    }
+
+    private val six = LocalTime.of(18, 0)
+    private val eight = LocalTime.of(20, 0)
+    private fun at(time: LocalTime?) = CsvRow(expense(0, "11-17", 2200).copy(time = time), "Myjnia")
+    private fun known(id: Long, time: LocalTime?) = expense(id, "11-17", 2200, category = 3).copy(time = time)
+
+    @Test
+    fun `wpis bez godziny dostaje ją z pliku, zamiast się powtórzyć`() {
+        assertEquals(ImportPlan(emptyList(), listOf(at(six)), emptyList(), mapOf(8L to six)), plan(listOf(at(six)), known(8, null)))
+        assertEquals("własnej godziny nie nadpisuje", emptyMap<Long, LocalTime>(), plan(listOf(at(null)), known(8, six)).times)
+        assertEquals(emptyMap<Long, LocalTime>(), plan(listOf(at(six)), known(8, six)).times)
+    }
+
+    @Test
+    fun `ta sama kwota o innej godzinie to drugi wpis`() {
+        assertEquals(ImportPlan(listOf(at(eight)), listOf(at(six)), emptyList()), plan(listOf(at(eight), at(six)), known(8, six)))
+        assertEquals("dokładna godzina ma pierwszeństwo", ImportPlan(emptyList(), listOf(at(six), at(eight)), emptyList(), mapOf(7L to eight)), plan(listOf(at(six), at(eight)), known(7, null), known(8, six)))
     }
 }

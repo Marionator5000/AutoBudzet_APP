@@ -3,9 +3,11 @@ package pl.autobudzet.core
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
+import java.time.temporal.ChronoUnit
 
 /** Wpis z pliku, jeszcze bez numeru; [categoryName] zamiast numeru kategorii. */
 data class CsvRow(val entry: Entry, val categoryName: String?)
@@ -17,11 +19,11 @@ object CsvFormat {
     private const val BOM = "\uFEFF"
     private const val CAR_ID = 1L
     private val columns = listOf(
-        "rodzaj", "data", "przebieg_km", "kwota_zl", "cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja",
+        "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl", "cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja",
         "kategoria", "opis", "warsztat", "pozycje",
     )
     private val required = listOf("rodzaj", "data", "kwota_zl")
-    private val common = setOf("rodzaj", "data", "przebieg_km", "kwota_zl")
+    private val common = setOf("rodzaj", "data", "godzina", "przebieg_km", "kwota_zl")
     private val ofKind = mapOf(
         "tankowanie" to common + setOf("cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja"),
         "wydatek" to common + setOf("kategoria", "opis"),
@@ -29,11 +31,15 @@ object CsvFormat {
     )
     private val dates = listOf(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("d.M.uuuu").withResolverStyle(ResolverStyle.STRICT))
 
+    // Excel dopisuje sekundy
+    private val anyTime = DateTimeFormatter.ofPattern("H:mm[:ss]").withResolverStyle(ResolverStyle.STRICT)
+    private val shortTime = DateTimeFormatter.ofPattern("H:mm")
+
     fun write(entries: List<Entry>, categories: List<Category>): ByteArray {
         val names = categories.associate { it.id to it.name }
         val lines = listOf(columns) + entries.sortedWith(entryOrder).map { entry ->
             val values = mapOf(
-                "data" to entry.date.toString(), "przebieg_km" to entry.odometerKm?.toString(), "kwota_zl" to decimal(entry.amountGr * 10),
+                "data" to entry.date.toString(), "godzina" to entry.time?.format(shortTime), "przebieg_km" to entry.odometerKm?.toString(), "kwota_zl" to decimal(entry.amountGr * 10),
             ) + when (entry) {
                 is Refuel -> mapOf(
                     "rodzaj" to "tankowanie", "cena_za_litr" to decimal(entry.priceMilli), "litry" to decimal(entry.volumeMl),
@@ -89,19 +95,20 @@ object CsvFormat {
         val used = ofKind[kind] ?: throw Problem("nieznany rodzaj „$kind”")
         line.keys.find { it !in used }?.let { throw Problem("kolumna $it nie dotyczy wpisu „$kind”") }
         val date = date(line["data"] ?: throw Problem("brakuje daty"), today)
+        val time = line["godzina"]?.let(::time)
         val odometer = line["przebieg_km"]?.let { text ->
             Numbers.parse(text, 0)?.takeIf { it <= MAX_KM }?.toInt() ?: throw Problem("nieczytelny przebieg „$text”")
         }
         val amount = number(line, "kwota_zl", 2, "nieczytelna kwota")
         return when (kind) {
-            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, fuel), null)
+            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, fuel).copy(time = time), null)
             "wydatek" -> {
                 if (amount == null) throw Problem("brakuje kwoty")
                 if (amount == 0L) throw Problem("kwota musi być większa od zera")
                 val category = line["kategoria"] ?: throw Problem("brakuje kategorii")
-                CsvRow(Expense(0, CAR_ID, date, odometer, amount, categoryId = 0, description = line["opis"]), category)
+                CsvRow(Expense(0, CAR_ID, date, odometer, amount, categoryId = 0, description = line["opis"], time = time), category)
             }
-            else -> CsvRow(service(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount), null)
+            else -> CsvRow(service(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount).copy(time = time), null)
         }
     }
 
@@ -146,6 +153,12 @@ object CsvFormat {
         } ?: throw Problem("nieczytelna data „$text”")
         if (date > today) throw Problem("data z przyszłości „$text”")
         return date
+    }
+
+    private fun time(text: String): LocalTime = try {
+        LocalTime.parse(text, anyTime).truncatedTo(ChronoUnit.MINUTES)
+    } catch (_: DateTimeParseException) {
+        throw Problem("nieczytelna godzina „$text”")
     }
 
     private fun number(line: Map<String, String>, column: String, decimals: Int, problem: String): Long? =

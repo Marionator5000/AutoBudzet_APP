@@ -19,6 +19,7 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
 import java.io.File
@@ -47,14 +48,23 @@ class MigrationTest {
         }
     }
 
-    @Test fun `wersja 1 przechodzi na obecną bez utraty wpisów`() = runBlocking {
-        createOld(1) {
+    @Test fun `wersja 1 przechodzi na obecną bez utraty wpisów`() = keepsEntriesFrom(1)
+
+    @Test fun `wersja 2 przechodzi na obecną bez utraty wpisów i terminów`() {
+        keepsEntriesFrom(2, "INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')") { reminders ->
+            assertEquals(listOf(Reminder(4, 1, "OC/AC", LocalDate.of(2027, 10, 27), null, 12, null, ReminderStage.EARLY)), reminders)
+        }
+    }
+
+    private fun keepsEntriesFrom(version: Int, extra: String? = null, check: (List<Reminder>) -> Unit = {}) = runBlocking {
+        createOld(version) {
             execSQL("INSERT INTO cars VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'Marka', NULL, 2018, NULL, NULL, 50000)")
             execSQL("INSERT INTO categories VALUES (3, 'Myjnia', 1), (12, 'Dywaniki', 0)")
             execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, priceMilli, volumeMl, fuel, station, full, missedPrevious) VALUES (5, 1, 'TANKOWANIE', '2026-12-21', 84320, 26813, 6080, 44100, 'BENZYNA', 'Przy obwodnicy', 1, 0)")
             execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, categoryId, description) VALUES (6, 1, 'WYDATEK', '2026-12-14', NULL, 3500, 12, 'Gumowe')")
             execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, workshop) VALUES (7, 1, 'SERWIS', '2026-12-03', 83790, 30930, NULL)")
             execSQL("INSERT INTO service_items VALUES (7, 0, 'Olej', 26900), (7, 1, 'Filtr', 4030)")
+            extra?.let(::execSQL)
         }
         val db = AppDatabase.open(context)
         val repo = EntryRepository(db, SettingsStore(context))
@@ -69,9 +79,10 @@ class MigrationTest {
             ),
             snapshot.entries,
         )
+        check(snapshot.reminders)
         val reminder = Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null)
         val id = repo.save(reminder)
-        assertEquals(listOf(reminder.copy(id = id)), repo.reminders.first())
+        assertEquals(snapshot.reminders + reminder.copy(id = id), repo.reminders.first())
         db.close()
     }
 }

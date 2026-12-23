@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ServiceItemRow::class, ReminderRow::class], version = 2)
+@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ServiceItemRow::class, ReminderRow::class], version = 3)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): EntryDao
 
@@ -32,8 +32,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Godzina wpisu; w dotychczasowych jest nieznana. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `entries` ADD COLUMN `time` TEXT")
+        }
+
         // Bez fallbackToDestructiveMigration: brak przejścia między wersjami ma być błędem, a nie skasowaniem danych
         fun open(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }

@@ -1,6 +1,7 @@
 package pl.autobudzet.core
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 enum class FuelType { BENZYNA, DIESEL, LPG }
 
@@ -26,6 +27,9 @@ sealed interface Entry {
     val date: LocalDate
     val odometerKm: Int?
     val amountGr: Long
+
+    /** Z dokładnością do minuty; pusta, gdy jej nie znamy, na przykład przy wpisie wstecz. */
+    val time: LocalTime?
 }
 
 data class Refuel(
@@ -40,6 +44,7 @@ data class Refuel(
     val station: String?,
     val full: Boolean,
     val missedPrevious: Boolean,
+    override val time: LocalTime? = null,
 ) : Entry
 
 data class Expense(
@@ -50,6 +55,7 @@ data class Expense(
     override val amountGr: Long,
     val categoryId: Long,
     val description: String?,
+    override val time: LocalTime? = null,
 ) : Entry
 
 data class ServiceItem(val name: String, val amountGr: Long)
@@ -61,9 +67,16 @@ data class Service(
     override val odometerKm: Int,
     val workshop: String?,
     val items: List<ServiceItem>,
+    override val time: LocalTime? = null,
 ) : Entry {
     override val amountGr: Long get() = items.sumOf { it.amountGr }
 }
 
 /** Kolejność zdarzeń. W obrębie dnia decyduje przebieg, bo wpisy bywają dodawane w innej kolejności, niż powstały. */
 val entryOrder: Comparator<Entry> = compareBy<Entry> { it.date }.thenBy { it.odometerKm ?: -1 }.thenBy { it.id }
+
+fun Entry.withTime(time: LocalTime?): Entry = when (this) {
+    is Refuel -> copy(time = time)
+    is Expense -> copy(time = time)
+    is Service -> copy(time = time)
+}

@@ -60,7 +60,7 @@ sealed interface ImportState {
     ) : ImportState
 
     data class Problems(val list: List<String>) : ImportState
-    data class Done(val count: Int) : ImportState
+    data class Done(val count: Int, val times: Int) : ImportState
 }
 
 /** [putAside] zapisuje obecny stan w telefonie, żeby import dało się cofnąć. */
@@ -99,13 +99,13 @@ class ImportViewModel(
     }
 
     fun confirm() {
-        val rows = (_state.value as? ImportState.Preview)?.plan?.add?.takeIf { it.isNotEmpty() } ?: return
-        _state.value = ImportState.Working("Dodaję wpisy…")
+        val plan = (_state.value as? ImportState.Preview)?.plan?.takeIf { it.add.isNotEmpty() || it.times.isNotEmpty() } ?: return
+        _state.value = ImportState.Working("Zapisuję…")
         viewModelScope.launch {
             _state.value = try {
                 putAside()
-                repository.addAll(rows)
-                ImportState.Done(rows.size)
+                repository.addAll(plan.add, plan.times)
+                ImportState.Done(plan.add.size, plan.times.size)
             } catch (_: IOException) {
                 problem("Za mało miejsca w telefonie.")
             } catch (_: SQLException) {
@@ -145,7 +145,10 @@ fun ImportScreen(model: ImportViewModel, onBack: () -> Unit, onDone: () -> Unit)
                     PillButton("Wybierz inny plik", pick, Modifier.fillMaxWidth(), primary = false)
                 }
                 is ImportState.Done -> {
-                    Message("Gotowe. Dodano ${entries(now.count)}.")
+                    val done = listOfNotNull(
+                        "Dodano ${entries(now.count)}.".takeIf { now.count > 0 }, "Uzupełniono godzinę w ${inEntries(now.times)}.".takeIf { now.times > 0 },
+                    )
+                    Message("Gotowe. ${done.joinToString(" ")}")
                     PillButton("Przejdź do historii", onDone, Modifier.fillMaxWidth())
                 }
             }
@@ -158,13 +161,19 @@ private const val SHOWN = 20
 @Composable
 private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick: () -> Unit) {
     val plan = preview.plan
+    val hours = "Uzupełnię godzinę w ${inEntries(plan.times.size)}, które już są w aplikacji."
     if (plan.add.isEmpty()) {
         Message("Wszystkie wpisy z tego pliku już są w aplikacji.")
+        if (plan.times.isNotEmpty()) {
+            Message(hours)
+            PillButton("Uzupełnij godziny", onConfirm, Modifier.fillMaxWidth())
+        }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BigNumber("${Numbers.money(preview.totalGr)} zł", size = 48)
             Message("Razem ${entries(plan.add.size)}, od ${Dates.full(preview.from!!)} do ${Dates.full(preview.to!!)}.")
         }
+        if (plan.times.isNotEmpty()) Message(hours)
         if (preview.newCategories.isNotEmpty()) Message("Nowe kategorie: ${preview.newCategories.joinToString()}.")
         PillButton("Dodaj ${entries(plan.add.size)}", onConfirm, Modifier.fillMaxWidth())
         if (preview.canUndo) Message("Obecny stan odłożę w telefonie. Wrócisz do niego przez „Odtwórz z kopii”.")
@@ -194,6 +203,8 @@ private fun describe(row: CsvRow): String {
 }
 
 private fun entries(count: Int) = plural(count, "wpis", "wpisy", "wpisów")
+
+private fun inEntries(count: Int) = plural(count, "wpisie", "wpisach", "wpisach")
 
 @Composable
 private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp)

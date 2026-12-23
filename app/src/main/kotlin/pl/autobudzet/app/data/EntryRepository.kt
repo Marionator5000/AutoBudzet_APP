@@ -9,7 +9,12 @@ import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
+import pl.autobudzet.core.withTime
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** Wszystko, co trafia do kopii. */
@@ -26,7 +31,14 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     suspend fun saveCar(car: Car) = changing { dao.save(car.toRow()) }
 
-    suspend fun save(entry: Entry): Long = changing { dao.save(entry) }
+    /** Godziny nie ma w formularzach: nowy wpis z dziś dostaje bieżącą, a poprawiany zachowuje swoją. */
+    suspend fun save(entry: Entry): Long = changing { dao.save(if (entry.time == null) entry.withTime(knownTime(entry)) else entry) }
+
+    private suspend fun knownTime(entry: Entry): LocalTime? {
+        if (entry.id != 0L) return dao.entry(entry.id)?.toEntry()?.time
+        val now = LocalDateTime.ofInstant(now(), ZoneId.systemDefault())
+        return now.toLocalTime().truncatedTo(ChronoUnit.MINUTES).takeIf { entry.date == now.toLocalDate() }
+    }
 
     /** Zwraca usunięty wpis, żeby można go było przywrócić przez [save]. */
     suspend fun delete(id: Long): Entry? {
@@ -64,8 +76,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Zastępuje wszystko albo, przy błędzie, nie zmienia niczego. */
     suspend fun replaceAll(snapshot: Snapshot) = changing { dao.replaceAll(snapshot) }
 
-    /** Dodaje wpisy z pliku albo, przy błędzie, nie zmienia niczego. */
-    suspend fun addAll(rows: List<CsvRow>) = changing { dao.addAll(rows) }
+    /** Dodaje wpisy z pliku i uzupełnia godziny w istniejących ([times]) albo, przy błędzie, nie zmienia niczego. */
+    suspend fun addAll(rows: List<CsvRow>, times: Map<Long, LocalTime> = emptyMap()) = changing { dao.addAll(rows, times) }
 
     private suspend fun isFree(name: String, exceptId: Long?): Boolean =
         name.isNotEmpty() && categories.first().none { it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }
