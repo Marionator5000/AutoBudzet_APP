@@ -1,5 +1,6 @@
 package pl.autobudzet.app.ui.scan
 
+import android.graphics.Point
 import android.util.Size
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
@@ -23,6 +24,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import pl.autobudzet.core.ScannedLine
 
 /** Podgląd z aparatu, który z każdej klatki oddaje odczytane wiersze, w pikselach podglądu. W testach zastępują go gotowe wiersze. */
@@ -56,7 +60,7 @@ object PhoneCamera : TextCamera {
                 main,
                 MlKitAnalyzer(listOf(recognizer), ImageAnalysis.COORDINATE_SYSTEM_VIEW_REFERENCED, main) { result ->
                     val lines = result.getValue(recognizer)?.textBlocks.orEmpty().flatMap { it.lines }
-                    report(lines.mapNotNull { line -> line.boundingBox?.let { ScannedLine(line.text, it.left, it.top, it.height()) } })
+                    report(lines.mapNotNull { line -> line.cornerPoints?.let { scannedLine(line.text, it) } })
                 },
             )
             controller.bindToLifecycle(owner)
@@ -79,4 +83,17 @@ object PhoneCamera : TextCamera {
             modifier,
         )
     }
+}
+
+/** Rogi idą od lewego górnego zgodnie z zegarem, także w przekrzywionym wierszu; zwykła ramka byłaby wtedy za wysoka. */
+fun scannedLine(text: String, corners: Array<Point>): ScannedLine {
+    val (first, second, _, last) = corners
+    val dx = (second.x - first.x).toDouble()
+    val dy = (second.y - first.y).toDouble()
+    val width = hypot(dx, dy).roundToInt()
+    val height = hypot((last.x - first.x).toDouble(), (last.y - first.y).toDouble()).roundToInt()
+    return ScannedLine(
+        text, left = corners.sumOf { it.x } / 4 - width / 2, top = corners.sumOf { it.y } / 4 - height / 2, height = height, width = width,
+        slope = if (abs(dx) < 1) 0.0 else dy / dx,
+    )
 }

@@ -4,10 +4,15 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Point
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,12 +34,11 @@ import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
-import pl.autobudzet.app.ui.today
 import pl.autobudzet.app.ui.theme.AppTheme
+import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.Receipt
+import pl.autobudzet.core.ReceiptReader
 import pl.autobudzet.core.ScannedLine
-import java.time.LocalDate
-import java.time.LocalTime
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,12 +46,14 @@ import java.time.LocalTime
 class ScanScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val camera = FakeCamera()
-    private var result: Pair<Int?, Receipt?>? = null
+    private var km: Int? = null
+    private var read: Receipt? = null
+    private var ended = 0
     private var left = 0
 
     private fun open(receipts: Boolean = true, allowed: Boolean = true) {
         if (allowed) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
-        val scan = if (receipts) Scan.forRefuel(83790, listOf("Przy obwodnicy"), today) { km, receipt -> result = km to receipt } else Scan.forExpense(83790) { result = it to null }
+        val scan = Scan(83790, if (receipts) ReceiptReader(today, listOf("Przy obwodnicy")) else null, onKm = { km = it }, onReceipt = { read = it }, onEnd = { ended++ })
         rule.setContent { AppTheme { ScanScreen(scan, camera, 83790) { left++ } } }
         rule.waitForIdle()
     }
@@ -69,6 +77,7 @@ class ScanScreenTest {
         rule.photo("skan-licznik")
         rule.onNodeWithText("Zatwierdź").performClick()
 
+        assertEquals("zatwierdzony przebieg jest w formularzu od razu, także gdy dalej się wycofa", 84320, km)
         rule.onNodeWithText("Krok 2 z 2. Pokaż cały paragon.").assertIsDisplayed()
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
         camera.see(receipt)
@@ -76,9 +85,10 @@ class ScanScreenTest {
         rule.onNodeWithText("268,13 zł").assertIsDisplayed()
         rule.onNodeWithText("44,10 l × 6,08 zł, zgadza się").assertIsDisplayed()
         rule.photo("skan-paragon")
-        assertEquals("bez zatwierdzenia nic się nie dzieje", null, result)
+        assertEquals("bez zatwierdzenia nic się nie dzieje", null to 0, read to ended)
         rule.onNodeWithText("Zatwierdź").performClick()
-        assertEquals(84320 to Receipt(44100, 6080, 26813, LocalDate.of(2026, 12, 21), LocalTime.of(17, 42), "Przy obwodnicy"), result)
+        assertEquals(Receipt(44100, 6080, 26813, LocalDate.of(2026, 12, 21), LocalTime.of(17, 42), "Przy obwodnicy"), read)
+        assertEquals(1, ended)
     }
 
     @Test fun `liczba poza ramką się nie liczy`() {
@@ -92,13 +102,46 @@ class ScanScreenTest {
         camera.see(listOf(at(0.5f, "84320 km")))
         rule.onNodeWithText("Pomiń").performClick()
         rule.onNodeWithText("Pomiń").performClick()
-        assertEquals(null to null, result)
+        assertEquals(listOf(null, null, 1), listOf(km, read, ended))
+    }
+
+    @Test fun `szybkie drugie dotknięcie „Pomiń” nie przeskakuje paragonu`() {
+        val scan = Scan(83790, ReceiptReader(today, emptyList()), {}, {}, { ended++ })
+        scan.skip(ScanStep.ODOMETER)
+        scan.skip(ScanStep.ODOMETER)
+        assertEquals(ScanStep.RECEIPT to 0, scan.step to ended)
+    }
+
+    @Test fun `liczba, która nie pasuje do ostatniego przebiegu, jest wyjaśniona`() {
+        open()
+        camera.see(listOf(at(0.5f, "95000 km")))
+        rule.onNodeWithText("To nie pasuje do ostatniego wpisu").assertIsDisplayed()
+        rule.onNodeWithText("Ostatnio było 83 790 km. Jeśli się zgadza, pomiń i wpisz ręcznie.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        rule.photo("skan-nie-pasuje")
+    }
+
+    @Test fun `ekran się nie obraca w czasie skanowania, a potem znowu może`() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
+        var scanning by mutableStateOf(true)
+        rule.setContent { AppTheme { if (scanning) ScanScreen(Scan(null, null, {}, {}, {}), camera, null) {} } }
+        rule.waitForIdle()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, rule.activity.requestedOrientation)
+        scanning = false
+        rule.waitForIdle()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, rule.activity.requestedOrientation)
+    }
+
+    @Test fun `przekrzywiony wiersz ma wymiary liter, a nie całej ramki`() {
+        val line = scannedLine("SUMA", arrayOf(Point(100, 100), Point(500, 120), Point(498, 160), Point(98, 140)))
+        assertEquals(listOf(400, 40, 299, 130), listOf(line.width, line.height, line.center, line.middle))
+        assertEquals(0.05, line.slope, 0.001)
     }
 
     @Test fun `rabat jest nazwany`() {
         open()
         rule.onNodeWithText("Pomiń").performClick()
-        camera.see(receipt.dropLast(1) + ScannedLine("SUMA PLN 250,49", 50, 300, 40))
+        camera.see(receipt.dropLast(1) + ScannedLine("OPUST -17,64", 50, 240, 40) + ScannedLine("SUMA PLN 250,49", 50, 300, 40))
         rule.onNodeWithText("250,49 zł").assertIsDisplayed()
         rule.onNodeWithText("44,10 l × 6,08 zł, po rabacie").assertIsDisplayed()
     }
@@ -108,7 +151,7 @@ class ScanScreenTest {
         rule.onNodeWithText("Nakieruj ramkę na przebieg.").assertIsDisplayed()
         camera.see(listOf(at(0.5f, "84320 km")))
         rule.onNodeWithText("Zatwierdź").assertIsEnabled().performClick()
-        assertEquals(84320 to null, result)
+        assertEquals(84320 to 1, km to ended)
     }
 
     @Test fun `lampa i wyjście`() {
@@ -118,7 +161,7 @@ class ScanScreenTest {
         assertEquals(true, camera.torch)
         rule.onNodeWithContentDescription("Zgaś lampę").assertIsDisplayed()
         rule.onNodeWithContentDescription("Wróć").performClick()
-        assertEquals(1 to null, left to result)
+        assertEquals(1 to 0, left to ended)
     }
 
     private val refusal = Intent().putExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS, arrayOf(Manifest.permission.CAMERA))
@@ -134,6 +177,7 @@ class ScanScreenTest {
         rule.onNodeWithText("Pozwól na aparat").performClick()
         val intent: Intent = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: shadowOf(rule.activity).nextStartedActivity
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        rule.onNodeWithText("Uprawnienia, Aparat, Zezwalaj", substring = true).assertIsDisplayed()
         assertEquals(0, rule.countText("Szukam litrów, ceny i kwoty…"))
     }
 }

@@ -113,7 +113,8 @@ class RefuelViewModel(
     override fun setDate(date: LocalDate) =
         edit { it.copy(date = date.toString(), time = EntryTime.after(date, now().toLocalDate(), it.time, it.suggestedTime)) }
 
-    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty()) }
+    /** Usunięta godzina ma nie wracać po zmianie daty, więc znika też podpowiedź. */
+    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty(), suggestedTime = if (time == null) "" else it.suggestedTime) }
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 

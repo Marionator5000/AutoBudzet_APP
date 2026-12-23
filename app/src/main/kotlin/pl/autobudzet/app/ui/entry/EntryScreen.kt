@@ -14,6 +14,7 @@ import pl.autobudzet.app.ui.scan.Scan
 import pl.autobudzet.app.ui.scan.ScanScreen
 import pl.autobudzet.app.ui.scan.TextCamera
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.core.ReceiptReader
 
 enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek") }
 
@@ -46,10 +47,8 @@ fun EntryScreen(
                 ScanScreen(reading, camera, state.lastKm) { scan = null }
             } else {
                 val start = {
-                    scan = Scan.forRefuel(state.lastKm, state.stations, today) { km, receipt ->
-                        model.fill(km, receipt)
-                        scan = null
-                    }
+                    val receipts = ReceiptReader(today, state.stations)
+                    scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
                 }
                 form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start) { RefuelFields(state, today, model) }
             }
@@ -67,10 +66,7 @@ fun EntryScreen(
                 )
             } else {
                 val start = {
-                    scan = Scan.forExpense(state.lastKm) { km ->
-                        if (km != null) model.setOdometer(km.toString())
-                        scan = null
-                    }
+                    scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
                 }
                 form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: kind.label) { ExpenseFields(state, today, model) { picking = true } }
             }

@@ -7,17 +7,25 @@ import pl.autobudzet.core.OdometerReader
 import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.ReceiptReader
 import pl.autobudzet.core.ScannedLine
-import java.time.LocalDate
 
 enum class ScanStep { ODOMETER, RECEIPT }
 
-/** Przebieg jednego skanowania: licznik, a potem paragon, jeśli jest [receipts]. Niczego nie zapisuje; wynik trafia do formularza. */
-class Scan(lastKm: Int?, private val receipts: ReceiptReader?, private val onDone: (km: Int?, receipt: Receipt?) -> Unit) {
+/**
+ * Przebieg jednego skanowania: licznik, a potem paragon, jeśli jest [receipts]. Niczego nie zapisuje. Zatwierdzone liczby od razu trafiają
+ * do formularza, więc wyjście w połowie nie gubi przebiegu.
+ */
+class Scan(
+    lastKm: Int?, private val receipts: ReceiptReader?, private val onKm: (Int) -> Unit, private val onReceipt: (Receipt) -> Unit, private val onEnd: () -> Unit,
+) {
     private val odometer = OdometerReader(lastKm)
 
     var step by mutableStateOf(ScanStep.ODOMETER)
         private set
     var km by mutableStateOf<Int?>(null)
+        private set
+
+    /** Liczba, która powtarza się na liczniku, ale nie pasuje do ostatniego przebiegu. */
+    var strangeKm by mutableStateOf<Int?>(null)
         private set
     var receipt by mutableStateOf<Receipt?>(null)
         private set
@@ -26,27 +34,25 @@ class Scan(lastKm: Int?, private val receipts: ReceiptReader?, private val onDon
 
     fun onText(lines: List<ScannedLine>) {
         when (step) {
-            ScanStep.ODOMETER -> odometer.add(lines)?.let { km = it }
+            ScanStep.ODOMETER -> {
+                odometer.add(lines)?.let { km = it }
+                strangeKm = odometer.strange
+            }
             ScanStep.RECEIPT -> receipts?.add(lines)?.let { receipt = it }
         }
     }
 
     fun confirm() {
-        if (found) next()
-    }
-
-    fun skip() {
-        if (step == ScanStep.ODOMETER) km = null else receipt = null
+        if (step == ScanStep.ODOMETER) onKm(km ?: return) else onReceipt(receipt ?: return)
         next()
     }
 
-    private fun next() {
-        if (step == ScanStep.ODOMETER && receipts != null) step = ScanStep.RECEIPT else onDone(km, receipt)
+    /** [from] to krok, w którym narysowano przycisk; szybkie drugie dotknięcie nie przeskakuje następnego. */
+    fun skip(from: ScanStep) {
+        if (from == step) next()
     }
 
-    companion object {
-        fun forRefuel(lastKm: Int?, stations: List<String>, today: LocalDate, onDone: (Int?, Receipt?) -> Unit) = Scan(lastKm, ReceiptReader(today, stations), onDone)
-
-        fun forExpense(lastKm: Int?, onDone: (Int?) -> Unit) = Scan(lastKm, null) { km, _ -> onDone(km) }
+    private fun next() {
+        if (step == ScanStep.ODOMETER && receipts != null) step = ScanStep.RECEIPT else onEnd()
     }
 }

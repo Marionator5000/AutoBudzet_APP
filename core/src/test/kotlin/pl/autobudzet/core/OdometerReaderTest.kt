@@ -44,4 +44,12 @@ class OdometerReaderTest {
         assertEquals(84320, reader.add(listOf(line("84320"))))
         assertEquals("zostaje także przy pustej klatce", 84320, reader.add(emptyList()))
     }
+
+    @Test
+    fun `mówi o liczbie, której nie bierze`() {
+        val reader = OdometerReader(84000)
+        repeat(3) { assertEquals(null, reader.add(listOf(line("95000 km")))) }
+        assertEquals(95000, reader.strange)
+        assertEquals("zwykłe klatki nie są podejrzane", null, OdometerReader(84000).apply { repeat(3) { add(listOf(line("84320"), line("540 km"))) } }.strange)
+    }
 }

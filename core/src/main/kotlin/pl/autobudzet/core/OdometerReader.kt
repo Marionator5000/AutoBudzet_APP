@@ -2,23 +2,24 @@ package pl.autobudzet.core
 
 /** Szuka przebiegu wśród liczb z deski rozdzielczej. [last] to ostatni znany przebieg, który odsiewa godzinę, zasięg i licznik dzienny. */
 class OdometerReader(private val last: Int?) {
-    private var seen: Int? = null
-    private var times = 0
+    private val fitting = Repeated()
+    private val others = Repeated()
+
+    /** Liczba, która wygląda na przebieg, ale nie pasuje do ostatniego; ekran mówi wtedy, dlaczego jej nie bierze. */
+    val strange: Int? get() = others.value
 
     /** Kolejna klatka z aparatu. Zwraca przebieg dopiero wtedy, gdy powtórzył się kilka razy z rzędu; pusta klatka nie przerywa liczenia. */
     fun add(lines: List<ScannedLine>): Int? {
         val km = read(lines)
-        if (km != null) {
-            times = if (km == seen) times + 1 else 1
-            seen = km
-        }
-        return seen.takeIf { times >= REPEATS }
+        if (km != null) fitting.add(km) else biggest(lines) { it >= SMALLEST }?.let(others::add)
+        return fitting.value
     }
 
     /** Największa z pasujących liczb, bo przebieg jest w ramce na środku; null, gdy żadna nie pasuje. */
-    fun read(lines: List<ScannedLine>): Int? = lines.flatMap { line -> numbers(line.text).map { it to line.height } }
-        .filter { (km, _) -> if (last == null) km >= SMALLEST else km in last..last + LONGEST_TRIP }
-        .maxWithOrNull(compareBy({ it.second }, { -it.first }))?.first
+    fun read(lines: List<ScannedLine>): Int? = biggest(lines) { if (last == null) it >= SMALLEST else it in last..last + LONGEST_TRIP }
+
+    private fun biggest(lines: List<ScannedLine>, fits: (Int) -> Boolean): Int? = lines.flatMap { line -> numbers(line.text).map { it to line.height } }
+        .filter { fits(it.first) }.maxWithOrNull(compareBy({ it.second }, { -it.first }))?.first
 
     private fun numbers(text: String): List<Int> = NUMBER.findAll(digits(text)).map { it.value.filter(Char::isDigit).toInt() }.toList()
 
@@ -26,6 +27,17 @@ class OdometerReader(private val last: Int?) {
     private fun digits(text: String): String = text.split(' ').joinToString(" ") { word ->
         val fixed = word.map { LOOKALIKE[it] ?: it }.joinToString("")
         if (word.count(Char::isDigit) * 2 > word.length && fixed.all { it.isDigit() || it == '.' }) fixed else word
+    }
+
+    private class Repeated {
+        private var seen: Int? = null
+        private var times = 0
+        val value: Int? get() = seen.takeIf { times >= REPEATS }
+
+        fun add(km: Int) {
+            times = if (km == seen) times + 1 else 1
+            seen = km
+        }
     }
 
     private companion object {

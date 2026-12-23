@@ -2,10 +2,12 @@ package pl.autobudzet.app.ui.scan
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,8 +71,12 @@ import pl.autobudzet.core.ScannedLine
 @Composable
 fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit) {
     var torch by remember { mutableStateOf(false) }
+    val step = scan.step
     val allowed = rememberCameraPermission()
     BackHandler(onBack = onBack)
+    KeepOrientation()
+    // Aparat gaśnie w tle razem z lampą
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { torch = false }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         Header(scan, torch, onBack) { torch = !torch }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(28.dp)).background(App.colors.ink), Alignment.Center) {
@@ -78,7 +85,7 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Pomiń", scan::skip, Modifier.weight(1f), primary = false, minHeight = 58.dp)
+                PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
                 PillButton("Zatwierdź", scan::confirm, Modifier.weight(2f), enabled = scan.found, minHeight = 58.dp)
             }
         }
@@ -152,11 +159,14 @@ private fun DrawScope.corners(frame: Rect) {
 private fun Found(scan: Scan, lastKm: Int?) {
     val (title, number, note) = when (scan.step) {
         ScanStep.ODOMETER -> scan.km.let { km ->
-            if (km == null) Triple("Szukam przebiegu…", "–", "Gdy się nie uda, pomiń i wpisz go ręcznie.")
+            val strange = scan.strangeKm
+            if (km == null && strange != null && lastKm != null) {
+                Triple("To nie pasuje do ostatniego wpisu", "${Numbers.km(strange)} km", "Ostatnio było ${Numbers.km(lastKm)} km. Jeśli się zgadza, pomiń i wpisz ręcznie.")
+            } else if (km == null) Triple("Szukam przebiegu…", "–", "Gdy się nie uda, pomiń i wpisz go ręcznie.")
             else Triple("Odczytano", "${Numbers.km(km)} km", lastKm?.let { "${Numbers.km(km - it)} km od ostatniego wpisu" }.orEmpty())
         }
         ScanStep.RECEIPT -> scan.receipt.let { receipt ->
-            if (receipt == null) Triple("Szukam litrów, ceny i kwoty…", "–", "Rozprostuj paragon i przytrzymaj telefon nieruchomo.")
+            if (receipt == null) Triple("Szukam litrów, ceny i kwoty…", "–", "Rozprostuj paragon i pokaż go razem z sumą. Gdy się nie uda, pomiń.")
             else Triple(listOfNotNull("Odczytano", moment(receipt)).joinToString(" "), "${Numbers.money(receipt.amountGr)} zł", details(receipt))
         }
     }
@@ -178,7 +188,17 @@ private fun details(receipt: Receipt): String {
     return if (receipt.discounted) "$product, po rabacie" else "$product, zgadza się"
 }
 
-private class CameraPermission(val granted: Boolean, val ask: () -> Unit)
+/** Telefon trzymany płasko nad paragonem łatwo sam obraca ekran, a to przerwałoby skanowanie. */
+@Composable
+private fun KeepOrientation() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+}
+
+private class CameraPermission(val granted: Boolean, val refused: Boolean, val ask: () -> Unit)
 
 /** Pyta od razu po otwarciu; po odmowie na stałe system już nie pyta, więc przycisk otwiera ustawienia. */
 @Composable
@@ -190,7 +210,7 @@ private fun rememberCameraPermission(): CameraPermission {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { on = it; refused = !it }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { on = granted() }
     LaunchedEffect(Unit) { if (!on) launcher.launch(Manifest.permission.CAMERA) }
-    return CameraPermission(on) {
+    return CameraPermission(on, refused) {
         if (refused) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         else launcher.launch(Manifest.permission.CAMERA)
     }
@@ -199,7 +219,8 @@ private fun rememberCameraPermission(): CameraPermission {
 @Composable
 private fun NoCamera(permission: CameraPermission) {
     Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-        Text("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.", color = Color.White, fontSize = 17.sp, lineHeight = 25.sp)
+        val how = if (permission.refused) " W ustawieniach wybierz: Uprawnienia, Aparat, Zezwalaj." else ""
+        Text("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.$how", color = Color.White, fontSize = 17.sp, lineHeight = 25.sp)
         PillButton("Pozwól na aparat", permission.ask, minHeight = 52.dp)
     }
 }

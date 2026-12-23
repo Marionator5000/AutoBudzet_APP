@@ -134,6 +134,8 @@ class ExpenseViewModelTest : FormTest() {
         model.setTime(LocalTime.of(9, 5))
         model.setDate(today.minusDays(2))
         assertEquals("wpisana godzina zostaje", "09:05", model.currentForm!!.time)
+        val without = model().apply { setTime(null); setDate(today.minusDays(1)); setDate(today) }
+        assertEquals("usunięta nie wraca", "", without.currentForm!!.time)
         model.setAmount("35")
         assertEquals(today.minusDays(2) to LocalTime.of(9, 5), model.saved().run { date to time })
     }

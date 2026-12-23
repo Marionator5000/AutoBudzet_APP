@@ -42,12 +42,16 @@ fun ReminderScreen(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
-    // Zapamiętane, żeby termin nie przeskoczył drugi raz, gdy system odtworzy ten ekran
-    var finished by rememberSaveable { mutableStateOf(!finish) }
+    // Zapamiętane, żeby termin nie przeskoczył drugi raz. Po odtworzeniu przez system pytanie o wpis już przepadło, więc ekran się zamyka
+    var finished by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.ready) {
-        if (!state.ready || finished) return@LaunchedEffect
-        finished = true
-        model.done()
+        if (!finish || !state.ready) return@LaunchedEffect
+        if (!finished) {
+            finished = true
+            model.done()
+        } else if (state.done == null) {
+            onLeave()
+        }
     }
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onLeave() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem

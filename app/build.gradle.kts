@@ -63,6 +63,9 @@ android {
         }
     }
 
+    // Skompresowane w pliku, bo aktualizacja pobiera się z GitHuba w całości; telefon rozpakuje je przy instalacji
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     buildFeatures {
         compose = true
         buildConfig = true

@@ -9,7 +9,7 @@ Przy dystrybutorze wpisanie pięciu liczb zajmuje chwilę i łatwo o pomyłkę. 
 ## Jak to działa
 
 1. Ikona aparatu jest na górze formularza: w tankowaniu, wydatku i racie. W poprawianym wpisie też.
-2. **Licznik.** Kierujesz ramkę na przebieg. Liczba, która powtórzy się w kilku kolejnych klatkach, pokazuje się na dole. „Zatwierdź” przechodzi dalej, „Pomiń” też, ale bez przebiegu.
+2. **Licznik.** Kierujesz ramkę na przebieg. Liczba, która powtórzy się w kilku kolejnych klatkach, pokazuje się na dole. „Zatwierdź” wpisuje ją do formularza i przechodzi dalej, „Pomiń” przechodzi bez wpisywania.
 3. **Paragon**, tylko przy tankowaniu. Odczytuje litry, cenę, kwotę, datę i godzinę. „Zatwierdź” wypełnia formularz.
 4. Pola można poprawić. Nic nie zapisuje się samo.
 
@@ -21,14 +21,18 @@ Przy wydatku i racie skanowanie kończy się na liczniku.
 - liczy się tylko tekst w ramce,
 - przebieg ma być nie mniejszy niż ostatni i nie większy niż ostatni + 5000 km; gdy pasuje kilka liczb, wygrywa największa cyfra na ekranie,
 - gdy nie ma ostatniego przebiegu, wystarczy liczba od 4 do 6 cyfr,
-- pokazuje się dopiero liczba odczytana tak samo w 3 klatkach.
+- pokazuje się dopiero liczba odczytana tak samo w 3 klatkach,
+- gdy powtarza się liczba, która nie pasuje, ekran mówi, dlaczego jej nie bierze.
 
 **Paragon.** Pewność daje mnożenie: litry × cena = kwota, z dokładnością do 2 groszy. Trójka, która się zgadza, wygrywa z każdą inną.
-- Rabat: gdy suma do zapłaty jest mniejsza niż litry × cena, a różnica to najwyżej 20%, zostaje suma do zapłaty. Formularz pokazuje wtedy znaną już uwagę o różnicy.
-- Paragon z hot-dogiem: kwota paliwa to wartość pozycji, a nie suma całego paragonu.
-- Data i godzina: tylko nie z przyszłości i nie starsze niż rok.
+- Wartość paliwa musi potwierdzać reszta paragonu: suma albo powtórzona kwota, na przykład przy karcie.
+- Rabat liczy się tylko wtedy, gdy jego wydrukowana kwota tłumaczy całą różnicę między pozycją a sumą. Rabat razem z innymi zakupami trzeba wpisać ręcznie.
+- Paragon z hot-dogiem bez rabatu: kwota paliwa to wartość pozycji, a nie suma całego paragonu.
+- Faktura z ceną netto i AdBlue odpadają.
+- Lekko przekrzywiony obraz jest najpierw prostowany.
+- Data musi się powtórzyć w dwóch klatkach, nie być z przyszłości ani starsza niż rok. Godzina tylko razem z datą, bo sama mogłaby być godziną otwarcia stacji.
 - Stacja: tylko taka, którą właściciel już kiedyś wpisał i której nazwa jest na paragonie.
-- Gdy trójka się nie zgadza, nic się nie pokazuje. Lepiej wpisać ręcznie niż dostać złą liczbę.
+- Gdy coś się nie zgadza, nic się nie pokazuje. Lepiej wpisać ręcznie niż dostać złą liczbę.
 
 ## Czego nie robi
 
