@@ -42,7 +42,7 @@ Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pY
 
 - Po otwarciu widać **historię**.
 - Zakładki u góry: Historia, Statystyki, Terminy, Więcej.
-- Na dole szeroki przycisk „+ Dodaj wpis”.
+- Na dole duże koło z plusem; otwiera krótką listę najczęstszych wpisów (uwaga 1 z `docs/uwagi.md`).
 - Zakładki, które jeszcze nie działają, są ukryte do czasu ich zbudowania **(moja decyzja)**.
 - Makiety obejmują wszystkie główne ekrany: historię, statystyki, terminy, „Więcej”, tankowanie, wydatek, serwis, pierwsze uruchomienie i dane auta. Ekrany rat i zdjęć paragonów pokażę Ci przed etapami 3 i 4.
 
@@ -145,8 +145,8 @@ Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pY
 | 0 | Makiety, wybór stylu | Gotowe |
 | 1 | Auto, tankowania, wydatki, serwis, historia, kopia na Dysku, aktualizacje | Repozytorium (gotowe), konfiguracja Google, test odtworzenia kopii |
 | 2 | Statystyki, wykresy, CSV, import z Drivvo | Zrzuty ekranu z Drivvo |
-| 3 | Terminy, raty i zakup auta, drugie paliwo (LPG) | Dane rat i daty terminów |
-| 4 | Zdjęcia paragonów i odczyt kwot w telefonie, zawsze do potwierdzenia | Zdjęcia paragonów za paliwo |
+| 3 | Terminy, raty z powiadomieniem o przebiegu (uwagi 3 i 4), zakup auta, drugie paliwo (LPG) | Dane rat i daty terminów |
+| 4 | Zdjęcia paragonów i licznika z odczytem w telefonie, zawsze do potwierdzenia (uwaga 6) | Zdjęcia paragonów za paliwo |
 | Później | PDF, waluty, porównywanie aut | – |
 
 Terminu nie ma. Projekt jest skończony, gdy Ty tak uznasz.
