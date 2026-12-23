@@ -10,6 +10,7 @@ import pl.autobudzet.app.data.AppDatabase
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.EntryTrash
 import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupManager
 import pl.autobudzet.app.drive.BackupWorker
 import pl.autobudzet.app.drive.DriveAuth
@@ -17,6 +18,7 @@ import pl.autobudzet.app.drive.googleDrive
 import pl.autobudzet.app.update.ReleaseChecker
 import pl.autobudzet.app.update.UpdateInstaller
 import pl.autobudzet.app.update.UpdateViewModel
+import pl.autobudzet.core.BackupKind
 
 /** Jedyne miejsce, w którym części aplikacji są ze sobą łączone. */
 open class AutoBudzetApp : Application() {
@@ -26,6 +28,7 @@ open class AutoBudzetApp : Application() {
     val trash by lazy { EntryTrash(repository, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
 
     val backups by lazy { createBackups() }
+    private val driveAuth by lazy { DriveAuth(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -34,9 +37,10 @@ open class AutoBudzetApp : Application() {
 
     protected open fun scheduleWork() = BackupWorker.schedule(this)
 
+    open suspend fun driveToken(): AuthResult = driveAuth.token()
+
     protected open fun createBackups(): BackupManager {
-        val auth = DriveAuth(this)
-        return BackupManager(auth::token, auth::forget, googleDrive(), repository, settings, filesDir, BuildConfig.VERSION_CODE)
+        return BackupManager(::driveToken, driveAuth::forget, googleDrive(), repository, settings, filesDir, BuildConfig.VERSION_CODE)
     }
 
     protected open fun openDatabase(): AppDatabase = AppDatabase.open(this)
@@ -45,6 +49,7 @@ open class AutoBudzetApp : Application() {
         val checker = ReleaseChecker(http, "https://api.github.com/".toHttpUrl())
         return UpdateViewModel(
             check = { checker.check(BuildConfig.VERSION_CODE) },
+            backup = { backups.backup(BackupKind.AKTUALIZACJA, force = true) },
             download = { checker.download(it, cacheDir) },
             installer = UpdateInstaller(this),
             settings = settings,

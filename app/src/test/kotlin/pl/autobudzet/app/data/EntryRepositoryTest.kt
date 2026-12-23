@@ -1,5 +1,6 @@
 package pl.autobudzet.app.data
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
@@ -17,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
@@ -29,6 +31,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class EntryRepositoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private lateinit var db: AppDatabase

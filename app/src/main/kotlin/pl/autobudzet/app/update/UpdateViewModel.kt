@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.drive.BackupResult
 import java.io.File
 import java.time.Instant
 
@@ -16,6 +17,10 @@ sealed interface UpdateState {
     data object CheckFailed : UpdateState
     data class Available(val release: Release) : UpdateState
     data class NeedsPermission(val release: Release) : UpdateState
+    data class BackingUp(val release: Release) : UpdateState
+
+    /** Aktualizacja czeka na decyzję: ponowić kopię czy iść dalej bez niej. */
+    data class BackupFailed(val release: Release, val reason: String) : UpdateState
     data class Downloading(val release: Release) : UpdateState
     data class Installing(val release: Release) : UpdateState
     data class Failed(val release: Release, val reason: String) : UpdateState
@@ -31,6 +36,7 @@ interface ApkInstaller {
 
 class UpdateViewModel(
     private val check: suspend () -> CheckResult,
+    private val backup: suspend () -> BackupResult,
     private val download: suspend (Release) -> File?,
     private val installer: ApkInstaller,
     private val settings: SettingsStore,
@@ -50,10 +56,16 @@ class UpdateViewModel(
         check { result -> if (result == CheckResult.UpToDate) UpdateState.UpToDate else UpdateState.CheckFailed }
     }
 
-    fun update() {
+    /** Kopia, pobranie i instalacja po jednym dotknięciu. */
+    fun update() = update(withBackup = true)
+
+    fun updateWithoutBackup() = update(withBackup = false)
+
+    private fun update(withBackup: Boolean) {
         val release = when (val state = _state.value) {
             is UpdateState.Available -> state.release
             is UpdateState.NeedsPermission -> state.release
+            is UpdateState.BackupFailed -> state.release
             is UpdateState.Failed -> state.release
             else -> return
         }
@@ -61,8 +73,20 @@ class UpdateViewModel(
             _state.value = UpdateState.NeedsPermission(release)
             return
         }
-        _state.value = UpdateState.Downloading(release)
+        _state.value = if (withBackup) UpdateState.BackingUp(release) else UpdateState.Downloading(release)
         viewModelScope.launch {
+            if (withBackup) {
+                val problem = when (val result = backup()) {
+                    BackupResult.Done, BackupResult.NothingToDo -> null
+                    BackupResult.NeedsConsent -> "Dysk Google nie jest połączony."
+                    is BackupResult.Failed -> result.reason
+                }
+                if (problem != null) {
+                    _state.value = UpdateState.BackupFailed(release, problem)
+                    return@launch
+                }
+                _state.value = UpdateState.Downloading(release)
+            }
             val apk = download(release)
             if (apk == null) {
                 _state.value = UpdateState.Failed(release, "Nie udało się pobrać aktualizacji. Sprawdź internet.")
@@ -89,7 +113,7 @@ class UpdateViewModel(
     }
 
     private fun isBusy() = when (_state.value) {
-        UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> true
+        UpdateState.Checking, is UpdateState.BackingUp, is UpdateState.Downloading, is UpdateState.Installing -> true
         else -> false
     }
 }

@@ -40,19 +40,19 @@ fun FormScaffold(
     changed: Boolean,
     problem: String?,
     blocked: Boolean,
-    onBack: (() -> Unit)?,
+    onBack: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
     header: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
-    val leave = { if (changed) asking = true else onBack?.invoke() ?: Unit }
+    val leave = { if (changed) asking = true else onBack() }
     BackHandler(enabled = changed) { asking = true }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
-            Text(title, Modifier.weight(1f).padding(start = if (onBack == null) 12.dp else 0.dp), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+            IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
+            Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
             if (onDelete != null) TextButton(onDelete) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
         header()
@@ -69,7 +69,7 @@ fun FormScaffold(
         PillButton("Zapisz", onSave, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
     }
     if (asking) {
-        Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack?.invoke() }) { asking = false }
+        Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }
     }
 }
 

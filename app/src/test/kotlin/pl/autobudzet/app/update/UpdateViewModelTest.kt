@@ -1,5 +1,6 @@
 package pl.autobudzet.app.update
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -15,12 +16,15 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.drive.BackupResult
 import java.io.File
 import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class UpdateViewModelTest {
     private val settings = SettingsStore(ApplicationProvider.getApplicationContext<Context>())
     private val release = Release(2, "- nowość", "https://x/plik.apk", "abc")
@@ -28,6 +32,8 @@ class UpdateViewModelTest {
     private var checks = 0
     private var downloads = 0
     private var file: File? = File("plik.apk")
+    private var backup: BackupResult = BackupResult.Done
+    private var backups = 0
     private var downloadGate = CompletableDeferred(Unit)
     private val installer = object : ApkInstaller {
         var allowed = true
@@ -44,7 +50,7 @@ class UpdateViewModelTest {
     private val now = Instant.parse("2026-12-23T08:00:00Z")
 
     private fun viewModel() = UpdateViewModel(
-        check = { checks++; result }, download = { downloads++; downloadGate.await(); file }, installer, settings, now = { now },
+        check = { checks++; result }, backup = { backups++; backup }, download = { downloads++; downloadGate.await(); file }, installer, settings, now = { now },
     )
 
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -139,5 +145,40 @@ class UpdateViewModelTest {
         installer.error = "Za mało miejsca w telefonie."
         model.update()
         assertEquals(UpdateState.Failed(release, "Za mało miejsca w telefonie."), model.state.value)
+    }
+
+    @Test fun `przed pobraniem robi kopię, a pusta aplikacja jej nie potrzebuje`() {
+        for (result in listOf(BackupResult.Done, BackupResult.NothingToDo)) {
+            backup = result
+            val model = viewModel()
+            model.checkIfDue()
+            model.update()
+            assertEquals(UpdateState.Installing(release), model.state.value)
+        }
+        assertEquals(2, backups)
+        assertEquals(2, downloads)
+    }
+
+    @Test fun `nieudana kopia zatrzymuje aktualizację i pyta`() {
+        backup = BackupResult.Failed("Brak połączenia z internetem.")
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(UpdateState.BackupFailed(release, "Brak połączenia z internetem."), model.state.value)
+        assertEquals(0, downloads)
+        model.updateWithoutBackup()
+        assertEquals(UpdateState.Installing(release), model.state.value)
+        assertEquals(1, backups)
+    }
+
+    @Test fun `po nieudanej kopii można spróbować jeszcze raz`() {
+        backup = BackupResult.NeedsConsent
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(UpdateState.BackupFailed(release, "Dysk Google nie jest połączony."), model.state.value)
+        backup = BackupResult.Done
+        model.update()
+        assertEquals(UpdateState.Installing(release), model.state.value)
     }
 }

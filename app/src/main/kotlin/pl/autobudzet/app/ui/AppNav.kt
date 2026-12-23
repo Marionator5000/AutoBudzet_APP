@@ -23,12 +23,16 @@ import pl.autobudzet.app.ui.entry.RefuelViewModel
 import pl.autobudzet.app.ui.entry.ServiceViewModel
 import pl.autobudzet.app.ui.history.HistoryScreen
 import pl.autobudzet.app.ui.history.HistoryViewModel
+import pl.autobudzet.app.ui.more.BackupViewModel
 import pl.autobudzet.app.ui.more.CarScreen
 import pl.autobudzet.app.ui.more.CarViewModel
 import pl.autobudzet.app.ui.more.CategoriesScreen
 import pl.autobudzet.app.ui.more.MoreScreen
+import pl.autobudzet.app.ui.more.RestoreScreen
+import pl.autobudzet.app.ui.more.RestoreViewModel
 import pl.autobudzet.app.ui.more.UpdateBanner
 import pl.autobudzet.app.ui.start.DriveProbeScreen
+import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
@@ -38,6 +42,10 @@ import pl.autobudzet.core.Service
 @Serializable internal object HistoryRoute
 
 @Serializable internal object MoreRoute
+
+@Serializable internal object StartRoute
+
+@Serializable internal object RestoreRoute
 
 /** [first] przy pierwszym uruchomieniu, gdy nie ma jeszcze auta. */
 @Serializable internal data class CarRoute(val first: Boolean)
@@ -55,13 +63,13 @@ fun AppNav(app: AutoBudzetApp) {
     val start: Any = when (hasCar) {
         null -> return
         true -> HistoryRoute
-        false -> CarRoute(first = true)
+        false -> StartRoute
     }
     val nav = rememberNavController()
     val updates = viewModel { app.updateViewModel() }
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
-            val model = viewModel { HistoryViewModel(app.repository) }
+            val model = viewModel { HistoryViewModel(app.repository, app.settings) }
             val state by model.state.collectAsStateWithLifecycle()
             val deleted by app.trash.last.collectAsStateWithLifecycle()
             HistoryScreen(
@@ -91,20 +99,29 @@ fun AppNav(app: AutoBudzetApp) {
         }
         composable<MoreRoute> {
             MoreScreen(
-                updates, { nav.openTab(it) }, onCar = { nav.navigate(CarRoute(first = false)) },
+                updates, viewModel { BackupViewModel(app.backups, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) }, { nav.openTab(it) }, onCar = { nav.navigate(CarRoute(first = false)) },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
             )
         }
         composable<CarRoute> { entry ->
             val first = entry.toRoute<CarRoute>().first
-            CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository) }, onBack = if (first) null else ({ nav.popBackStack() })) {
-                if (first) nav.navigate(HistoryRoute) { popUpTo<CarRoute> { inclusive = true } } else nav.popBackStack()
+            CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository) }, onBack = { nav.popBackStack() }) {
+                if (first) nav.startOver() else nav.popBackStack()
             }
+        }
+        composable<StartRoute> {
+            StartScreen(onNew = { nav.navigate(CarRoute(first = true)) }, onRestore = { nav.navigate(RestoreRoute) })
+        }
+        composable<RestoreRoute> {
+            RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<CategoriesRoute> { CategoriesScreen(app.repository) { nav.popBackStack() } }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
     }
 }
+
+/** Historia bez możliwości cofnięcia się do pierwszego uruchomienia albo odtwarzania. */
+private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.id) { inclusive = true } }
 
 private fun NavController.openTab(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> navigate(HistoryRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }

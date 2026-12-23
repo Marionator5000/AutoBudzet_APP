@@ -7,6 +7,9 @@ enum class BackupKind { DZIENNA, AKTUALIZACJA }
 
 data class DriveFileInfo(val id: String, val kind: BackupKind, val createdAt: Instant)
 
+/** Co historia ma powiedzieć o kopii. */
+enum class BackupNotice { NONE, NEVER, STALE }
+
 /** Kiedy robić kopię, co usuwać i kiedy ostrzegać. */
 object BackupPolicy {
     private val keep = mapOf(BackupKind.DZIENNA to 10, BackupKind.AKTUALIZACJA to 3)
@@ -24,4 +27,11 @@ object BackupPolicy {
     /** Zmiany, których nie ma w żadnej kopii, czekają już co najmniej trzy dni. */
     fun isStale(dirtySince: Instant?, now: Instant): Boolean =
         dirtySince != null && Duration.between(dirtySince, now) >= staleAfter
+
+    fun notice(entryCount: Int, lastBackupAt: Instant?, dirtySince: Instant?, now: Instant): BackupNotice = when {
+        entryCount == 0 -> BackupNotice.NONE
+        lastBackupAt == null -> BackupNotice.NEVER
+        isStale(dirtySince, now) -> BackupNotice.STALE
+        else -> BackupNotice.NONE
+    }
 }

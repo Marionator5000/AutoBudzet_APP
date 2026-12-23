@@ -19,6 +19,8 @@ import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.app.ui.theme.AppTab
+import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.History
 import java.time.LocalDate
@@ -92,5 +94,15 @@ class HistoryScreenTest {
         open(fontScale = 1.3f)
         rule.onNodeWithText("Dodaj wpis").assertIsDisplayed()
         rule.photo("historia-duza-czcionka")
+    }
+
+    @Test fun `przypomnienie o kopii prowadzi do Więcej`() {
+        var tab: AppTab? = null
+        val state = historyState(History.build(sampleEntries, categories), today)
+        rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), onAdd = {}, onOpen = {}, onTab = { tab = it }) }
+        rule.onNodeWithText("Kopia czeka od kilku dni").assertIsDisplayed()
+        rule.photo("historia-kopia")
+        rule.onNodeWithText("Przejdź do kopii").performClick()
+        assertEquals(AppTab.MORE, tab)
     }
 }

@@ -1,6 +1,7 @@
 package pl.autobudzet.core
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -12,10 +13,21 @@ object Dates {
     )
     private val short = DateTimeFormatter.ofPattern("dd.MM")
     private val full = DateTimeFormatter.ofPattern("d.MM.yyyy")
+    private val time = DateTimeFormatter.ofPattern("H:mm")
 
     fun month(month: YearMonth): String = "${months[month.monthValue - 1]} ${month.year}"
 
     fun short(date: LocalDate): String = date.format(short)
 
     fun full(date: LocalDate): String = date.format(full)
+
+    /** „dziś, 7:40”, „wczoraj, 18:05” albo pełna data z godziną. */
+    fun moment(moment: LocalDateTime, today: LocalDate): String {
+        val day = when (moment.toLocalDate()) {
+            today -> "dziś"
+            today.minusDays(1) -> "wczoraj"
+            else -> full(moment.toLocalDate())
+        }
+        return "$day, ${moment.format(time)}"
+    }
 }

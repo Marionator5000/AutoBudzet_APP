@@ -36,6 +36,8 @@ import pl.autobudzet.app.update.UpdateViewModel
 @Composable
 fun MoreScreen(
     updates: UpdateViewModel,
+    backup: BackupViewModel,
+    onRestore: () -> Unit,
     onTab: (AppTab) -> Unit,
     onCar: () -> Unit,
     onCategories: () -> Unit,
@@ -45,10 +47,11 @@ fun MoreScreen(
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         AppTabs(AppTab.MORE, onTab, Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            UpdateBanner(updates)
+            UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
+            BackupCard(backup, onRestore)
             MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)
             MoreRow("Kategorie wydatków", "Dodaj własne", onCategories)
-            MoreRow("Połączenie z Dyskiem", "Próba kopii i dziennik", onDrive)
+            MoreRow("Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
             MoreRow("Aktualizacja", updateText(update), updates::checkNow)
         }
     }
@@ -58,7 +61,7 @@ private fun updateText(state: UpdateState): String = when (state) {
     UpdateState.Checking -> "Sprawdzam…"
     UpdateState.UpToDate -> "Masz najnowszą wersję ${BuildConfig.VERSION_NAME}"
     UpdateState.CheckFailed -> "Nie udało się sprawdzić. Czy jest internet?"
-    UpdateState.Idle -> "Masz wersję ${BuildConfig.VERSION_NAME}. Dotknij, żeby sprawdzić nową"
+    UpdateState.Idle -> "Masz wersję ${BuildConfig.VERSION_NAME}. Sprawdź nową"
     else -> "Masz wersję ${BuildConfig.VERSION_NAME}, nowsza czeka na górze"
 }
 

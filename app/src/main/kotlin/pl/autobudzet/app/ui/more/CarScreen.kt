@@ -19,13 +19,12 @@ import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.core.FuelType
 
-/** [onBack] jest puste przy pierwszym uruchomieniu: bez auta nie ma dokąd wrócić. */
 @Composable
-fun CarScreen(model: CarViewModel, onBack: (() -> Unit)?, onSaved: () -> Unit) {
+fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
-    FormScaffold("Dane auta", state.changed && onBack != null, problem, !state.ready || state.problem != null, onBack, model::save) {
+    FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, onBack, model::save) {
         if (!state.ready) return@FormScaffold
         val form = state.form
         FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")

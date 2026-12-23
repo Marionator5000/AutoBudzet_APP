@@ -37,4 +37,14 @@ class BackupPolicyTest {
 
     @Test
     fun `miesiąc bez zmian to nie zaległość`() = assertFalse(BackupPolicy.isStale(dirtySince = null, now = now))
+
+    @Test
+    fun `historia przypomina o kopii, której nie ma, i o zaległej`() {
+        fun notice(entries: Int, last: Instant?, dirty: Instant?) = BackupPolicy.notice(entries, last, dirty, now)
+        assertEquals(BackupNotice.NONE, notice(entries = 0, last = null, dirty = now))
+        assertEquals(BackupNotice.NEVER, notice(entries = 1, last = null, dirty = now))
+        assertEquals(BackupNotice.NONE, notice(entries = 1, last = now, dirty = now))
+        assertEquals(BackupNotice.STALE, notice(entries = 1, last = now.minus(Duration.ofDays(9)), dirty = now.minus(Duration.ofDays(4))))
+        assertEquals(BackupNotice.NONE, notice(entries = 1, last = now.minus(Duration.ofDays(30)), dirty = null))
+    }
 }

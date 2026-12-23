@@ -37,14 +37,14 @@ fun UpdateBanner(model: UpdateViewModel, modifier: Modifier = Modifier) {
         model.permissionMayHaveChanged()
         onPauseOrDispose { }
     }
-    UpdateBanner(state, model::update, {
+    UpdateBanner(state, model::update, model::updateWithoutBackup, {
         val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
         context.startActivity(settings)
     }, modifier)
 }
 
 @Composable
-fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onSkipBackup: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     when (state) {
         UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate, UpdateState.CheckFailed -> Unit
         is UpdateState.Available -> Banner("Jest nowa wersja ${state.release.number}", state.release.notes, modifier) {
@@ -54,6 +54,11 @@ fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onOpenSettings: () ->
             "Potrzebna jednorazowa zgoda",
             "W ustawieniach włącz „Zezwalaj z tego źródła” dla AutoBudżetu i wróć tutaj. Aktualizacja ruszy sama.", modifier,
         ) { PillButton("Otwórz ustawienia", onOpenSettings, Modifier.fillMaxWidth(), minHeight = 52.dp) }
+        is UpdateState.BackingUp -> Banner("Robię kopię przed aktualizacją…", "To potrwa chwilę.", modifier)
+        is UpdateState.BackupFailed -> Banner("Nie udało się zrobić kopii", "${state.reason} Zaktualizować mimo to?", modifier) {
+            PillButton("Spróbuj ponownie", onUpdate, Modifier.fillMaxWidth(), minHeight = 52.dp)
+            PillButton("Zaktualizuj bez kopii", onSkipBackup, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+        }
         is UpdateState.Downloading -> Banner("Pobieram wersję ${state.release.number}…", "To potrwa chwilę.", modifier)
         is UpdateState.Installing -> Banner(
             "Instaluję wersję ${state.release.number}…", "Aplikacja za chwilę się zamknie. Otwórz ją wtedy ponownie.", modifier,
@@ -67,7 +72,7 @@ fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onOpenSettings: () ->
 private val Release.number get() = VersionNumber.format(code)
 
 @Composable
-private fun Banner(title: String, text: String, modifier: Modifier, action: @Composable () -> Unit = {}) {
+fun Banner(title: String, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
     Column(
         modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp),
         Arrangement.spacedBy(10.dp),

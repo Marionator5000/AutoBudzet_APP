@@ -16,6 +16,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.MainActivity
+import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.FuelType
+import java.time.Instant
 
 /** Cała aplikacja od pierwszego uruchomienia, na prawdziwej bazie w pamięci. */
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +37,9 @@ class AppFlowTest {
     }
 
     private fun setUpCar() {
-        waitFor("Dane auta")
+        waitFor("Zacznij od nowa")
+        tap("Zacznij od nowa")
+        waitFor("Wpisz nazwę auta")
         type("Nazwa", "Moje auto")
         type("Przebieg, km", "80000")
         waitGone("Wpisz przebieg")
@@ -109,7 +115,6 @@ class AppFlowTest {
         setUpCar()
         tap("Więcej")
         waitFor("Kategorie wydatków")
-        rule.photo("wiecej")
         tap("Kategorie wydatków")
         waitFor("Dodaj kategorię")
         tap("Dodaj kategorię")
@@ -128,5 +133,75 @@ class AppFlowTest {
         waitFor("Kategorie wydatków")
         tap("Historia")
         waitFor("Dodaj wpis")
+    }
+
+    private val app get() = rule.activity.application as OfflineApp
+
+    @Test fun `kopia na żądanie, a potem odtworzenie po usunięciu wpisu`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("Wpisy nie mają jeszcze kopii")
+        tap("Przejdź do kopii")
+        waitFor("Zrób kopię teraz")
+        tap("Zrób kopię teraz")
+        waitFor("Kopia gotowa.")
+        rule.photo("wiecej")
+        tap("Historia")
+        waitFor("240,00")
+        rule.waitUntil(5_000) { rule.countText("Wpisy nie mają jeszcze kopii") == 0 }
+        tap("240,00")
+        waitFor("80100")
+        tap("Usuń")
+        waitFor("Usunąć ten wpis?")
+        rule.onAllNodesWithText("Usuń")[1].performClick()
+        waitFor("0,00 zł")
+        tap("Więcej")
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        waitFor("Wybierz kopię. Najnowsza jest na górze.")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("dziś, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.photo("odtwarzanie")
+        rule.onNodeWithText("dziś, ", substring = true).performClick()
+        waitFor("240,00")
+    }
+
+    @Test fun `nowy telefon - odtworzenie od razu po instalacji`() {
+        val car = Car(1, "Z kopii", FuelType.BENZYNA, 80000)
+        app.backups // uruchamia Dysk w pamięci
+        app.drive.addFile("autobudzet-a.json", "DZIENNA", Instant.now(), BackupFormat.write(car, categories, sampleEntries, 4, Instant.now()))
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("dziś, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("dziś, ", substring = true).performClick()
+        waitFor("268,13")
+        rule.onNodeWithText("21.12, 6,9 l/100 km").assertIsDisplayed()
+    }
+
+    @Test fun `odtworzenie pyta, gdy są już wpisy`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        app.backups
+        app.drive.addFile(
+            "autobudzet-a.json", "DZIENNA", Instant.now(),
+            BackupFormat.write(Car(1, "Z kopii", FuelType.BENZYNA, 80000), categories, sampleEntries, 4, Instant.now()),
+        )
+        tap("Więcej")
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("dziś, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("dziś, ", substring = true).performClick()
+        waitFor("Zastąpić obecne wpisy?")
+        tap("Zastąp")
+        waitFor("268,13")
+    }
+
+    @Test fun `brak kopii i brak internetu to dwa różne komunikaty`() {
+        app.backups
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        waitFor("Na Dysku nie ma jeszcze żadnej kopii.")
+        app.drive.server.close()
+        tap("Odśwież")
+        waitFor("Brak połączenia z internetem.")
     }
 }

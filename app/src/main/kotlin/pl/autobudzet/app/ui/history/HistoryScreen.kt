@@ -30,12 +30,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.app.ui.theme.AppTabs
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.HistoryMonth
@@ -61,6 +63,7 @@ fun HistoryScreen(
             if (state != null) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
                     item { Box(Modifier.padding(top = 12.dp)) { banner() } }
+                    if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { onTab(AppTab.MORE) } }
                     item {
                         Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
                             Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
@@ -117,6 +120,18 @@ private fun details(row: HistoryRow): String {
     val partial = "nie do pełna".takeIf { (row.entry as? Refuel)?.full == false }
     val odometer = row.entry.odometerKm?.let { "${Numbers.km(it)} km" }
     return listOfNotNull(Dates.short(row.entry.date), consumption ?: partial ?: odometer).joinToString(", ")
+}
+
+@Composable
+private fun NoticeBanner(notice: BackupNotice, onOpen: () -> Unit) {
+    val (title, text) = if (notice == BackupNotice.NEVER) {
+        "Wpisy nie mają jeszcze kopii" to "Po zgubieniu telefonu nie dałoby się ich odzyskać."
+    } else {
+        "Kopia czeka od kilku dni" to "Ostatnie zmiany są tylko w telefonie."
+    }
+    Banner(title, text, Modifier.padding(bottom = 12.dp)) {
+        PillButton("Przejdź do kopii", onOpen, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+    }
 }
 
 /** Znika sam po kilku sekundach. */

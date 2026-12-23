@@ -17,9 +17,9 @@ import pl.autobudzet.app.MainActivity
 class StartupTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    @Test fun `pierwsze uruchomienie pyta o auto`() {
-        rule.waitUntil(5_000) { rule.countText("Wpisz nazwę auta") == 1 }
-        rule.onNodeWithText("Dane auta").assertIsDisplayed()
-        rule.photo("dane-auta")
+    @Test fun `pierwsze uruchomienie daje wybór`() {
+        rule.waitUntil(5_000) { rule.countText("Zacznij od nowa") == 1 }
+        rule.onNodeWithText("Odtwórz z kopii").assertIsDisplayed()
+        rule.photo("start")
     }
 }
