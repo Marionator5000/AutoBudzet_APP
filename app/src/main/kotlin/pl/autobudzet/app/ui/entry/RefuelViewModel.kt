@@ -8,7 +8,6 @@ import java.time.LocalTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
@@ -105,7 +104,7 @@ class RefuelViewModel(
 
     init {
         start {
-            val entry = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Refuel
+            val entry = entryId?.let { repository.entry(it) } as? Refuel
             entry?.toForm() ?: EntryTime.suggested(now()).let { RefuelForm(now().toLocalDate().toString(), it, it) }
         }
     }
@@ -140,7 +139,11 @@ class RefuelViewModel(
 
     fun save() {
         val refuel = currentForm?.toRefuel(entryId ?: 0, car ?: return) ?: return
-        submit { repository.save(refuel) }
+        submit {
+            // Poprawiony wpis zostaje w swoim aucie
+            val before = entryId?.let { repository.entry(it) } as? Refuel
+            repository.save(if (before == null) refuel else refuel.copy(carId = before.carId, fuel = before.fuel))
+        }
     }
 
     private fun describe(form: RefuelForm, entries: List<Entry>, car: Car, stations: List<String>, saving: EntrySaveState): RefuelUiState {

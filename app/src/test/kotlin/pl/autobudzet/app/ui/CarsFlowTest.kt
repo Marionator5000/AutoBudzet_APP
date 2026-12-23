@@ -1,0 +1,197 @@
+package pl.autobudzet.app.ui
+
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import pl.autobudzet.app.daily.Notifications
+import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Reminder
+
+/** Kilka aut: dodawanie, przełączanie, powiadomienia i kopie. */
+class CarsFlowTest : FlowTest() {
+    private fun addSecondCar() {
+        tap("Moje auto")
+        waitFor("Dodaj auto")
+        tap("Dodaj auto")
+        waitFor("Nowe auto")
+        type("Nazwa", "Drugie auto")
+        type("Przebieg, km", "150000")
+        waitGone("Wpisz przebieg")
+        tap("Zapisz")
+        waitForPlus()
+        waitFor("150 000 km")
+    }
+
+    @Test fun `dodanie drugiego auta i przełączanie między nimi`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00")
+        addSecondCar()
+        assertEquals("nowe auto ma pustą historię", 0, rule.countText("240,00"))
+        addRefuel("150200", "300")
+        waitFor("300,00")
+        tap("Drugie auto")
+        waitFor("80 100 km")
+        rule.photo("auta-lista")
+        rule.onNodeWithText("Moje auto").performClick()
+        waitFor("240,00")
+        waitGone("300,00")
+        tap("Statystyki")
+        waitFor("240,00 zł")
+        tap("Więcej")
+        waitFor("Dane auta")
+        tap("Dane auta")
+        waitFor("80000")
+        assertEquals("każdy wpis jest przy swoim aucie", listOf(1, 1), runBlocking { listOf(1L, 2L).map { app.repository.entriesOf(it).size } })
+    }
+
+    @Test fun `ponowne dotknięcie paska zamyka listę`() {
+        setUpCar()
+        tap("Moje auto")
+        waitFor("Dodaj auto")
+        rule.onNodeWithContentDescription("Dodaj wpis").assertExists()
+        rule.onAllNodesWithText("Moje auto").onFirst().performClick()
+        waitGone("Dodaj auto")
+    }
+
+    @Test fun `lista zamyka się po dotknięciu plusa i po przejściu na inną zakładkę`() {
+        setUpCar()
+        tap("Moje auto")
+        waitFor("Dodaj auto")
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        waitGone("Dodaj auto")
+        waitFor("Pozostałe")
+        rule.onNodeWithContentDescription("Zamknij").performClick()
+        waitGone("Pozostałe")
+        tap("Moje auto")
+        waitFor("Dodaj auto")
+        tap("Statystyki")
+        waitGone("Dodaj auto")
+        tap("Historia")
+        waitFor("0,00 zł")
+        assertEquals(0, rule.countText("Dodaj auto"))
+    }
+
+    @Test fun `po zmianie auta nie da się już cofnąć usunięcia w poprzednim`() {
+        setUpCar()
+        addSecondCar()
+        addRefuel("150200", "300")
+        waitFor("300,00")
+        tap("300,00")
+        waitFor("150200")
+        tap("Usuń")
+        waitFor("Usunąć ten wpis?")
+        rule.onAllNodesWithText("Usuń")[1].performClick()
+        waitFor("Cofnij")
+        tap("Drugie auto")
+        waitFor("80 000 km")
+        tap("Moje auto")
+        waitGone("Cofnij")
+        assertEquals(0, runBlocking { app.repository.allEntries.first().size })
+    }
+
+    @Test fun `powiadomienie o drugim aucie przełącza na nie`() {
+        setUpCar()
+        addSecondCar()
+        val (reminder, entry) = runBlocking {
+            app.repository.save(Reminder(0, 2, "Przegląd auta", LocalDate.of(2027, 1, 5), null, 12, null))
+            val entry = app.repository.save(expense(0, LocalDate.of(2026, 1, 10), 124500, BuiltInCategories.INSTALLMENT, "13 z 60").copy(carId = 2))
+            app.repository.select(1)
+            Notifications.REMINDERS + 2 to entry
+        }
+        waitFor("80 000 km")
+        app.openFromNotification.value = "terminy"
+        waitFor("Dodaj termin")
+        assertEquals("powiadomienie z wersji 0.015 zostaje przy wybranym aucie", 1L, app.settings.selectedCar)
+        app.openFromNotification.value = reminder
+        waitFor("Przegląd auta")
+        waitFor("150 000 km")
+        app.repository.select(1)
+        waitFor("80 000 km")
+        app.openFromNotification.value = Notifications.ENTRY + entry
+        waitFor("Rata 13 z 60")
+        assertEquals(2L, app.settings.selectedCar)
+    }
+
+    private fun openRestore() {
+        tap("Więcej")
+        waitFor("Odtwórz")
+        rule.onNodeWithText("Odtwórz").performScrollTo().performClick()
+    }
+
+    @Test fun `kopie każdego auta osobno i wszystkie naraz`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        addSecondCar()
+        addRefuel("150200", "300")
+        tap("Więcej")
+        waitFor("Zrób teraz")
+        rule.photo("wiecej-dwa-auta")
+        tap("Zrób teraz")
+        waitFor("Kopia gotowa.")
+        app.drive.addFile(
+            "autobudzet-stara.json", "DZIENNA", Instant.now().minusSeconds(90_000), BackupFormat.write(Car(1, "Dawne", FuelType.BENZYNA, 0), categories, sampleEntries, 4, Instant.now()), 8,
+        )
+        runBlocking { app.repository.allEntries.first().forEach { app.repository.delete(it.id) } }
+
+        openRestore()
+        waitFor("Odtwórz wszystkie auta")
+        rule.photo("odtwarzanie-auta")
+        tap("Moje auto")
+        waitFor("Wybierz kopię. Najnowsza jest na górze.")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Starsze kopie")
+        tap("Moje auto")
+        waitFor("Wybierz kopię. Najnowsza jest na górze.")
+        rule.onNodeWithText("dziś, ", substring = true).performClick()
+        waitFor("240,00")
+        assertEquals("drugie auto nie wróciło samo", listOf(1, 0), runBlocking { listOf(1L, 2L).map { app.repository.entriesOf(it).size } })
+
+        openRestore()
+        waitFor("Odtwórz wszystkie auta")
+        tap("Odtwórz wszystkie auta")
+        waitFor("Zastąpić wpisy auta Moje auto?")
+        tap("Zastąp")
+        waitForPlus()
+        assertEquals("stara kopia to osobne auto", listOf(1, 1, 8), runBlocking { app.repository.cars.first().map { app.repository.entriesOf(it.id).size } })
+    }
+
+    @Test fun `nowy telefon - auto sprzed kilku aut wraca raz, z najnowszej kopii`() {
+        app.backups
+        val car = Car(1, "Moje auto", FuelType.BENZYNA, 80000)
+        val now = Instant.now()
+        fun copy(car: Car, entries: List<Entry>) = BackupFormat.write(car, categories, entries, 16, now)
+        app.drive.addFile("autobudzet-1.json", "DZIENNA", now.minusSeconds(200_000), copy(car, sampleEntries.take(3)), 3)
+        app.drive.addFile("autobudzet-2.json", "DZIENNA", now.minusSeconds(100_000), copy(car, sampleEntries), 8, car.uid, car.name)
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        waitFor("Starsze kopie")
+        tap("Odtwórz najnowszą kopię")
+        waitFor("268,13")
+        assertEquals(listOf("Moje auto" to 8), runBlocking { app.repository.cars.first().map { it.name to app.repository.entriesOf(it.id).size } })
+
+        app.drive.addFile("autobudzet-3.json", "DZIENNA", now, copy(Car(2, "Drugie auto", FuelType.DIESEL, 0, uid = "b"), sampleEntries.map { (it as? Refuel)?.copy(carId = 2) ?: (it as Expense).copy(carId = 2) }.take(2)), 2, "b", "Drugie auto")
+        openRestore()
+        waitFor("Odtwórz wszystkie auta")
+        tap("Odtwórz wszystkie auta")
+        waitFor("Zastąpić wpisy auta Moje auto?")
+        tap("Zastąp")
+        waitForPlus()
+        assertEquals(listOf("Moje auto" to 8, "Drugie auto" to 2), runBlocking { app.repository.cars.first().map { it.name to app.repository.entriesOf(it.id).size } })
+    }
+}

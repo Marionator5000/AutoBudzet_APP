@@ -13,6 +13,8 @@ import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
@@ -61,6 +63,25 @@ class DailyCheckTest : FormTest() {
     @Test fun `termin z przebiegiem korzysta z tempa jazdy`() {
         add(null, 84700)
         assertEquals(listOf("Przegląd za 291 km|84 700 km"), check())
+    }
+
+    @Test fun `przypomina o wszystkich autach, z nazwą, i mówi, które otworzyć`() {
+        add(LocalDate.of(2026, 12, 24))
+        val open = mutableListOf<String>()
+        val second = runBlocking {
+            val id = repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 150000, uid = "b"))
+            repo.save(Reminder(0, id, "OC", LocalDate.of(2026, 12, 25), null, 12, null))
+            repo.save(Loan(id, 50000, YearMonth.of(2026, 12), day = 23, count = 5), LocalDate.of(2026, 12, 22))
+            repo.select(1)
+            id
+        }
+        val check = DailyCheck(repo, settings, { shown += "${it.title}|${it.text}"; open += it.open; true }) { now }
+        runBlocking { check.runIfDue() }
+        val rate = runBlocking { repo.entriesOf(second).single().id }
+        assertEquals(
+            listOf("Przegląd jutro|Moje auto: 24.12.2026", "Dodano ratę 500,00 zł|Drugie: Jaki jest teraz przebieg? Dotknij, żeby go wpisać.", "OC za 2 dni|Drugie: 25.12.2026"), shown,
+        )
+        assertEquals(listOf("terminy/1", "wpis/$rate", "terminy/$second"), open)
     }
 
     @Test fun `wyłączone powiadomienia nie przepadają`() {

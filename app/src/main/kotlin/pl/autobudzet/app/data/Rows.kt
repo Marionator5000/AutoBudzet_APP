@@ -21,7 +21,7 @@ import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.withTime
 
-@Entity(tableName = "cars")
+@Entity(tableName = "cars", indices = [Index("uid", unique = true)])
 data class CarRow(
     @PrimaryKey val id: Long,
     val name: String,
@@ -33,6 +33,7 @@ data class CarRow(
     val plate: String?,
     val vin: String?,
     val tankMl: Long?,
+    val uid: String,
 )
 
 @Entity(tableName = "categories")
@@ -109,9 +110,9 @@ data class EntryWithItems(
 private const val REFUEL = "TANKOWANIE"
 private const val EXPENSE = "WYDATEK"
 
-fun CarRow.toCar() = Car(id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl)
+fun CarRow.toCar() = Car(id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid)
 
-fun Car.toRow() = CarRow(id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl)
+fun Car.toRow() = CarRow(id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid)
 
 fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)
 

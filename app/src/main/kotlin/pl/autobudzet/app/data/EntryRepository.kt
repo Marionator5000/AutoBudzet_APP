@@ -3,8 +3,14 @@ package pl.autobudzet.app.data
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
@@ -14,56 +20,96 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 
-/** Wszystko, co trafia do kopii. */
-data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>, val reminders: List<Reminder> = emptyList(), val loan: Loan? = null)
+/** Jedno auto ze wszystkim, co trafia do jego kopii. */
+data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>, val reminders: List<Reminder> = emptyList(), val loan: Loan? = null) {
+    /** Czy jest co kopiować i co stracić; same dane auta to za mało. */
+    val hasData: Boolean get() = entries.isNotEmpty() || reminders.isNotEmpty() || loan != null
+}
 
+data class CarEntries(val car: Car, val entries: List<Entry>)
+
+/** [car], [current], [entries], [reminders] i [loan] dotyczą wybranego auta; kategorie są wspólne. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class EntryRepository(db: AppDatabase, private val settings: SettingsStore, private val now: () -> Instant = Instant::now) {
     private val dao = db.dao()
 
-    val car: Flow<Car?> = dao.car().map { it?.toCar() }
+    val cars: Flow<List<Car>> = dao.cars().map { rows -> rows.map { it.toCar() } }
     val categories: Flow<List<Category>> = dao.categories().map { rows -> rows.map { it.toCategory() } }
-    val entries: Flow<List<Entry>> = dao.entries().map { rows -> rows.map { it.toEntry() } }
 
-    val reminders: Flow<List<Reminder>> = dao.reminders().map { rows -> rows.map { it.toReminder() } }
+    /** Wpisy wszystkich aut. */
+    val allEntries: Flow<List<Entry>> = dao.allEntries().map { rows -> rows.map { it.toEntry() } }
 
-    val loan: Flow<Loan?> = dao.loan().map { it?.toLoan() }
+    /** Wybrane auto; gdy żadnego nie wybrano, pierwsze. */
+    val car: Flow<Car?> = combine(cars, settings.changes) { cars, _ -> cars.find { it.id == settings.selectedCar } ?: cars.firstOrNull() }.distinctUntilChanged()
 
-    suspend fun saveCar(car: Car) = changing { dao.save(car.toRow()) }
+    /** Auto razem z jego wpisami, więc przy przełączaniu jedno nie wyprzedza drugiego. */
+    val current: Flow<CarEntries?> = car.flatMapLatest { car -> if (car == null) flowOf(null) else entries(car.id).map { CarEntries(car, it) } }
 
-    suspend fun save(entry: Entry): Long = changing { dao.save(entry) }
+    private val carId = car.map { it?.id }.distinctUntilChanged()
+    val entries: Flow<List<Entry>> = carId.flatMapLatest { if (it == null) flowOf(emptyList()) else entries(it) }
+    val reminders: Flow<List<Reminder>> = carId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.reminders(id).map { rows -> rows.map { it.toReminder() } } }
+    val loan: Flow<Loan?> = carId.flatMapLatest { id -> if (id == null) flowOf(null) else dao.loan(id).map { it?.toLoan() } }
+
+    private fun entries(carId: Long) = dao.entries(carId).map { rows -> rows.map { it.toEntry() } }
+
+    /** Numer wybranego auta; tylko tam, gdzie auto na pewno już jest. */
+    suspend fun carId(): Long = carId.filterNotNull().first()
+
+    /** Wpis dowolnego auta, także innego niż wybrane. */
+    suspend fun entry(id: Long): Entry? = dao.entry(id)?.toEntry()
+
+    suspend fun reminder(id: Long): Reminder? = dao.reminder(id)?.toReminder()
+
+    suspend fun entriesOf(carId: Long): List<Entry> = dao.currentEntries(carId).map { it.toEntry() }
+
+    suspend fun remindersOf(carId: Long): List<Reminder> = dao.currentReminders(carId).map { it.toReminder() }
+
+    fun select(carId: Long) {
+        settings.selectedCar = carId
+    }
+
+    /** Auto z numerem 0 jest nowe i od razu zostaje wybrane. */
+    suspend fun saveCar(car: Car): Long {
+        val id = changing(setOf(car.uid)) { dao.save(car.toRow()) }
+        if (car.id == 0L) select(id)
+        return id
+    }
+
+    suspend fun save(entry: Entry): Long = changingCars(entry.carId) { dao.save(entry) }
 
     /** Zwraca usunięty wpis, żeby można go było przywrócić przez [save]. */
     suspend fun delete(id: Long): Entry? {
         val entry = dao.entry(id)?.toEntry() ?: return null
-        changing { dao.deleteEntry(id) }
+        changingCars(entry.carId) { dao.deleteEntry(id) }
         return entry
     }
 
-    suspend fun save(reminder: Reminder): Long = changing { dao.save(reminder.toRow()) }
+    suspend fun save(reminder: Reminder): Long = changingCars(reminder.carId) { dao.save(reminder.toRow()) }
 
-    suspend fun markNotified(id: Long, stage: ReminderStage) = changing { dao.markNotified(id, stage.name) }
+    suspend fun markNotified(id: Long, stage: ReminderStage) = changingCars(dao.carOfReminder(id)) { dao.markNotified(id, stage.name) }
 
-    suspend fun deleteReminder(id: Long) = changing { dao.deleteReminder(id) }
+    suspend fun deleteReminder(id: Long) = changingCars(dao.carOfReminder(id)) { dao.deleteReminder(id) }
 
     /** Zapisuje raty i od razu dodaje te, które już minęły. */
-    suspend fun save(loan: Loan, today: LocalDate) = changing { dao.save(loan, today) }
+    suspend fun save(loan: Loan, today: LocalDate) = changingCars(loan.carId) { dao.save(loan, today) }
 
     /** Kończy raty; dodane wpisy zostają. */
-    suspend fun deleteLoan() = changing { dao.deleteLoan() }
+    suspend fun deleteLoan(carId: Long) = changingCars(carId) { dao.deleteLoan(carId) }
 
     /** Dodaje raty, których dzień nadszedł, i zwraca nowe wpisy. Gdy nic nie ma do dodania, nie prosi o nową kopię. */
-    suspend fun addDueInstallments(today: LocalDate): List<Entry> {
-        val next = loan.first()?.nextDate
-        return if (next == null || next > today) emptyList() else changing { dao.addDueInstallments(today) }
+    suspend fun addDueInstallments(carId: Long, today: LocalDate): List<Entry> {
+        val next = dao.currentLoan(carId)?.toLoan()?.nextDate
+        return if (next == null || next > today) emptyList() else changingCars(carId) { dao.addDueInstallments(carId, today) }
     }
 
-    suspend fun stations(): List<String> = dao.stations()
+    suspend fun stations(): List<String> = dao.stations(carId())
 
     /** Nowa podkategoria. Null, gdy nazwa jest pusta albo zajęta w tej samej kategorii. */
     suspend fun addCategory(name: String, parentId: Long): Category? {
         val clean = name.trim()
         if (!isFree(clean, parentId, null)) return null
-        return changing { Category(dao.insert(CategoryRow(0, clean, false, parentId)), clean, false, parentId) }
+        // Nieużywanej podkategorii nie ma w żadnej kopii; trafi do niej razem z pierwszym wpisem
+        return Category(dao.insert(CategoryRow(0, clean, false, parentId)), clean, false, parentId)
     }
 
     /** Nowa podkategoria albo ta, która już ma taką nazwę. Null tylko przy pustej nazwie. */
@@ -73,23 +119,24 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     suspend fun renameCategory(id: Long, name: String): Boolean {
         val clean = name.trim()
         val parentId = categories.first().find { it.id == id }?.parentId ?: return false
-        return isFree(clean, parentId, id) && changing { dao.rename(id, clean) } > 0
+        return isFree(clean, parentId, id) && changingCars(*dao.carsUsing(id).toTypedArray()) { dao.rename(id, clean) } > 0
     }
 
     /** False, gdy kategoria jest wbudowana albo używana. */
-    suspend fun deleteCategory(id: Long): Boolean = dao.categoryUses(id) == 0 && changing { dao.deleteCategory(id) } > 0
+    suspend fun deleteCategory(id: Long): Boolean = dao.categoryUses(id) == 0 && dao.deleteCategory(id) > 0
 
     /** Spójny stan z jednej chwili. */
-    suspend fun snapshot(): Snapshot? = dao.snapshot()
+    suspend fun snapshot(carId: Long): Snapshot? = dao.snapshot(carId)
 
-    /** Zastępuje wszystko albo, przy błędzie, nie zmienia niczego. */
-    suspend fun replaceAll(snapshot: Snapshot) = changing { dao.replaceAll(snapshot) }
+    /** Zastępuje albo dodaje auta z kopii i zwraca ich numery. Przy błędzie nie zmienia niczego; innych aut nie rusza nigdy. */
+    suspend fun restore(snapshots: List<Snapshot>): List<Long> = changing(snapshots.map { it.car.uid }.toSet()) { dao.restore(snapshots) }
 
     /** Dodaje wpisy z pliku i uzupełnia godziny w istniejących albo, przy błędzie, nie zmienia niczego. */
-    suspend fun addAll(plan: ImportPlan) = changing { dao.addAll(plan) }
+    suspend fun addAll(plan: ImportPlan) =
+        changingCars(*(plan.add.map { it.carId } + plan.times.keys.mapNotNull { dao.entry(it)?.entry?.carId }).toTypedArray()) { dao.addAll(plan) }
 
     /** Zapisuje zmienione wpisy, wszystkie albo żaden. */
-    suspend fun saveAll(entries: List<Entry>) = changing { dao.saveAll(entries) }
+    suspend fun saveAll(entries: List<Entry>) = changingCars(*entries.map { it.carId }.toTypedArray()) { dao.saveAll(entries) }
 
     private suspend fun isFree(name: String, parentId: Long, exceptId: Long?): Boolean =
         name.isNotEmpty() && categories.first().none { it.parentId == parentId && it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }
@@ -98,10 +145,13 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
      * Ślad przed zmianą i po niej. Pierwszy chroni przed awarią w połowie, drugi przed kopią, która odczytała
      * numer zmiany, zanim zmiana trafiła do bazy.
      */
-    private suspend fun <T> changing(change: suspend () -> T): T {
-        settings.markChanged(now())
-        return change().also { settings.markChanged(now()) }
+    private suspend fun <T> changing(uids: Set<String>, change: suspend () -> T): T {
+        uids.forEach { settings.of(it).markChanged(now()) }
+        return change().also { uids.forEach { settings.of(it).markChanged(now()) } }
     }
+
+    private suspend fun <T> changingCars(vararg carIds: Long?, change: suspend () -> T): T =
+        changing(carIds.toSet().mapNotNull { id -> id?.let { dao.uid(it) } }.toSet(), change)
 
     private companion object {
         val POLISH: Locale = Locale.forLanguageTag("pl")

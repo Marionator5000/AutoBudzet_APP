@@ -2,10 +2,11 @@ package pl.autobudzet.app.data
 
 import android.content.Context
 import androidx.core.content.edit
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import pl.autobudzet.core.Car
 
 /** Drobne informacje spoza bazy: co czeka na kopię i kiedy ostatnio coś sprawdzano. */
 class SettingsStore(context: Context) {
@@ -15,12 +16,17 @@ class SettingsStore(context: Context) {
     /** Zmienia się przy każdym zapisie; ekrany odświeżają wtedy informacje o kopii. */
     val changes: StateFlow<Int> = version
 
-    /** Kiedy powstała najstarsza zmiana, której nie ma w kopii. Null, gdy kopia jest aktualna. */
-    val dirtySince: Instant? get() = instant(DIRTY)
-    val lastBackupAt: Instant? get() = instant(BACKUP)
+    /** Zmienia się po każdej zmianie danych i po każdej kopii dowolnego auta. */
+    @Volatile var dataStamp = 0
+        private set
 
-    /** Numer ostatniej zmiany danych. */
-    val changeId: Long get() = prefs.getLong(CHANGE, 0)
+    /** Auto pokazywane na ekranach. Zero, dopóki nikt nie wybrał. */
+    var selectedCar: Long
+        get() = prefs.getLong(CAR, 0)
+        set(value) = write { putLong(CAR, value) }
+
+    /** Stan kopii jednego auta; [uid] to [Car.uid]. */
+    fun of(uid: String) = CarSettings(uid)
 
     var driveNeedsConsent: Boolean
         get() = prefs.getBoolean(CONSENT, false)
@@ -30,27 +36,43 @@ class SettingsStore(context: Context) {
         get() = instant(UPDATE)
         set(value) = write { putLong(UPDATE, value?.toEpochMilli() ?: 0) }
 
-    /** Czy zaproponować dokładniejsze kategorie; po aktualizacji, imporcie starego pliku i odtworzeniu starej kopii. */
-    var reviewCategories: Boolean
-        get() = prefs.getBoolean(REVIEW, true)
-        set(value) = write { putBoolean(REVIEW, value) }
-
     /** Dzień ostatniego sprawdzenia terminów. */
     var lastDailyCheck: LocalDate?
         get() = prefs.getString(DAILY, null)?.let(LocalDate::parse)
         set(value) = write { putString(DAILY, value?.toString()) }
 
-    @Synchronized
-    fun markChanged(at: Instant) = write {
-        putLong(CHANGE, changeId + 1)
-        if (dirtySince == null) putLong(DIRTY, at.toEpochMilli())
-    }
+    inner class CarSettings internal constructor(private val uid: String) {
+        /** Kiedy powstała najstarsza zmiana, której nie ma w kopii. Null, gdy kopia jest aktualna. */
+        val dirtySince: Instant? get() = instant(key(DIRTY))
+        val lastBackupAt: Instant? get() = instant(key(BACKUP))
 
-    /** [seenChangeId] to numer zmiany z chwili robienia kopii; nowsze zmiany dalej czekają na następną. */
-    @Synchronized
-    fun markBackedUp(seenChangeId: Long, at: Instant) = write {
-        putLong(BACKUP, at.toEpochMilli())
-        if (changeId == seenChangeId) remove(DIRTY) else putLong(DIRTY, at.toEpochMilli())
+        /** Numer ostatniej zmiany danych. */
+        val changeId: Long get() = prefs.getLong(key(CHANGE), 0)
+
+        /** Czy zaproponować dokładniejsze kategorie; po aktualizacji, imporcie starego pliku i odtworzeniu kopii. */
+        var reviewCategories: Boolean
+            get() = prefs.getBoolean(key(REVIEW), uid == Car.FIRST)
+            set(value) = write { putBoolean(key(REVIEW), value) }
+
+        fun markChanged(at: Instant) = synchronized(this@SettingsStore) {
+            dataStamp++
+            write {
+                putLong(key(CHANGE), changeId + 1)
+                if (dirtySince == null) putLong(key(DIRTY), at.toEpochMilli())
+            }
+        }
+
+        /** [seenChangeId] to numer zmiany z chwili robienia kopii; nowsze zmiany dalej czekają na następną. */
+        fun markBackedUp(seenChangeId: Long, at: Instant) = synchronized(this@SettingsStore) {
+            dataStamp++
+            write {
+                putLong(key(BACKUP), at.toEpochMilli())
+                if (changeId == seenChangeId) remove(key(DIRTY)) else putLong(key(DIRTY), at.toEpochMilli())
+            }
+        }
+
+        /** Pierwsze auto zachowuje nazwy sprzed obsługi kilku aut, więc aktualizacja nie gubi stanu jego kopii. */
+        private fun key(name: String) = if (uid == Car.FIRST) name else "$name/$uid"
     }
 
     private fun instant(key: String): Instant? = prefs.getLong(key, 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
@@ -61,6 +83,7 @@ class SettingsStore(context: Context) {
     }
 
     private companion object {
+        const val CAR = "wybrane-auto"
         const val DIRTY = "zmiany-od"
         const val BACKUP = "ostatnia-kopia"
         const val REVIEW = "nowe-kategorie"

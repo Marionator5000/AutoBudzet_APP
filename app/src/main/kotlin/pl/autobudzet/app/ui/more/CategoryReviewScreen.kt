@@ -63,7 +63,7 @@ data class ReviewUiState(
 )
 
 /** Propozycje dokładniejszych kategorii. Nic się nie zapisuje, dopóki użytkownik ich nie zatwierdzi. */
-class CategoryReviewViewModel(private val repository: EntryRepository, private val settings: SettingsStore, private val putAside: suspend () -> Unit) : ViewModel() {
+class CategoryReviewViewModel(private val repository: EntryRepository, private val settings: SettingsStore, private val putAside: suspend (Set<Long>) -> Unit) : ViewModel() {
     private val _state = MutableStateFlow<ReviewUiState?>(null)
     val state: StateFlow<ReviewUiState?> = _state
 
@@ -93,7 +93,7 @@ class CategoryReviewViewModel(private val repository: EntryRepository, private v
         update { it.copy(saving = true, problem = null) }
         viewModelScope.launch {
             try {
-                putAside()
+                putAside(setOf(repository.carId()))
                 repository.saveAll(applyChanges(state.changes, state.categories))
                 // Dawne własne kategorie, z których wszystko się wyprowadziło, tylko by przeszkadzały
                 state.changes.map { it.item.categoryId }.distinct().forEach { repository.deleteCategory(it) }
@@ -108,8 +108,10 @@ class CategoryReviewViewModel(private val repository: EntryRepository, private v
 
     /** Zostawia kategorie, jakie są, i więcej o to nie pyta. */
     fun skip() {
-        settings.reviewCategories = false
-        update { it.copy(done = true) }
+        viewModelScope.launch {
+            repository.car.first()?.let { settings.of(it.uid).reviewCategories = false }
+            update { it.copy(done = true) }
+        }
     }
 
     private fun update(change: (ReviewUiState) -> ReviewUiState) {

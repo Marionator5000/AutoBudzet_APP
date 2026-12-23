@@ -20,20 +20,20 @@ import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.core.FuelType
 
 @Composable
-fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
+fun CarScreen(model: CarViewModel, isNew: Boolean, onBack: () -> Unit, onSaved: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
-    FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save) {
+    FormScaffold(if (isNew) "Nowe auto" else "Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save) {
         if (!state.ready) return@FormScaffold
         val form = state.form
         FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
         FieldBox("Przebieg, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, keyboard = KeyboardType.Number, big = true)
         SectionTitle("Paliwo")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(FuelType.BENZYNA to "Benzyna", FuelType.DIESEL to "Diesel").forEach { (fuel, name) ->
+            listOf(FuelType.BENZYNA, FuelType.DIESEL).forEach { fuel ->
                 val picked = form.fuel == fuel
-                Chip(name, picked, Modifier.semantics { selected = picked }) { model.change { it.copy(fuel = fuel) } }
+                Chip(fuel.label, picked, Modifier.semantics { selected = picked }) { model.change { it.copy(fuel = fuel) } }
             }
         }
         SectionTitle("Opcjonalnie, można uzupełnić później")

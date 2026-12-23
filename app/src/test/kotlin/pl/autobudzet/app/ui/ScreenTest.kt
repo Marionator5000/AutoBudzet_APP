@@ -47,7 +47,10 @@ fun ComposeContentTestRule.show(fontScale: Float = 1f, content: @Composable () -
 }
 
 /** Rama zakładek z autem z makiet. */
-fun actions(onCar: () -> Unit = {}, onTab: (AppTab) -> Unit = {}, onAdd: (QuickAdd) -> Unit = {}) = TabActions(CarLine("Moje auto", 84320), onCar, onTab, onAdd)
+fun actions(onCar: (Long) -> Unit = {}, onAddCar: () -> Unit = {}, onTab: (AppTab) -> Unit = {}, onAdd: (QuickAdd) -> Unit = {}) = TabActions(
+    CarLines(listOf(CarLine(1, "Moje auto", 84320, "Benzyna, od 22.10.2026"), CarLine(2, "Drugie auto", 152480, "Diesel, od 14.06.2024")), 1),
+    onCar, onAddCar, onTab, onAdd,
+)
 
 fun ComposeContentTestRule.photo(name: String) = onRoot().captureRoboImage("build/zrzuty/$name.png")
 

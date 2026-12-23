@@ -1,7 +1,13 @@
 package pl.autobudzet.app.drive
 
 import android.database.SQLException
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -9,16 +15,13 @@ import okio.ByteString.Companion.toByteString
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.data.Snapshot
+import pl.autobudzet.core.BackupContent
 import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BackupKind
 import pl.autobudzet.core.BackupPolicy
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.DriveFileInfo
 import pl.autobudzet.core.ReadResult
-import java.io.File
-import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 sealed interface BackupResult {
     data object Done : BackupResult
@@ -47,7 +50,7 @@ sealed interface RestoreResult {
 }
 
 /** Stan aplikacji zapisany w telefonie tuż przed odtworzeniem kopii albo importem. */
-data class LocalCopy(val name: String, val createdAt: Instant, val entryCount: Int)
+data class LocalCopy(val name: String, val createdAt: Instant, val entryCount: Int, val car: String, val carName: String)
 
 /** Kopie na Dysku: wysłanie ze sprawdzeniem, sprzątanie starych i odtwarzanie. */
 class BackupManager(
@@ -65,22 +68,42 @@ class BackupManager(
     private val mutex = Mutex()
     private val safetyDir = File(filesDir, "przed-odtworzeniem")
 
-    /** [force] robi kopię także wtedy, gdy nic się nie zmieniło; pustej aplikacji nie kopiuje nigdy. */
+    /** Kopia każdego auta, w którym coś się zmieniło. [force] robi ją także bez zmian; pustego auta nie kopiuje nigdy. */
     suspend fun backup(kind: BackupKind, force: Boolean = false): BackupResult = mutex.withLock {
-        val seenChange = settings.changeId
-        val snapshot = repository.snapshot() ?: return BackupResult.NothingToDo
-        val needed = BackupPolicy.shouldRun(settings.dirtySince, snapshot.entries.size)
-        if (snapshot.entries.isEmpty() || !needed && !force) return BackupResult.NothingToDo
+        // Dysk może jeszcze nie znajdować folderu założonego przed chwilą, więc przy następnym aucie nie szuka go ponownie
+        var root: String? = null
+        val results = repository.cars.first().map { car ->
+            val result = backup(car, kind, force) { token -> root ?: api.rootFolder(token).also { root = it } }
+            if (result == BackupResult.NeedsConsent) return result
+            car to result
+        }.filter { it.second != BackupResult.NothingToDo }
+        val failed = results.filter { it.second is BackupResult.Failed }
+        when {
+            results.isEmpty() -> BackupResult.NothingToDo
+            failed.size == results.size -> failed.first().second
+            failed.isNotEmpty() -> failed.first().let { (car, result) -> BackupResult.Failed("${car.name}: ${(result as BackupResult.Failed).reason}") }
+            results.any { it.second == BackupResult.Done } -> BackupResult.Done
+            else -> BackupResult.UpToDate
+        }
+    }
+
+    private suspend fun backup(car: Car, kind: BackupKind, force: Boolean, root: suspend (String) -> String): BackupResult {
+        val state = settings.of(car.uid)
+        val seenChange = state.changeId
+        val snapshot = repository.snapshot(car.id) ?: return BackupResult.NothingToDo
+        val needed = BackupPolicy.shouldRun(state.dirtySince, snapshot.hasData)
+        if (!snapshot.hasData || !needed && !force) return BackupResult.NothingToDo
         val at = now()
         val bytes = write(snapshot, at)
         val result = onDrive { token ->
             // Kopia bez zmian zajęłaby miejsce starszej, więc powstaje tylko, gdy na Dysku nie ma żadnej
-            if (!needed && kind == BackupKind.DZIENNA && backups(token).isNotEmpty()) return@onDrive BackupResult.UpToDate
-            if (send(token, name(kind, at), kind, snapshot.entries.size, bytes)) BackupResult.Done else null
+            if (!needed && kind == BackupKind.DZIENNA && backups(token).any { it.car == car.uid }) return@onDrive BackupResult.UpToDate
+            val folder = api.carFolder(token, root(token), snapshot.car)
+            if (send(token, folder, snapshot, name(kind, at), kind, bytes)) BackupResult.Done else null
         }
-        when (result) {
+        return when (result) {
             is Answer.Ok -> {
-                if (result.value == BackupResult.Done) settings.markBackedUp(seenChange, at)
+                if (result.value == BackupResult.Done) state.markBackedUp(seenChange, at)
                 result.value ?: BackupResult.Failed("Plik na Dysku różni się od wysłanego. Spróbuj ponownie.")
             }
             Answer.NeedsConsent -> BackupResult.NeedsConsent
@@ -94,22 +117,29 @@ class BackupManager(
         is Answer.Failed -> BackupList.Failed(result.reason)
     }
 
-    /** Zastępuje wszystkie dane treścią kopii. Obecny stan zostaje w pliku w telefonie. */
-    suspend fun restore(id: String): RestoreResult = mutex.withLock {
-        val bytes = when (val result = onDrive { api.download(it, id) }) {
-            is Answer.Ok -> result.value
-            Answer.NeedsConsent -> return RestoreResult.NeedsConsent
-            is Answer.Failed -> return RestoreResult.Failed(result.reason)
+    /** Przywraca auta z kopii, po jednej na auto: wszystkie albo żadne. Innych aut nie rusza, a obecny stan zostaje w pliku w telefonie. */
+    suspend fun restore(ids: List<String>): RestoreResult = mutex.withLock {
+        val contents = ids.map { id ->
+            val bytes = when (val result = onDrive { api.download(it, id) }) {
+                is Answer.Ok -> result.value
+                Answer.NeedsConsent -> return RestoreResult.NeedsConsent
+                is Answer.Failed -> return RestoreResult.Failed(result.reason)
+            }
+            when (val result = BackupFormat.read(bytes)) {
+                is ReadResult.Ok -> result.content
+                is ReadResult.TooNew -> return RestoreResult.TooNew
+                ReadResult.Damaged -> return RestoreResult.Damaged
+            }
         }
-        val (result, createdAt) = replaceWith(bytes)
-        if (result == RestoreResult.Done) settings.markBackedUp(settings.changeId, createdAt!!)
-        result
+        replaceWith(contents).also {
+            if (it == RestoreResult.Done) contents.forEach { content -> settings.of(content.car.uid).run { markBackedUp(changeId, content.createdAt) } }
+        }
     }
 
     /** Stany sprzed ostatnich odtworzeń, od najnowszego. */
     fun localCopies(): List<LocalCopy> = safetyDir.listFiles().orEmpty().sortedByDescending { it.name }.mapNotNull { file ->
         val content = (BackupFormat.read(file.readBytes()) as? ReadResult.Ok)?.content
-        content?.let { LocalCopy(file.name, it.createdAt, it.entries.size) }
+        content?.let { LocalCopy(file.name, it.createdAt, it.entries.size, it.car.uid, it.car.name) }
     }
 
     /** Przywraca stan sprzed odtworzenia. Nie ma go na Dysku, więc czeka na nową kopię. */
@@ -119,56 +149,60 @@ class BackupManager(
         } catch (_: IOException) {
             return RestoreResult.Damaged
         }
-        replaceWith(bytes).first
+        when (val result = BackupFormat.read(bytes)) {
+            is ReadResult.Ok -> replaceWith(listOf(result.content))
+            is ReadResult.TooNew -> RestoreResult.TooNew
+            ReadResult.Damaged -> RestoreResult.Damaged
+        }
     }
 
-    /** Odkłada obecny stan przed importem z pliku; wraca się do niego jak po odtworzeniu. */
-    suspend fun keepOnPhone() = mutex.withLock { putAside() }
+    /** Odkłada obecny stan aut przed importem z pliku; wraca się do niego jak po odtworzeniu. */
+    suspend fun keepOnPhone(carIds: Set<Long>) = mutex.withLock { carIds.forEach { putAside(it) } }
 
-    /** Zwraca wynik i chwilę, z której pochodzą odtworzone dane. */
-    private suspend fun replaceWith(bytes: ByteArray): Pair<RestoreResult, Instant?> {
-        val content = when (val result = BackupFormat.read(bytes)) {
-            is ReadResult.Ok -> result.content
-            is ReadResult.TooNew -> return RestoreResult.TooNew to null
-            ReadResult.Damaged -> return RestoreResult.Damaged to null
-        }
+    private suspend fun replaceWith(contents: List<BackupContent>): RestoreResult {
         try {
-            putAside()
-            repository.replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders, content.loan))
+            val uids = contents.map { it.car.uid }
+            repository.cars.first().filter { it.uid in uids }.forEach { putAside(it.id) }
+            val ids = repository.restore(contents.sortedBy { it.car.id }.map { Snapshot(it.car, it.categories, it.entries, it.reminders, it.loan) })
+            // Po powrocie jednego auta widać właśnie je; po powrocie wszystkich zostaje to, które było wybrane
+            ids.singleOrNull()?.let(repository::select)
             // Odtworzone wpisy mogą mieć dawne kategorie; gdy nie ma czego proponować, nic się nie pokaże
-            settings.reviewCategories = true
+            uids.forEach { settings.of(it).reviewCategories = true }
             // Odtworzone raty i terminy mogą być zaległe, choć dziś już sprawdzano
             settings.lastDailyCheck = null
         } catch (_: IOException) {
-            return RestoreResult.Failed("Za mało miejsca w telefonie.") to null
+            return RestoreResult.Failed("Za mało miejsca w telefonie.")
         } catch (_: SQLException) {
             // Kopia wewnętrznie niespójna; baza wróciła do poprzedniego stanu
-            return RestoreResult.Damaged to null
+            return RestoreResult.Damaged
         }
-        return RestoreResult.Done to content.createdAt
+        return RestoreResult.Done
     }
 
-    /** Odkłada obecne wpisy do pliku w telefonie; zostaje pięć ostatnich. */
-    private suspend fun putAside() {
-        val current = repository.snapshot()?.takeIf { it.entries.isNotEmpty() } ?: return
+    /** Odkłada obecne wpisy auta do pliku w telefonie; zostaje pięć ostatnich stanów każdego auta. */
+    private suspend fun putAside(carId: Long) {
+        val current = repository.snapshot(carId)?.takeIf { it.hasData } ?: return
         withContext(Dispatchers.IO) {
             safetyDir.mkdirs()
-            val last = safetyDir.list().orEmpty().mapNotNull { it.substringBefore('.').toIntOrNull() }.maxOrNull() ?: 0
-            File(safetyDir, "%06d.json".format(last + 1)).writeBytes(write(current, now()))
-            safetyDir.listFiles().orEmpty().sortedByDescending { it.name }.drop(SAFETY_COPIES).forEach { it.delete() }
+            val last = safetyDir.list().orEmpty().mapNotNull { it.substringBefore('.').substringBefore('-').toIntOrNull() }.maxOrNull() ?: 0
+            File(safetyDir, "%06d-%s.json".format(last + 1, current.car.uid)).writeBytes(write(current, now()))
+            safetyDir.listFiles().orEmpty().filter { carOf(it.name) == current.car.uid }.sortedByDescending { it.name }.drop(SAFETY_COPIES).forEach { it.delete() }
         }
     }
 
+    /** Pliki sprzed obsługi kilku aut mają w nazwie samą kolejną liczbę. */
+    private fun carOf(fileName: String) = fileName.removeSuffix(".json").substringAfter('-', Car.FIRST)
+
     /** False, gdy plik po drugiej stronie nie jest identyczny. Stare kopie usuwa dopiero po sprawdzeniu nowej. */
-    private suspend fun send(token: String, name: String, kind: BackupKind, entryCount: Int, bytes: ByteArray): Boolean {
-        val file = api.upload(token, name, kind, entryCount, bytes)
+    private suspend fun send(token: String, folder: String, snapshot: Snapshot, name: String, kind: BackupKind, bytes: ByteArray): Boolean {
+        val file = api.upload(token, folder, snapshot.car, name, kind, snapshot.entries.size, bytes)
         if (file.md5 != bytes.toByteString().md5().hex()) {
             ignoringDriveErrors { api.trash(token, file.id) }
             return false
         }
         // Kopia już jest; nieudane sprzątanie dokończy następna
         ignoringDriveErrors {
-            val files = backups(token).map { DriveFileInfo(it.id, it.kind, it.createdAt, it.entryCount) }
+            val files = backups(token).filter { it.car == snapshot.car.uid }.map { DriveFileInfo(it.id, it.kind, it.createdAt, it.entryCount) }
             BackupPolicy.toDelete(files).forEach { api.trash(token, it) }
         }
         return true

@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,8 +73,8 @@ import pl.autobudzet.core.Refuel
 
 @Serializable internal object RestoreRoute
 
-/** [first] przy pierwszym uruchomieniu, gdy nie ma jeszcze auta. */
-@Serializable internal data class CarRoute(val first: Boolean)
+/** [id] równe 0 to nowe auto. */
+@Serializable internal data class CarRoute(val id: Long)
 
 @Serializable internal object CategoriesRoute
 
@@ -114,15 +115,22 @@ fun AppNav(app: AutoBudzetApp) {
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
+    // Cofnięcie usunięcia nie może trafić do historii innego auta
+    val pickCar = { id: Long -> app.trash.clear(); app.repository.select(id) }
     LaunchedEffect(nav) {
         app.openFromNotification.filterNotNull().collect {
             // Otwarty formularz może mieć niezapisaną treść, więc powiadomienie czeka, aż się zamknie
             app.formOpen.first { open -> !open }
             app.openFromNotification.value = null
-            if (it == Notifications.REMINDERS) nav.openTab(AppTab.REMINDERS)
+            // Powiadomienie pokazane przez wersję 0.015 nie ma numeru auta
+            if (it.startsWith(Notifications.REMINDERS) || it == "terminy") {
+                it.removePrefix(Notifications.REMINDERS).toLongOrNull()?.let(pickCar)
+                nav.openTab(AppTab.REMINDERS)
+            }
             if (it.startsWith(Notifications.ENTRY)) {
                 // Wpis mógł już zostać usunięty; wtedy zostaje sama historia
-                val entry = app.repository.entries.first().find { entry -> entry.id == it.removePrefix(Notifications.ENTRY).toLongOrNull() }
+                val entry = app.repository.allEntries.first().find { entry -> entry.id == it.removePrefix(Notifications.ENTRY).toLongOrNull() }
+                if (entry != null) pickCar(entry.carId)
                 nav.openTab(AppTab.HISTORY)
                 if (entry != null) nav.navigate(EntryRoute(entry.kind, entry.id)) { launchSingleTop = true }
             }
@@ -136,21 +144,27 @@ fun AppNav(app: AutoBudzetApp) {
         }
         nav.navigate(route) { launchSingleTop = true }
     }
-    val car by viewModel { CarLineViewModel(app.repository) }.state.collectAsStateWithLifecycle()
-    val actions = TabActions(car, onCar = { nav.navigate(CarRoute(first = false)) { launchSingleTop = true } }, onTab = { nav.openTab(it) }, onAdd = add)
+    val cars by viewModel { CarLinesViewModel(app.repository) }.state.collectAsStateWithLifecycle()
+    val actions = TabActions(
+        cars, onCar = pickCar, onAddCar = { nav.navigate(CarRoute(0)) { launchSingleTop = true } }, onTab = { nav.openTab(it) }, onAdd = add,
+    )
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
             val state by model.state.collectAsStateWithLifecycle()
             val deleted by app.trash.last.collectAsStateWithLifecycle()
-            HistoryScreen(
-                state,
-                actions,
-                onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
-                onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
-                deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
-                banner = { UpdateBanner(updates) },
-            )
+            // Po zmianie auta historia zaczyna się znowu od góry
+            key(cars.selected) {
+                HistoryScreen(
+                    // Zaraz po zmianie auta może tu jeszcze być historia poprzedniego
+                    state?.takeIf { it.carId == cars.selected },
+                    actions,
+                    onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
+                    onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
+                    deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
+                    banner = { UpdateBanner(updates) },
+                )
+            }
         }
         composable<CategoryRoute> { entry ->
             val scope = rememberCoroutineScope()
@@ -201,17 +215,17 @@ fun AppNav(app: AutoBudzetApp) {
         composable<MoreRoute> {
             val loan by app.repository.loan.collectAsStateWithLifecycle(null)
             MoreScreen(
-                updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
-                actions, loan,
+                updates, viewModel { BackupViewModel(app.backupRunner, app.repository, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
+                actions, onCarData = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } }, loan,
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
         composable<CarRoute> { entry ->
-            val first = entry.toRoute<CarRoute>().first
-            CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository) }, onBack = { nav.popBackStack() }) {
-                if (first) nav.startOver() else nav.popBackStack()
+            val id = entry.toRoute<CarRoute>().id.takeIf { it != 0L }
+            CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository, id) }, isNew = id == null, onBack = { nav.popBackStack() }) {
+                if (id == null) nav.startOver() else nav.popBackStack()
             }
         }
         composable<PurchaseRoute> {
@@ -227,7 +241,7 @@ fun AppNav(app: AutoBudzetApp) {
             LoanScreen(viewModel { LoanViewModel(createSavedStateHandle(), app.repository) }) { nav.popBackStack() }
         }
         composable<StartRoute> {
-            StartScreen(onNew = { nav.navigate(CarRoute(first = true)) }, onRestore = { nav.navigate(RestoreRoute) })
+            StartScreen(onNew = { nav.navigate(CarRoute(0)) }, onRestore = { nav.navigate(RestoreRoute) })
         }
         composable<RestoreRoute> {
             RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
@@ -237,7 +251,7 @@ fun AppNav(app: AutoBudzetApp) {
             CategoryReviewScreen(viewModel { CategoryReviewViewModel(app.repository, app.settings, app.backups::keepOnPhone) }) { nav.popBackStack() }
         }
         composable<ImportRoute> {
-            ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
+            ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.of(it).reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
     }

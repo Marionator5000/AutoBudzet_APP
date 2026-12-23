@@ -2,6 +2,8 @@ package pl.autobudzet.app.ui.purchase
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -9,7 +11,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
-import pl.autobudzet.app.ui.entry.CAR_ID
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormViewModel
 import pl.autobudzet.core.Dates
@@ -18,8 +19,6 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.due
 import pl.autobudzet.core.plural
-import java.time.LocalDate
-import java.time.YearMonth
 
 @Serializable
 data class LoanForm(
@@ -50,10 +49,10 @@ data class LoanUiState(
 class LoanViewModel(saved: SavedStateHandle, private val repository: EntryRepository, private val today: () -> LocalDate = LocalDate::now) :
     FormViewModel<LoanForm>(saved, LoanForm.serializer()) {
 
-    val state: StateFlow<LoanUiState> = combine(form, repository.loan, repository.entries, saving) { form, before, entries, saving ->
-        if (form == null) return@combine LoanUiState()
+    val state: StateFlow<LoanUiState> = combine(form, repository.current, repository.loan, saving) { form, current, before, saving ->
+        if (form == null || current == null) return@combine LoanUiState()
         val problem = problem(form)
-        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before), entries, creating = before == null) else null, problem, saving)
+        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before, current.car.id), current.entries, creating = before == null) else null, problem, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LoanUiState())
 
     init {
@@ -70,16 +69,16 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
     fun save() {
         val form = currentForm ?: return
         if (problem(form) != null) return
-        submit { repository.save(loan(form, repository.loan.first()), today()) }
+        submit { repository.save(loan(form, repository.loan.first(), repository.carId()), today()) }
     }
 
     /** Wywoływane tylko dla formularza bez błędów. Rata mogła dojść w czasie wpisywania, więc licznik nigdy się nie cofa. */
-    private fun loan(form: LoanForm, before: Loan?): Loan {
+    private fun loan(form: LoanForm, before: Loan?, carId: Long): Loan {
         val amount = Numbers.parse(form.amount, 2)!!
         val count = form.count.trim().toInt()
         if (before != null && form.date == form.planned) return before.copy(amountGr = amount, count = maxOf(count, before.added))
         val date = LocalDate.parse(form.date)
-        return Loan(CAR_ID, amount, YearMonth.from(date).minusMonths(form.added.toLong()), date.dayOfMonth, count, maxOf(form.added, before?.added ?: 0).coerceAtMost(count))
+        return Loan(carId, amount, YearMonth.from(date).minusMonths(form.added.toLong()), date.dayOfMonth, count, maxOf(form.added, before?.added ?: 0).coerceAtMost(count))
     }
 
     private fun problem(form: LoanForm): String? {

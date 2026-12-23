@@ -83,7 +83,7 @@ fun DriveProbeScreen(onBack: () -> Unit) {
                 val result = when (val token = auth.token()) {
                     is AuthResult.Token -> try {
                         val text = """{"proba":"AutoBudżet ${BuildConfig.VERSION_NAME}","kiedy":"${LocalDateTime.now()}"}"""
-                        "OK, zapisano ${drive.upload(token.value, "proba.json", BackupKind.DZIENNA, 0, text.toByteArray()).name}"
+                        "OK, zapisano ${drive.upload(token.value, drive.rootFolder(token.value), null, "proba.json", BackupKind.DZIENNA, 0, text.toByteArray()).name}"
                     } catch (e: DriveException) {
                         "BŁĄD: ${e.message}"
                     }

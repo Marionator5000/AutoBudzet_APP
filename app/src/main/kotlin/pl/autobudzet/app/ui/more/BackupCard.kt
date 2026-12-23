@@ -26,11 +26,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.DriveApi
-import pl.autobudzet.app.drive.backupStamp
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.BigNumber
@@ -40,12 +40,18 @@ import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 
-data class BackupUiState(val last: Instant? = null, val needsConsent: Boolean = false, val busy: Boolean = false, val message: String? = null)
+/** [last] dotyczy wybranego auta, a przycisk robi kopię wszystkich [cars]. */
+data class BackupUiState(
+    val last: Instant? = null, val needsConsent: Boolean = false, val busy: Boolean = false, val message: String? = null, val cars: Int = 1,
+)
 
-class BackupViewModel(private val runner: BackupRunner, settings: SettingsStore, val token: suspend () -> AuthResult) : ViewModel() {
-    val state: StateFlow<BackupUiState> = combine(settings.changes, runner.state) { _, run ->
-        BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent, run.busy, run.message.takeIf { run.after == settings.backupStamp })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, BackupUiState(settings.lastBackupAt, settings.driveNeedsConsent))
+class BackupViewModel(private val runner: BackupRunner, repository: EntryRepository, settings: SettingsStore, val token: suspend () -> AuthResult) : ViewModel() {
+    /** Null, dopóki baza nie odpowie. */
+    val state: StateFlow<BackupUiState?> = combine(settings.changes, runner.state, repository.car, repository.cars) { _, run, car, cars ->
+        BackupUiState(
+            car?.let { settings.of(it.uid).lastBackupAt }, settings.driveNeedsConsent, run.busy, run.message.takeIf { run.after == settings.dataStamp }, cars.size,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun backUpNow() = runner.start()
 }
@@ -54,7 +60,7 @@ fun moment(at: Instant): String = Dates.moment(LocalDateTime.ofInstant(at, ZoneI
 
 @Composable
 fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
-    val state by model.state.collectAsStateWithLifecycle()
+    val state = model.state.collectAsStateWithLifecycle().value ?: BackupUiState(busy = true)
     val connect = rememberDriveConsent(model.token, model::backUpNow)
     Column(
         Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp),
@@ -66,7 +72,11 @@ fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
                 BigNumber(state.last?.let(::moment) ?: "jeszcze nie ma", size = 30)
             }
         }
-        val text = state.message ?: if (state.last == null) "Codziennie w folderze ${DriveApi.FOLDER}, gdy coś się zmieni." else null
+        val text = state.message ?: when {
+            state.cars > 1 -> "Każde auto ma na Dysku własny folder. „Zrób teraz” robi kopię wszystkich."
+            state.last == null -> "Codziennie w folderze ${DriveApi.FOLDER}, gdy coś się zmieni."
+            else -> null
+        }
         if (text != null) Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val label = if (state.busy) "Robię…" else if (state.needsConsent) "Połącz" else "Zrób teraz"

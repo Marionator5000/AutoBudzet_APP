@@ -42,7 +42,8 @@ class Notifications(private val context: Context) {
         const val INSTALLMENT_TAG = "rata"
         const val REMINDER_TAG = "termin"
         const val OPEN = "otworz"
-        const val REMINDERS = "terminy"
+        /** Za przedrostkiem stoi numer auta. */
+        const val REMINDERS = "terminy/"
 
         /** Za przedrostkiem stoi numer wpisu. */
         const val ENTRY = "wpis/"

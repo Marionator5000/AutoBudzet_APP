@@ -58,10 +58,12 @@ class EntryRepositoryTest {
         settings = SettingsStore(context)
         repo = EntryRepository(db, settings) { now }
         runBlocking { repo.saveCar(car) }
-        settings.markBackedUp(settings.changeId, now)
+        state.markBackedUp(state.changeId, now)
     }
 
     @After fun close() = db.close()
+
+    private val state get() = settings.of(Car.FIRST)
 
     private fun entries(): List<Entry> = runBlocking { repo.entries.first() }
 
@@ -126,15 +128,16 @@ class EntryRepositoryTest {
     }
 
     @Test fun `każda zmiana zostawia ślad, że potrzebna jest kopia`() = runBlocking {
+        val own = repo.addCategory("Winiety", 9000)!!
         val changes = listOf<suspend () -> Unit>(
-            { repo.save(refuel) }, { repo.saveCar(car.copy(name = "Auto")) }, { repo.addCategory("Winiety", 9000) },
-            { repo.renameCategory(9001, "Inna") }, { repo.deleteCategory(9001) }, { repo.delete(entries().first().id) },
+            { repo.save(refuel) }, { repo.saveCar(car.copy(name = "Auto")) }, { repo.save(expense.category(own.id)) },
+            { repo.renameCategory(own.id, "Inna") }, { repo.delete(entries().first().id) },
         )
         changes.forEachIndexed { i, change ->
-            settings.markBackedUp(settings.changeId, now)
-            assertNull(settings.dirtySince)
+            state.markBackedUp(state.changeId, now)
+            assertNull(state.dirtySince)
             change()
-            assertNotNull("zmiana $i", settings.dirtySince)
+            assertNotNull("zmiana $i", state.dirtySince)
         }
     }
 
@@ -143,16 +146,16 @@ class EntryRepositoryTest {
         repo.save(refuel)
         now = now.plusSeconds(3600)
         repo.save(expense)
-        assertEquals(first, settings.dirtySince)
+        assertEquals(first, state.dirtySince)
     }
 
     @Test fun `zmiana zrobiona w trakcie kopii nie ginie`() = runBlocking {
         repo.save(refuel)
-        val seen = settings.changeId
+        val seen = state.changeId
         repo.save(expense)
-        settings.markBackedUp(seen, now)
-        assertNotNull(settings.dirtySince)
-        assertEquals(now, settings.lastBackupAt)
+        state.markBackedUp(seen, now)
+        assertNotNull(state.dirtySince)
+        assertEquals(now, state.lastBackupAt)
     }
 
     @Test fun `zastąpienie danych odtwarza dokładnie to, co w kopii`() = runBlocking {
@@ -161,14 +164,14 @@ class EntryRepositoryTest {
             car.copy(name = "Z kopii"), builtIn + Category(9020, "Winiety", false, parentId = 9000),
             listOf(service.copy(id = 7), expense.copy(id = 8).category(9020)),
         )
-        repo.replaceAll(snapshot)
-        assertEquals(snapshot, repo.snapshot()!!.let { it.copy(entries = it.entries.sortedBy { e -> e.id }) })
+        repo.restore(listOf(snapshot))
+        assertEquals(snapshot, repo.snapshot(1)!!.let { it.copy(entries = it.entries.sortedBy { e -> e.id }) })
     }
 
     @Test fun `nieudane zastąpienie zostawia stare dane`() = runBlocking {
         val id = repo.save(refuel)
         val broken = Snapshot(car.copy(name = "Z kopii"), builtIn, listOf(expense.copy(id = 8).category(555)))
-        assertThrows(SQLiteConstraintException::class.java) { runBlocking { repo.replaceAll(broken) } }
+        assertThrows(SQLiteConstraintException::class.java) { runBlocking { repo.restore(listOf(broken)) } }
         assertEquals(listOf(refuel.copy(id = id)), entries())
         assertEquals("Moje auto", repo.car.first()!!.name)
         assertEquals(builtIn.size, repo.categories.first().size)
@@ -177,21 +180,21 @@ class EntryRepositoryTest {
     @Test fun `termin można dodać, zmienić i usunąć, a każda zmiana czeka na kopię`() = runBlocking {
         val reminder = Reminder(0, 1, "Olej i filtr", LocalDate.of(2027, 12, 3), 98790, 12, 15000)
         val id = repo.save(reminder)
-        assertEquals(now, settings.dirtySince)
+        assertEquals(now, state.dirtySince)
         repo.save(reminder.copy(id = id, notified = ReminderStage.EARLY))
         assertEquals(listOf(reminder.copy(id = id, notified = ReminderStage.EARLY)), repo.reminders.first())
-        settings.markBackedUp(settings.changeId, now)
+        state.markBackedUp(state.changeId, now)
         repo.deleteReminder(id)
         assertEquals(emptyList<Reminder>(), repo.reminders.first())
-        assertEquals(now, settings.dirtySince)
+        assertEquals(now, state.dirtySince)
     }
 
     @Test fun `nieudane zastąpienie zostawia też terminy`() = runBlocking {
         val id = repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null))
         val broken = Snapshot(car, emptyList(), listOf(expense.copy(id = 8).category(555)), listOf(Reminder(9, 1, "Inny", null, 90000, null, null)))
-        assertTrue(runCatching { repo.replaceAll(broken) }.isFailure)
+        assertTrue(runCatching { repo.restore(listOf(broken)) }.isFailure)
         assertEquals(listOf(id), repo.reminders.first().map { it.id })
-        repo.replaceAll(broken.copy(entries = emptyList()))
+        repo.restore(listOf(broken.copy(entries = emptyList())))
         assertEquals(broken.reminders, repo.reminders.first())
     }
 
@@ -201,34 +204,34 @@ class EntryRepositoryTest {
         val today = LocalDate.of(2026, 12, 22)
         repo.save(loan, today)
         assertEquals(listOf("2026-10-23", "2026-11-23"), entries().map { it.date.toString() }.sorted())
-        settings.markBackedUp(settings.changeId, now)
-        assertEquals(emptyList<Entry>(), repo.addDueInstallments(today))
-        assertNull("gdy nic nie doszło, kopia jest aktualna", settings.dirtySince)
-        val added = repo.addDueInstallments(today.plusDays(1)).single()
+        state.markBackedUp(state.changeId, now)
+        assertEquals(emptyList<Entry>(), repo.addDueInstallments(1, today))
+        assertNull("gdy nic nie doszło, kopia jest aktualna", state.dirtySince)
+        val added = repo.addDueInstallments(1, today.plusDays(1)).single()
         assertEquals(entries().single { it.date == today.plusDays(1) }, added)
-        assertEquals(null to now, added.time to settings.dirtySince)
+        assertEquals(null to now, added.time to state.dirtySince)
         repo.delete(added.id)
-        assertEquals("usunięta rata nie wraca", emptyList<Entry>(), repo.addDueInstallments(today.plusDays(1)))
+        assertEquals("usunięta rata nie wraca", emptyList<Entry>(), repo.addDueInstallments(1, today.plusDays(1)))
         assertEquals(3, repo.loan.first()!!.added)
     }
 
     @Test fun `błąd w połowie dodawania rat nie zostawia ani wpisów, ani zmienionego licznika`() = runBlocking {
         repo.save(loan, LocalDate.of(2026, 10, 1))
         db.openHelper.writableDatabase.execSQL("CREATE TRIGGER awaria BEFORE INSERT ON expense_items WHEN NEW.description = '2 z 5' BEGIN SELECT RAISE(ABORT, 'test'); END")
-        assertTrue(runCatching { repo.addDueInstallments(LocalDate.of(2026, 12, 23)) }.isFailure)
+        assertTrue(runCatching { repo.addDueInstallments(1, LocalDate.of(2026, 12, 23)) }.isFailure)
         assertEquals(emptyList<Entry>(), entries())
         assertEquals(0, repo.loan.first()!!.added)
     }
 
     @Test fun `raty trafiają do kopii, wracają z niej i dają się zakończyć`() = runBlocking {
         repo.save(loan, LocalDate.of(2026, 11, 1))
-        val snapshot = repo.snapshot()!!
+        val snapshot = repo.snapshot(1)!!
         assertEquals(loan.copy(added = 1), snapshot.loan)
-        repo.deleteLoan()
+        repo.deleteLoan(1)
         assertEquals(null to 1, repo.loan.first() to entries().size)
-        repo.replaceAll(snapshot)
-        assertEquals(snapshot, repo.snapshot())
-        repo.replaceAll(snapshot.copy(loan = null))
+        repo.restore(listOf(snapshot))
+        assertEquals(snapshot, repo.snapshot(1))
+        repo.restore(listOf(snapshot.copy(loan = null)))
         assertNull("starsza kopia nie zna rat", repo.loan.first())
         repo.save(loan, LocalDate.of(2026, 10, 1))
         repo.saveCar(car.copy(name = "Inna nazwa"))
@@ -261,7 +264,7 @@ class EntryRepositoryTest {
         val own = repo.categories.first().single { !it.builtIn }
         assertEquals(narty.copy(id = own.id), own)
         assertEquals(listOf(BuiltInCategories.CAR_WASH, own.id, own.id), entries().filterIsInstance<Expense>().filter { it.items.size == 1 }.map { it.items.single().categoryId })
-        assertEquals("import czeka na kopię", now, settings.dirtySince)
+        assertEquals("import czeka na kopię", now, state.dirtySince)
     }
 
     @Test fun `błąd w połowie importu nie zostawia części wpisów ani kategorii`() = runBlocking {
@@ -289,10 +292,103 @@ class EntryRepositoryTest {
     }
 
     @Test fun `zmiana jest odnotowana także po zapisie do bazy`() = runBlocking {
-        val before = settings.changeId
+        val before = state.changeId
         repo.save(refuel)
         // Kopia, która odczytała numer w trakcie zapisu, nie może uznać tej zmiany za skopiowaną
-        settings.markBackedUp(before + 1, now)
-        assertNotNull(settings.dirtySince)
+        state.markBackedUp(before + 1, now)
+        assertNotNull(state.dirtySince)
+    }
+
+    private suspend fun second() = repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 150000, uid = "b"))
+    private val other get() = settings.of("b")
+
+    @Test fun `nowe auto jest od razu wybrane, a każde ma swoje wpisy, terminy, raty i stacje`() = runBlocking {
+        val first = repo.save(refuel)
+        repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null))
+        repo.save(loan, LocalDate.of(2026, 10, 1))
+        val id = second()
+        assertEquals("Drugie" to id, repo.car.first()!!.name to repo.carId())
+        assertEquals(emptyList<Entry>(), entries())
+        assertEquals(listOf(emptyList<Reminder>(), emptyList<String>(), null), listOf(repo.reminders.first(), repo.stations(), repo.loan.first()))
+        repo.save(expense.copy(carId = id))
+        assertEquals(listOf(id), entries().map { it.carId })
+        assertEquals("Drugie", repo.current.first()!!.car.name)
+        repo.select(1)
+        assertEquals(listOf(first), entries().map { it.id })
+        assertEquals(5, repo.loan.first()!!.count)
+        assertEquals(2, repo.allEntries.first().size)
+        assertEquals(listOf("Moje auto", "Drugie"), repo.cars.first().map { it.name })
+    }
+
+    @Test fun `zmiana w jednym aucie nie prosi o kopię drugiego`() = runBlocking {
+        val id = second()
+        val own = repo.addCategory("Narty", BuiltInCategories.ACCESSORIES)!!
+        repo.save(expense.copy(carId = id).category(own.id))
+        assertNull(state.dirtySince)
+        assertNotNull(other.dirtySince)
+        other.markBackedUp(other.changeId, now)
+        repo.renameCategory(own.id, "Narty i kijki")
+        assertEquals("nazwę widać tylko w kopii auta, które jej używa", null to now, state.dirtySince to other.dirtySince)
+        assertEquals(listOf("Narty i kijki"), repo.snapshot(id)!!.categories.filter { !it.builtIn }.map { it.name })
+        assertEquals(emptyList<Category>(), repo.snapshot(1)!!.categories.filter { !it.builtIn })
+    }
+
+    @Test fun `odtworzenie auta nie rusza drugiego, choć numery wpisów, terminów i kategorii są te same`() = runBlocking {
+        val narty = repo.addCategory("Narty", BuiltInCategories.ACCESSORIES)!!
+        repo.save(refuel)
+        repo.save(expense.category(narty.id))
+        val reminder = Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null)
+        repo.save(reminder)
+        repo.save(loan, LocalDate.of(2026, 10, 1))
+        val before = repo.snapshot(1)!!
+        val copy = Snapshot(
+            Car(1, "Z kopii", FuelType.DIESEL, 5, uid = "b"), builtIn + Category(narty.id, "Box", false, BuiltInCategories.ACCESSORIES) + Category(narty.id + 1, "NARTY", false, BuiltInCategories.ACCESSORIES),
+            listOf(service.copy(id = 2), expense.copy(id = 1).category(narty.id), expense.copy(id = 3).category(narty.id + 1)),
+            listOf(reminder.copy(id = 1, name = "OC")), loan.copy(count = 7),
+        )
+        val id = repo.restore(listOf(copy)).single()
+        assertEquals("pierwsze auto jest nietknięte", before, repo.snapshot(1))
+        val restored = repo.snapshot(id)!!
+        val names = restored.categories.associate { it.id to it.name }
+        assertEquals("kolejność zostaje", listOf("Box", "Wymiana oleju", "Narty"), restored.entries.sortedBy { it.id }.map { names[(it as Expense).items[0].categoryId] })
+        assertEquals(listOf("OC") to 7, restored.reminders.map { it.name } to restored.loan!!.count)
+        assertEquals("pasująca podkategoria nie jest dublowana", builtIn.size + 2, repo.categories.first().size)
+        repo.restore(listOf(copy))
+        assertEquals("drugi raz zastępuje, a nie dokłada", 3 to 2, repo.entriesOf(id).size to repo.cars.first().size)
+    }
+
+    @Test fun `odtworzenie kilku aut udaje się w całości albo wcale`() = runBlocking {
+        repo.save(refuel)
+        val before = repo.snapshot(1)
+        val good = Snapshot(car.copy(name = "Z kopii"), builtIn, listOf(service.copy(id = 7)))
+        val broken = Snapshot(Car(2, "Drugie", FuelType.DIESEL, 0, uid = "b"), builtIn, listOf(expense.copy(id = 8).category(555)))
+        assertTrue(runCatching { repo.restore(listOf(good, broken)) }.isFailure)
+        assertEquals(before to 1, repo.snapshot(1) to repo.cars.first().size)
+    }
+
+    @Test fun `dwa auta nie mogą mieć tego samego stałego numeru`() = runBlocking {
+        second()
+        assertTrue(runCatching { second() }.isFailure)
+        assertEquals(2, repo.cars.first().size)
+    }
+
+    @Test fun `każda zmiana w drugim aucie prosi o kopię tylko jego, także gdy wybrane jest pierwsze`() = runBlocking {
+        val id = second()
+        repo.select(1)
+        val entry = repo.save(expense.copy(carId = id))
+        val reminder = Reminder(0, id, "OC", LocalDate.of(2027, 1, 5), null, 12, null)
+        val saved = repo.save(reminder)
+        val changes = listOf<suspend () -> Unit>(
+            { repo.delete(entry) }, { repo.save(reminder.copy(id = saved, name = "AC")) }, { repo.markNotified(saved, ReminderStage.EARLY) }, { repo.deleteReminder(saved) },
+            { repo.save(loan.copy(carId = id), LocalDate.of(2026, 10, 1)) }, { repo.addDueInstallments(id, LocalDate.of(2026, 10, 23)) },
+            { repo.saveAll(repo.entriesOf(id)) }, { repo.addAll(ImportPlan(emptyList(), emptyList(), emptyList(), mapOf(repo.entriesOf(id).first().id to LocalTime.NOON))) },
+            { repo.addAll(ImportPlan(listOf(expense.copy(carId = id)), emptyList(), emptyList())) }, { repo.deleteLoan(id) },
+        )
+        changes.forEachIndexed { i, change ->
+            other.markBackedUp(other.changeId, now)
+            change()
+            assertNotNull("zmiana $i", other.dirtySince)
+            assertNull("zmiana $i", state.dirtySince)
+        }
     }
 }

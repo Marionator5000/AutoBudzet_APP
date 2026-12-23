@@ -49,7 +49,7 @@ Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pY
 
 ## 4. Co można zapisać
 
-**Auto.** Wymagane: nazwa, paliwo, przebieg. Opcjonalne: marka, model, rok, rejestracja, VIN, pojemność baku. Aplikacja obsługuje jedno auto; dane są przygotowane na więcej w przyszłości.
+**Auto.** Wymagane: nazwa, paliwo, przebieg. Opcjonalne: marka, model, rok, rejestracja, VIN, pojemność baku. Od 0.016 aut może być kilka: [projekt](2026-12-23-kilka-aut-design.md).
 
 **Tankowanie.** Data, przebieg całkowity, cena za litr, kwota, litry, stacja, „Do pełna”, „Pominąłem poprzednie tankowanie”.
 - Wpisujesz dwie z trzech wartości (cena, kwota, litry), trzecia liczy się sama. Domyślnie liczą się litry.

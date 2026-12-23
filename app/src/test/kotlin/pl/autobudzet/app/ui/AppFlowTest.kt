@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -119,6 +120,8 @@ class AppFlowTest : FlowTest() {
             app.repository.save(expense(0, LocalDate.of(2026, 1, 5), 8000, BuiltInCategories.OTHER, "Tablice"))
             app.repository.save(expense(0, LocalDate.of(2026, 1, 6), 120000, BuiltInCategories.TYRES))
             app.repository.save(expense(0, LocalDate.of(2026, 1, 7), 4500, own.id))
+            // Tak jest po aktualizacji i po odtworzeniu kopii
+            app.settings.of(app.repository.car.first()!!.uid).reviewCategories = true
         }
         waitFor("Sprawdź propozycje")
         tap("Sprawdź propozycje")
@@ -137,7 +140,7 @@ class AppFlowTest : FlowTest() {
         waitGone("Zapisz nowe kategorie")
         waitFor("Felgi")
         waitGone("Sprawdź propozycje")
-        val saved = runBlocking { app.repository.snapshot()!! }
+        val saved = runBlocking { app.repository.snapshot(1)!! }
         assertEquals(listOf(3008L, 5002L, 8000L), saved.entries.map { (it as Expense).items.single().categoryId })
         assertEquals("pusta dawna kategoria znika", 0, saved.categories.count { !it.builtIn })
 
@@ -145,7 +148,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Odtwórz")
         tap("Odtwórz")
         waitFor("3 wpisy, Stan z telefonu, sprzed odtworzenia lub importu")
-        assertEquals(false, app.settings.reviewCategories)
+        assertEquals(false, runBlocking { app.settings.of(app.repository.car.first()!!.uid).reviewCategories })
     }
 
     @Test fun `z Więcej można dojść do kategorii i danych auta i wrócić`() {
@@ -236,10 +239,10 @@ class AppFlowTest : FlowTest() {
         tap("Zatwierdź")
         waitFor("40,00 l × 6,00 zł = 240,00 zł, zgadza się")
         rule.photo("tankowanie-z-aparatu")
-        assertEquals("nic się nie zapisało samo", 0, runBlocking { app.repository.snapshot()!!.entries.size })
+        assertEquals("nic się nie zapisało samo", 0, runBlocking { app.repository.snapshot(1)!!.entries.size })
         tap("Zapisz")
         waitForPlus()
-        val saved = runBlocking { app.repository.snapshot()!!.entries.single() } as Refuel
+        val saved = runBlocking { app.repository.snapshot(1)!!.entries.single() } as Refuel
         assertEquals(listOf(day, LocalTime.of(7, 5), 80100, 24000L, 40000L), listOf(saved.date, saved.time, saved.odometerKm, saved.amountGr, saved.volumeMl))
     }
 
@@ -310,7 +313,7 @@ class AppFlowTest : FlowTest() {
         tap("Terminy")
         waitFor("Dodaj termin")
         tap("Dodaj termin")
-        waitFor("Nowy termin")
+        waitFor("Olej i filtr")
         tap("Olej i filtr")
         type("Przebieg, km", "95000")
         waitGone("Wpisz datę albo przebieg")
@@ -318,7 +321,7 @@ class AppFlowTest : FlowTest() {
         tap("Zapisz")
         waitFor("95 000 km")
         tap("Olej i filtr")
-        waitFor("Usuń")
+        waitFor("Zrobione")
         tap("Zrobione")
         waitFor("Dodać wpis do historii?")
         rule.photo("termin-zrobiony")

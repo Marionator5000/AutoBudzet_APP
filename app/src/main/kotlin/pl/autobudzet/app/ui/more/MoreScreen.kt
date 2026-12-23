@@ -53,6 +53,7 @@ fun MoreScreen(
     backup: BackupViewModel,
     onRestore: () -> Unit,
     actions: TabActions,
+    onCarData: () -> Unit,
     loan: Loan?,
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
@@ -68,7 +69,7 @@ fun MoreScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
-            MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", actions.onCar)
+            MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", onCarData)
             MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(loan), onPurchase)
             MoreRow(AppIcons.Tag, BuiltInCategories.ROADS, "Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)

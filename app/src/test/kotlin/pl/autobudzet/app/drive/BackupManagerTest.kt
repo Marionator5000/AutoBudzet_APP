@@ -70,6 +70,7 @@ class BackupManagerTest {
         sampleEntries.forEach { repo.save(it) }
     }
 
+    private val state get() = settings.of(Car.FIRST)
     private fun backup(kind: BackupKind = BackupKind.DZIENNA, force: Boolean = false) = runBlocking { manager.backup(kind, force) }
     private fun entries() = runBlocking { repo.entries.first() }.sortedBy { it.id }
 
@@ -80,8 +81,8 @@ class BackupManagerTest {
         assertEquals("autobudzet-2026-12-23-1840.json", file.name)
         val content = (BackupFormat.read(file.bytes) as ReadResult.Ok).content
         assertEquals(entries(), content.entries.sortedBy { it.id })
-        assertEquals(now, settings.lastBackupAt)
-        assertNull(settings.dirtySince)
+        assertEquals(now, state.lastBackupAt)
+        assertNull(state.dirtySince)
     }
 
     @Test fun `kopia przed aktualizacją ma dopisek w nazwie i powstaje nawet bez zmian`() {
@@ -100,8 +101,14 @@ class BackupManagerTest {
         assertTrue(drive.files.isEmpty())
     }
 
-    private fun oldBackups(count: Int) =
-        (1..count).forEach { drive.addFile("autobudzet-stara-$it.json", "DZIENNA", now.minus(Duration.ofDays(it.toLong()))) }
+    /** Pusta baza, jaką zakłada świeża aplikacja: bez aut, z wbudowanymi kategoriami. */
+    private fun newPhone() {
+        db.clearAllTables()
+        AppDatabase.SEED.onOpen(db.openHelper.writableDatabase)
+    }
+
+    private fun oldBackups(count: Int, car: String? = Car.FIRST) =
+        (1..count).forEach { drive.addFile("autobudzet-stara-$it.json", "DZIENNA", now.minus(Duration.ofDays(it.toLong())), car = car) }
 
     @Test fun `po udanej kopii znikają najstarsze ponad dziesięć`() {
         fill()
@@ -117,8 +124,8 @@ class BackupManagerTest {
         drive.corruptUploads = true
         assertTrue(backup() is BackupResult.Failed)
         assertEquals((1..10).map { "autobudzet-stara-$it.json" }.toSet(), drive.files.map { it.name }.toSet())
-        assertNull(settings.lastBackupAt)
-        assertNotNull(settings.dirtySince)
+        assertNull(state.lastBackupAt)
+        assertNotNull(state.dirtySince)
     }
 
     @Test fun `zerwane połączenie nie usuwa starych kopii i nie udaje sukcesu`() {
@@ -127,18 +134,18 @@ class BackupManagerTest {
         drive.dropConnectionOnUpload = true
         assertEquals(BackupResult.Failed("Brak połączenia z internetem."), backup())
         assertEquals(10, drive.files.size)
-        assertNull(settings.lastBackupAt)
-        assertNotNull(settings.dirtySince)
+        assertNull(state.lastBackupAt)
+        assertNotNull(state.dirtySince)
     }
 
     @Test fun `zmiana zrobiona w trakcie wysyłania czeka na następną kopię`() {
         fill()
         drive.onUpload = { runBlocking { repo.delete(1) } }
         assertEquals(BackupResult.Done, backup())
-        assertNotNull(settings.dirtySince)
+        assertNotNull(state.dirtySince)
         drive.onUpload = {}
         assertEquals(BackupResult.Done, backup())
-        assertNull(settings.dirtySince)
+        assertNull(state.dirtySince)
     }
 
     @Test fun `brak zgody jest zapamiętany i znika po udanej kopii`() {
@@ -189,7 +196,7 @@ class BackupManagerTest {
         val before = entries()
         backup()
         runBlocking { repo.delete(1); repo.delete(8); repo.saveCar(Car(1, "Inne", FuelType.DIESEL, 5)) }
-        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.single().id)) })
         assertEquals(before, entries())
         assertEquals("Moje auto", runBlocking { repo.car.first() }!!.name)
         val saved = (BackupFormat.read(safety.listFiles()!!.single().readBytes()) as ReadResult.Ok).content
@@ -200,17 +207,17 @@ class BackupManagerTest {
     @Test fun `po odtworzeniu dane są zgodne z kopią, więc nie czekają na następną`() {
         fill()
         backup()
-        runBlocking { repo.delete(1); manager.restore(drive.files.single().id) }
-        assertNull(settings.dirtySince)
-        assertEquals(now, settings.lastBackupAt)
+        runBlocking { repo.delete(1); manager.restore(listOf(drive.files.single().id)) }
+        assertNull(state.dirtySince)
+        assertEquals(now, state.lastBackupAt)
     }
 
     @Test fun `odtworzenie w świeżej aplikacji nie wymaga auta`() {
         fill()
         backup()
         val bytes = drive.files.single().bytes
-        db.clearAllTables()
-        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.addFile("autobudzet-x.json", "DZIENNA", now, bytes).id) })
+        newPhone()
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.addFile("autobudzet-x.json", "DZIENNA", now, bytes).id)) })
         assertEquals(8, entries().size)
     }
 
@@ -218,11 +225,11 @@ class BackupManagerTest {
         fill()
         val before = entries()
         val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
-        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":6,"appVersion":10}""".toByteArray())
-        assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(damaged.id) })
-        assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(tooNew.id) })
+        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":7,"appVersion":10}""".toByteArray())
+        assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(listOf(damaged.id)) })
+        assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(listOf(tooNew.id)) })
         drive.failWith = 500
-        assertTrue(runBlocking { manager.restore(damaged.id) } is RestoreResult.Failed)
+        assertTrue(runBlocking { manager.restore(listOf(damaged.id)) } is RestoreResult.Failed)
         assertEquals(before, entries())
         assertEquals(emptyList<LocalCopy>(), manager.localCopies())
     }
@@ -233,7 +240,7 @@ class BackupManagerTest {
         val id = runBlocking { repo.save(reminder) }
         backup()
         runBlocking { repo.deleteReminder(id) }
-        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.single().id)) })
         assertEquals(listOf(reminder.copy(id = id)), runBlocking { repo.reminders.first() })
     }
 
@@ -254,7 +261,7 @@ class BackupManagerTest {
     }
 
     @Test fun `świeża aplikacja nie wypycha pełnej historii`() {
-        drive.addFile("autobudzet-pelna.json", "DZIENNA", now.minus(Duration.ofDays(60)), entries = 200)
+        drive.addFile("autobudzet-pelna.json", "DZIENNA", now.minus(Duration.ofDays(60)), entries = 200, car = Car.FIRST)
         runBlocking { repo.saveCar(Car(1, "Nowe", FuelType.BENZYNA, 0)) }
         repeat(12) { day ->
             drive.now = now.plus(Duration.ofDays(day.toLong()))
@@ -273,15 +280,15 @@ class BackupManagerTest {
         runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 22), null, listOf(ExpenseItem(3001, 777)))) }
         val mine = entries()
         val id = drive.files.single().id
-        runBlocking { manager.restore(id); manager.restore(id) }
+        runBlocking { manager.restore(listOf(id)); manager.restore(listOf(id)) }
         assertEquals(8, entries().size)
         val copies = manager.localCopies()
         assertEquals(listOf(8, 9), copies.map { it.entryCount })
-        settings.reviewCategories = false
+        state.reviewCategories = false
         assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(copies.last().name) })
         assertEquals(mine, entries())
-        assertEquals("propozycje kategorii można obejrzeć jeszcze raz", true, settings.reviewCategories)
-        assertNotNull("odzyskany stan czeka na nową kopię", settings.dirtySince)
+        assertEquals("propozycje kategorii można obejrzeć jeszcze raz", true, state.reviewCategories)
+        assertNotNull("odzyskany stan czeka na nową kopię", state.dirtySince)
     }
 
     @Test fun `raty wracają z kopii na Dysku i z kopii w telefonie, a zaległe dojdą jeszcze dziś`() {
@@ -289,12 +296,118 @@ class BackupManagerTest {
         val loan = Loan(1, 124500, YearMonth.of(2027, 1), 10, 60)
         runBlocking { repo.save(loan, LocalDate.of(2026, 12, 23)) }
         backup()
-        runBlocking { repo.deleteLoan() }
+        runBlocking { repo.deleteLoan(1) }
         settings.lastDailyCheck = LocalDate.of(2026, 12, 23)
-        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.single().id)) })
         assertEquals(loan, runBlocking { repo.loan.first() })
         assertNull(settings.lastDailyCheck)
         assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().last().name) })
         assertNull("stan sprzed odtworzenia nie miał rat", runBlocking { repo.loan.first() })
+    }
+
+    /** Drugie auto z jednym wpisem; zostaje wybrane. */
+    private fun second(name: String = "Drugie") = runBlocking {
+        val id = repo.saveCar(Car(0, name, FuelType.DIESEL, 150000, uid = "b"))
+        repo.save(Expense(0, id, LocalDate.of(2026, 12, 1), null, listOf(ExpenseItem(3001, 100))))
+        id
+    }
+
+    @Test fun `każde auto ma kopię we własnym folderze, tylko gdy coś się w nim zmieniło`() {
+        fill()
+        val id = second()
+        assertEquals(BackupResult.Done, backup())
+        assertEquals(listOf("Moje auto", "Drugie"), drive.files.map { file -> drive.folders.single { it.id == file.parent }.name })
+        assertEquals(listOf(8, 1), drive.files.map { (BackupFormat.read(it.bytes) as ReadResult.Ok).content.entries.size })
+        runBlocking { repo.save(Expense(0, id, LocalDate.of(2026, 12, 2), null, listOf(ExpenseItem(3001, 200)))) }
+        assertEquals(BackupResult.Done, backup())
+        assertEquals(listOf(Car.FIRST, "b", "b"), drive.files.map { it.car })
+        assertEquals("przed aktualizacją każde", BackupResult.Done, backup(BackupKind.AKTUALIZACJA, force = true))
+        assertEquals(setOf(Car.FIRST, "b"), drive.files.filter { it.kind == "AKTUALIZACJA" }.map { it.car }.toSet())
+    }
+
+    @Test fun `limit dziesięciu liczy się osobno, a starszych kopii nie usuwa`() {
+        fill()
+        second()
+        oldBackups(10, car = null)
+        oldBackups(10, car = "b")
+        backup()
+        assertEquals(mapOf(null to 10, "b" to 10, Car.FIRST to 1), drive.files.groupingBy { it.car }.eachCount())
+    }
+
+    @Test fun `nieudana kopia jednego auta nie przeszkadza drugiemu, ale ją widać`() {
+        fill()
+        second()
+        drive.corruptUploads = true
+        drive.onUpload = { drive.corruptUploads = false }
+        assertEquals(BackupResult.Failed("Moje auto: Plik na Dysku różni się od wysłanego. Spróbuj ponownie."), backup())
+        assertNotNull(state.dirtySince)
+        assertNull("drugie ma już kopię", settings.of("b").dirtySince)
+        assertEquals("teraz tylko pierwsze", BackupResult.Done, backup())
+        assertEquals(listOf("b", Car.FIRST), drive.files.map { it.car })
+    }
+
+    @Test fun `stara kopia dochodzi obok auta założonego w nowej wersji`() {
+        fill()
+        val old = drive.addFile("autobudzet-stara.json", "DZIENNA", now, String(runBlocking { backup(); drive.files.single().bytes }).replace("\"formatVersion\": 6", "\"formatVersion\": 5").replace(Regex(""",\s*"uid": "auto-1""""), "").toByteArray())
+        newPhone()
+        second("Nowe")
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(old.id)) })
+        assertEquals(listOf("Nowe" to 1, "Moje auto" to 8), runBlocking { repo.cars.first().map { it.name to repo.entriesOf(it.id).size } })
+        assertEquals("widać odtworzone", "Moje auto", runBlocking { repo.car.first() }!!.name)
+    }
+
+    @Test fun `odtworzenie jednego auta zostawia drugie, a obecny stan odkłada tylko temu pierwszemu`() {
+        fill()
+        val id = second()
+        backup()
+        runBlocking { repo.delete(1); repo.save(Expense(0, id, LocalDate.of(2026, 12, 2), null, listOf(ExpenseItem(3001, 200)))) }
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.first { it.car == Car.FIRST }.id)) })
+        assertEquals(listOf(8, 2), runBlocking { listOf(1L, id).map { repo.entriesOf(it).size } })
+        assertEquals(listOf(Car.FIRST to 7), manager.localCopies().map { it.car to it.entryCount })
+        assertNotNull("zmiana drugiego dalej czeka na kopię", settings.of("b").dirtySince)
+    }
+
+    @Test fun `wszystkie auta naraz wracają na nowy telefon, a przy jednej uszkodzonej kopii żadne`() {
+        fill()
+        second()
+        backup()
+        val ids = drive.files.map { it.id }
+        newPhone()
+        val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
+        assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(listOf(ids[0], damaged.id)) })
+        assertEquals(0, runBlocking { repo.cars.first().size })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(ids.reversed()) })
+        assertEquals("kolejność aut zostaje", listOf("Moje auto" to 8, "Drugie" to 1), runBlocking { repo.cars.first().map { it.name to repo.entriesOf(it.id).size } })
+        assertEquals(listOf(null, null), listOf(state.dirtySince, settings.of("b").dirtySince))
+    }
+
+    @Test fun `w telefonie zostaje pięć ostatnich stanów każdego auta, także te sprzed aktualizacji`() {
+        fill()
+        val id = second()
+        backup()
+        val bytes = drive.files.first().bytes
+        safety.mkdirs()
+        (1..3).forEach { File(safety, "%06d.json".format(it)).writeBytes(bytes) }
+        runBlocking { manager.keepOnPhone(setOf(id)); repeat(4) { manager.keepOnPhone(setOf(1)) } }
+        val copies = manager.localCopies()
+        assertEquals(mapOf(Car.FIRST to 5, "b" to 1), copies.groupingBy { it.car }.eachCount())
+        assertEquals(listOf("000003.json"), copies.map { it.name }.filter { '-' !in it }.sorted())
+    }
+
+    @Test fun `auto z samymi terminami albo ratami też ma kopię i jest odkładane przed zastąpieniem`() {
+        fill()
+        backup()
+        val id = runBlocking {
+            val id = repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 150000, uid = "b"))
+            repo.save(Reminder(0, id, "OC", LocalDate.of(2027, 10, 27), null, 12, null))
+            id
+        }
+        assertEquals(BackupResult.Done, backup())
+        assertEquals("b" to "0", drive.files.last().run { car to entries })
+        runBlocking { repo.save(Loan(id, 50000, YearMonth.of(2027, 1), 10, 5), LocalDate.of(2026, 12, 23)) }
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.last().id)) })
+        assertEquals(listOf("OC") to null, runBlocking { repo.remindersOf(id).map { it.name } to repo.loan.first() })
+        assertEquals("raty da się odzyskać", RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().single { it.car == "b" }.name) })
+        assertEquals(50000L, runBlocking { repo.loan.first() }!!.amountGr)
     }
 }

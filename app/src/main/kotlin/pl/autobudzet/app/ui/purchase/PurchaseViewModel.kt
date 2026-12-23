@@ -22,9 +22,10 @@ class PurchaseViewModel(private val repository: EntryRepository) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun finish() {
+        val loan = state.value?.loan ?: return
         viewModelScope.launch {
             try {
-                repository.deleteLoan()
+                repository.deleteLoan(loan.carId)
             } catch (_: SQLException) {
                 // Raty zostają na ekranie, więc widać, że się nie udało
             }

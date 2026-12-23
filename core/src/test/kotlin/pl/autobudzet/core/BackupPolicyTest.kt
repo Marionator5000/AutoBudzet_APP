@@ -15,12 +15,12 @@ class BackupPolicyTest {
 
     @Test
     fun `kopia powstaje tylko, gdy coś się zmieniło`() {
-        assertTrue(BackupPolicy.shouldRun(dirtySince = now, entryCount = 1))
-        assertFalse(BackupPolicy.shouldRun(dirtySince = null, entryCount = 1))
+        assertTrue(BackupPolicy.shouldRun(dirtySince = now, hasData = true))
+        assertFalse(BackupPolicy.shouldRun(dirtySince = null, hasData = true))
     }
 
     @Test
-    fun `pusta aplikacja nigdy nie robi kopii`() = assertFalse(BackupPolicy.shouldRun(dirtySince = now, entryCount = 0))
+    fun `pusta aplikacja nigdy nie robi kopii`() = assertFalse(BackupPolicy.shouldRun(dirtySince = now, hasData = false))
 
     @Test
     fun `zostaje 10 codziennych i 3 sprzed aktualizacji`() {
@@ -40,12 +40,12 @@ class BackupPolicyTest {
 
     @Test
     fun `historia przypomina o kopii, której nie ma, i o zaległej`() {
-        fun notice(entries: Int, last: Instant?, dirty: Instant?) = BackupPolicy.notice(entries, last, dirty, now)
-        assertEquals(BackupNotice.NONE, notice(entries = 0, last = null, dirty = now))
-        assertEquals(BackupNotice.NEVER, notice(entries = 1, last = null, dirty = now))
-        assertEquals(BackupNotice.NONE, notice(entries = 1, last = now, dirty = now))
-        assertEquals(BackupNotice.STALE, notice(entries = 1, last = now.minus(Duration.ofDays(9)), dirty = now.minus(Duration.ofDays(4))))
-        assertEquals(BackupNotice.NONE, notice(entries = 1, last = now.minus(Duration.ofDays(30)), dirty = null))
+        fun notice(hasData: Boolean, last: Instant?, dirty: Instant?) = BackupPolicy.notice(hasData, last, dirty, now)
+        assertEquals(BackupNotice.NONE, notice(hasData = false, last = null, dirty = now))
+        assertEquals(BackupNotice.NEVER, notice(hasData = true, last = null, dirty = now))
+        assertEquals(BackupNotice.NONE, notice(hasData = true, last = now, dirty = now))
+        assertEquals(BackupNotice.STALE, notice(hasData = true, last = now.minus(Duration.ofDays(9)), dirty = now.minus(Duration.ofDays(4))))
+        assertEquals(BackupNotice.NONE, notice(hasData = true, last = now.minus(Duration.ofDays(30)), dirty = null))
     }
 
     @Test

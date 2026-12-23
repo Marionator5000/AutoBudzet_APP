@@ -16,7 +16,7 @@ data class ImportPlan(
 )
 
 /**
- * Pomija wiersze, które aplikacja już ma: ten sam rodzaj, data, kwota i przebieg, a godzina i opis takie same albo nieznane.
+ * Pomija wiersze, które aplikacja już ma: to samo auto, ten sam rodzaj, data, kwota i przebieg, a godzina i opis takie same albo nieznane.
  * Kategoria mogła się w międzyczasie zmienić na dokładniejszą, więc przeszkadza tylko wtedy, gdy obie są jednoznaczne i różne.
  * Liczy powtórzenia, więc dwie jednakowe myjnie jednego dnia zostają dwoma wpisami, a ponowny import nie dodaje trzeciej.
  */
@@ -50,7 +50,7 @@ fun planImport(rows: List<CsvRow>, existing: List<Entry>, categories: List<Categ
     )
 }
 
-private fun Entry.isSimilarTo(other: Entry) = javaClass == other.javaClass && date == other.date && amountGr == other.amountGr
+private fun Entry.isSimilarTo(other: Entry) = javaClass == other.javaClass && carId == other.carId && date == other.date && amountGr == other.amountGr
 
 /** Jak bardzo muszą się zgadzać pozycje: wszystko, kategoria główna albo tylko to, że nic się nie wyklucza. */
 private enum class Likeness { EXACT, SAME_MAIN, POSSIBLE }

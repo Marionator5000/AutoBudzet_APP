@@ -16,8 +16,8 @@ object BackupPolicy {
     private val keep = mapOf(BackupKind.DZIENNA to 10, BackupKind.AKTUALIZACJA to 3)
     private val staleAfter = Duration.ofDays(3)
 
-    /** Pusta aplikacja nie robi kopii nigdy: świeża instalacja nie może wypchnąć dobrych danych. */
-    fun shouldRun(dirtySince: Instant?, entryCount: Int): Boolean = dirtySince != null && entryCount > 0
+    /** Puste auto nie ma kopii nigdy: świeża instalacja nie może wypchnąć dobrych danych. */
+    fun shouldRun(dirtySince: Instant?, hasData: Boolean): Boolean = dirtySince != null && hasData
 
     /**
      * Najstarsze ponad limit, liczone osobno dla każdego rodzaju. Kopia z największą liczbą wpisów zostaje zawsze:
@@ -34,8 +34,8 @@ object BackupPolicy {
     fun isStale(dirtySince: Instant?, now: Instant): Boolean =
         dirtySince != null && (dirtySince > now || Duration.between(dirtySince, now) >= staleAfter)
 
-    fun notice(entryCount: Int, lastBackupAt: Instant?, dirtySince: Instant?, now: Instant): BackupNotice = when {
-        entryCount == 0 -> BackupNotice.NONE
+    fun notice(hasData: Boolean, lastBackupAt: Instant?, dirtySince: Instant?, now: Instant): BackupNotice = when {
+        !hasData -> BackupNotice.NONE
         lastBackupAt == null -> BackupNotice.NEVER
         isStale(dirtySince, now) -> BackupNotice.STALE
         else -> BackupNotice.NONE

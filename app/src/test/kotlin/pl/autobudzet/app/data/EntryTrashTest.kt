@@ -30,7 +30,7 @@ class EntryTrashTest {
     private val repo = EntryRepository(db, SettingsStore(context))
     private val trash = EntryTrash(repo, CoroutineScope(Dispatchers.Unconfined))
 
-    @Before fun car() = runBlocking { repo.saveCar(Car(1, "Auto", FuelType.BENZYNA, 0)) }
+    @Before fun car() = runBlocking<Unit> { repo.saveCar(Car(1, "Auto", FuelType.BENZYNA, 0)) }
 
     @After fun close() = db.close()
 

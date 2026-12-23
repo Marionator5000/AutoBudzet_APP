@@ -23,6 +23,11 @@ class ImportPlanTest {
     }
 
     @Test
+    fun `taki sam wpis w innym aucie nie jest powtórzeniem ani podobnym`() {
+        assertEquals(Triple(1, 0, 0), plan(listOf(wash()), known(8).copy(carId = 2)).counts())
+    }
+
+    @Test
     fun `dwa jednakowe wiersze w pliku to dwa wpisy, dopóki aplikacja ich nie ma`() {
         val rows = listOf(wash(), wash())
         assertEquals(Triple(2, 0, 0), plan(rows).counts())

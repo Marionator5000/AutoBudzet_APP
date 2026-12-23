@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.016
+
+- Kilka aut: dotknięcie paska na górze przełącza auto albo dodaje nowe. Każde ma oddzielną historię, terminy, raty i statystyki.
+- Powiadomienia przychodzą dla wszystkich aut, z nazwą auta.
+- Kopie na Dysku: każde auto ma własny folder i własne 10 ostatnich kopii. Odtworzenie jednego nie rusza pozostałych, a na nowym telefonie jeden przycisk przywraca wszystkie. Starsze kopie nadal działają.
+- Plik CSV ma kolumnę „auto”. Plik bez niej wczytuje się do wybranego auta.
+
 ## 0.015
 
 - Historia: pod kwotą jest sama data, bez godziny.

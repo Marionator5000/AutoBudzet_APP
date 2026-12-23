@@ -25,7 +25,9 @@ class CsvFormatTest {
         expense(4, "11-22", 89000, km = 0), invoice, invoice.copy(id = 6, date = day("12-04")),
     )
 
-    private fun read(text: String) = CsvFormat.read(text.toByteArray(), FuelType.BENZYNA, today)
+    private val cars = listOf(Car(1, "Moje auto", FuelType.BENZYNA, 0), Car(2, "Drugie auto", FuelType.DIESEL, 0, uid = "b"))
+
+    private fun read(text: String) = CsvFormat.read(text.toByteArray(), cars, cars[0], today)
 
     private fun row(text: String) = read("$header\r\n$text\r\n")
 
@@ -37,7 +39,7 @@ class CsvFormatTest {
 
     @Test
     fun `zapis i odczyt oddaje te same wpisy i kategorie`() {
-        val result = CsvFormat.read(CsvFormat.write(entries, categories), FuelType.BENZYNA, today)
+        val result = CsvFormat.read(CsvFormat.write(entries, categories, cars), cars, cars[0], today)
         assertEquals(emptyList<String>(), result.problems)
         assertEquals(false, result.oldCategories)
         assertEquals(entries.map { it.without() }, result.rows.map { it.entry })
@@ -59,16 +61,16 @@ class CsvFormatTest {
 
     @Test
     fun `plik otworzy się w polskim Excelu, a każda pozycja ma swój wiersz`() {
-        val bytes = CsvFormat.write(listOf(entries[0], entries[3], invoice), categories)
+        val bytes = CsvFormat.write(listOf(entries[0], entries[3], invoice), categories, cars)
         assertEquals(listOf(0xEF, 0xBB, 0xBF), bytes.take(3).map { it.toInt() and 0xFF })
         assertEquals(
             listOf(
-                current,
-                "tankowanie;2026-11-08;7:05;83056;248,84;Paliwo i ładowanie;Benzyna;;;;6,19;40,20;tak;nie;\"Orlen; przy \"\"rondzie\"\"\"",
-                "wydatek;2026-11-22;;0;890,00;Ubezpieczenie i formalności;OC i AC;;;;;;;;",
-                "wydatek;2026-12-03;16:40;83790;380,00;Serwis i naprawy;Wymiana oleju;\"5W30; długi\";Mechanik;1;;;;;",
-                "wydatek;2026-12-03;16:40;83790;0,00;Serwis i naprawy;;Myjnia;Mechanik;1;;;;;",
-                "wydatek;2026-12-03;16:40;83790;200,00;Opony i koła;Wymiana sezonowa;;Mechanik;1;;;;;",
+                "auto;$current",
+                "Moje auto;tankowanie;2026-11-08;7:05;83056;248,84;Paliwo i ładowanie;Benzyna;;;;6,19;40,20;tak;nie;\"Orlen; przy \"\"rondzie\"\"\"",
+                "Moje auto;wydatek;2026-11-22;;0;890,00;Ubezpieczenie i formalności;OC i AC;;;;;;;;",
+                "Moje auto;wydatek;2026-12-03;16:40;83790;380,00;Serwis i naprawy;Wymiana oleju;\"5W30; długi\";Mechanik;1;;;;;",
+                "Moje auto;wydatek;2026-12-03;16:40;83790;0,00;Serwis i naprawy;;Myjnia;Mechanik;1;;;;;",
+                "Moje auto;wydatek;2026-12-03;16:40;83790;200,00;Opony i koła;Wymiana sezonowa;;Mechanik;1;;;;;",
                 "",
             ),
             String(bytes, 3, bytes.size - 3).split("\r\n"),
@@ -78,12 +80,37 @@ class CsvFormatTest {
     @Test
     fun `pozycje jednego wpisu muszą mieć ten sam dzień i przebieg`() {
         val result = read("$current\nwydatek;2026-12-03;;83790;10,00;Inne;;;;1;;;;;\nwydatek;2026-12-04;;83790;10,00;Inne;;;;1;;;;;\n")
-        assertEquals(listOf("Wiersz 3: pozycje wpisu 1 mają różne daty, godziny, przebiegi albo miejsca"), result.problems)
+        assertEquals(listOf("Wiersz 3: pozycje wpisu 1 mają różne auta, daty, godziny, przebiegi albo miejsca"), result.problems)
+    }
+
+    @Test
+    fun `każdy wpis wraca do swojego auta, z jego paliwem`() {
+        val second = listOf(refuel(7, "11-09", 150000).copy(carId = 2, fuel = FuelType.DIESEL), expense(8, "11-21", 700).copy(carId = 2))
+        val result = CsvFormat.read(CsvFormat.write(entries + second, categories, cars), cars, cars[1], today)
+        assertEquals(emptyList<String>(), result.problems)
+        assertEquals((entries + second).map { it.without() }.toSet(), result.rows.map { it.entry }.toSet())
+    }
+
+    @Test
+    fun `wiersz bez nazwy auta należy do wybranego`() {
+        val text = "auto;rodzaj;data;kwota_zl;kategoria\n;wydatek;2026-11-17;12;Parking\n moje AUTO ;wydatek;2026-11-18;13;Parking\n"
+        val result = CsvFormat.read(text.toByteArray(), cars, cars[1], today)
+        assertEquals(listOf(2L, 1L), result.rows.map { it.entry.carId })
+    }
+
+    @Test
+    fun `nieznane auto to jeden komunikat, a nie błąd w każdym wierszu`() {
+        val text = "auto;rodzaj;data;kwota_zl;kategoria\nTrzecie;wydatek;2026-11-17;12;Parking\nTrzecie;wydatek;2026-11-18;13;Parking\n"
+        val result = CsvFormat.read(text.toByteArray(), cars, cars[0], today)
+        assertEquals(listOf("Nie ma auta „Trzecie”. Dodaj je w aplikacji albo popraw nazwę w pliku."), result.problems)
+        assertEquals(emptyList<CsvRow>(), result.rows)
+        val twins = listOf(cars[0], cars[0].copy(id = 2, uid = "b"))
+        assertEquals(1, CsvFormat.read(text.replace("Trzecie", "Moje auto").toByteArray(), twins, twins[0], today).problems.size)
     }
 
     @Test
     fun `wpisy są zapisane od najstarszego`() {
-        val text = String(CsvFormat.write(entries.reversed(), categories))
+        val text = String(CsvFormat.write(entries.reversed(), categories, cars))
         assertTrue(text.indexOf("2026-11-08") < text.indexOf("2026-12-03"))
     }
 
@@ -175,7 +202,7 @@ class CsvFormatTest {
         assertEquals(listOf("Brakuje kolumny kwota_zl."), read("rodzaj;data\nwydatek;2026-11-17\n").problems)
         assertEquals(listOf("Nieznana kolumna „koszt”."), read("rodzaj;data;kwota_zl;koszt\nwydatek;2026-11-17;;1;1\n").problems)
         assertEquals(listOf("Kolumna data jest w pliku dwa razy."), read("rodzaj;data;kwota_zl;data\n").problems)
-        assertEquals(listOf("To nie jest plik CSV zapisany jako UTF-8."), CsvFormat.read(byteArrayOf(0x50, 0x4B, 0x03, 0xFF.toByte()), FuelType.BENZYNA, today).problems)
+        assertEquals(listOf("To nie jest plik CSV zapisany jako UTF-8."), CsvFormat.read(byteArrayOf(0x50, 0x4B, 0x03, 0xFF.toByte()), cars, cars[0], today).problems)
         assertEquals(listOf("W wierszu 2 brakuje końca cudzysłowu."), read("$header\nwydatek;2026-11-17;;;1;;;;;;\"Parking;;;\n").problems)
     }
 }

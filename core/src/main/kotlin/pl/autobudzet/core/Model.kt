@@ -3,7 +3,7 @@ package pl.autobudzet.core
 import java.time.LocalDate
 import java.time.LocalTime
 
-enum class FuelType { BENZYNA, DIESEL, LPG }
+enum class FuelType(val label: String) { BENZYNA("Benzyna"), DIESEL("Diesel"), LPG("LPG") }
 
 data class Car(
     val id: Long,
@@ -16,7 +16,14 @@ data class Car(
     val plate: String? = null,
     val vin: String? = null,
     val tankMl: Long? = null,
-)
+    /** Stały numer, ten sam w telefonie i w kopiach. [id] może być na każdym telefonie inne. */
+    val uid: String = FIRST,
+) {
+    companion object {
+        /** Auto sprzed obsługi kilku aut: ma je baza po aktualizacji i każda starsza kopia. Nowe auta dostają numer losowy. */
+        const val FIRST = "auto-1"
+    }
+}
 
 /** [parentId] jest puste w kategorii głównej, a w podkategorii wskazuje na jej główną. */
 data class Category(val id: Long, val name: String, val builtIn: Boolean, val parentId: Long? = null)

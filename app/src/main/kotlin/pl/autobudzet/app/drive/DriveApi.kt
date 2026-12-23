@@ -1,10 +1,14 @@
 package pl.autobudzet.app.drive
 
+import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,10 +21,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import pl.autobudzet.core.BackupKind
-import java.io.IOException
-import java.time.Instant
+import pl.autobudzet.core.Car
 
-data class DriveFile(val id: String, val name: String, val kind: BackupKind, val createdAt: Instant, val md5: String, val entryCount: Int?)
+/** [car] to stały numer auta, a [carName] jego nazwa z chwili kopii; oba są puste w kopiach sprzed obsługi kilku aut. */
+data class DriveFile(
+    val id: String, val name: String, val kind: BackupKind, val createdAt: Instant, val md5: String, val entryCount: Int?,
+    val car: String? = null, val carName: String? = null,
+)
 
 /** [reason] to powód podany przez Google, np. storageQuotaExceeded. [code] to kod odpowiedzi Dysku albo null, gdy nie było odpowiedzi albo nie dało się jej odczytać. */
 class DriveException(val code: Int?, cause: Throwable? = null, val reason: String? = null) :
@@ -31,12 +38,13 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun upload(token: String, name: String, kind: BackupKind, entryCount: Int, bytes: ByteArray): DriveFile {
-        val folder = folderId(token)
+    /** [folder] to wynik [carFolder]; [car] jest puste tylko przy próbie połączenia. */
+    suspend fun upload(token: String, folder: String, car: Car?, name: String, kind: BackupKind, entryCount: Int, bytes: ByteArray): DriveFile {
         val metadata = buildJsonObject {
             put("name", name)
+            car?.let { put("description", it.name) }
             putJsonArray("parents") { add(folder) }
-            putJsonObject("appProperties") { put("kind", kind.name); put("entries", entryCount.toString()) }
+            putJsonObject("appProperties") { put("kind", kind.name); put("entries", entryCount.toString()); car?.let { put(CAR, it.uid) } }
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(metadata.toString().toRequestBody(jsonType))
@@ -71,20 +79,43 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
 
     /** Do kosza na Dysku, skąd przez 30 dni można plik przywrócić. */
     suspend fun trash(token: String, id: String) {
-        val body = buildJsonObject { put("trashed", true) }.toString().toRequestBody(jsonType)
-        call(token, Request.Builder().url(url("drive/v3/files/$id")).patch(body))
+        change(token, id, buildJsonObject { put("trashed", true) })
     }
 
-    private suspend fun folderId(token: String): String {
-        val search = url("drive/v3/files") {
-            addQueryParameter("q", "mimeType = '$FOLDER_TYPE' and name = '$FOLDER' and trashed = false")
-            addQueryParameter("fields", "files(id)")
+    private suspend fun change(token: String, id: String, changes: JsonObject) =
+        call(token, Request.Builder().url(url("drive/v3/files/$id")).patch(changes.toString().toRequestBody(jsonType)))
+
+    /** Folder aplikacji; zakłada go, gdy go nie ma. */
+    suspend fun rootFolder(token: String): String =
+        // Auto też może się tak nazywać, a jego folder nie jest folderem głównym
+        folders(token, "name = '$FOLDER'").find { CAR !in it.appProperties }?.id ?: createFolder(token, buildJsonObject { put("name", FOLDER) })
+
+    /** Folder jednego auta w folderze [root]. Poznaje go po numerze, a nazwę poprawia, gdy auto nazywa się już inaczej. */
+    suspend fun carFolder(token: String, root: String, car: Car): String {
+        val known = folders(token, "appProperties has { key='$CAR' and value='${car.uid}' }").firstOrNull()
+            ?: return createFolder(
+                token,
+                buildJsonObject {
+                    put("name", car.name)
+                    putJsonArray("parents") { add(root) }
+                    putJsonObject("appProperties") { put(CAR, car.uid) }
+                },
+            )
+        if (known.name != car.name) change(token, known.id, buildJsonObject { put("name", car.name) })
+        return known.id
+    }
+
+    private suspend fun folders(token: String, condition: String): List<FolderDto> {
+        val url = url("drive/v3/files") {
+            addQueryParameter("q", "mimeType = '$FOLDER_TYPE' and $condition and trashed = false")
+            addQueryParameter("fields", "files(id,name,appProperties)")
         }
-        read<FolderListDto>(token, Request.Builder().url(search))
-            .files.firstOrNull()?.let { return it.id }
-        val folder = buildJsonObject { put("name", FOLDER); put("mimeType", FOLDER_TYPE) }
-        val create = Request.Builder().url(url("drive/v3/files") { addQueryParameter("fields", "id") })
-            .post(folder.toString().toRequestBody(jsonType))
+        return read<FolderListDto>(token, Request.Builder().url(url)).files
+    }
+
+    private suspend fun createFolder(token: String, details: JsonObject): String {
+        val folder = JsonObject(details + ("mimeType" to JsonPrimitive(FOLDER_TYPE)))
+        val create = Request.Builder().url(url("drive/v3/files") { addQueryParameter("fields", "id") }).post(folder.toString().toRequestBody(jsonType))
         return read<FolderDto>(token, create).id
     }
 
@@ -126,7 +157,7 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     }
 
     @Serializable
-    private class FolderDto(val id: String)
+    private class FolderDto(val id: String, val name: String = "", val appProperties: Map<String, String> = emptyMap())
 
     @Serializable
     private class FolderListDto(val files: List<FolderDto> = emptyList())
@@ -141,17 +172,20 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
         val createdTime: String,
         val md5Checksum: String = "",
         val appProperties: Map<String, String> = emptyMap(),
+        val description: String? = null,
     ) {
         fun toFile() = DriveFile(
             id, name,
             BackupKind.entries.find { it.name == appProperties["kind"] } ?: BackupKind.DZIENNA,
             Instant.parse(createdTime), md5Checksum, appProperties["entries"]?.toIntOrNull(),
+            appProperties[CAR], description,
         )
     }
 
     companion object {
         const val FOLDER = "AutoBudżet_APP"
         private const val FOLDER_TYPE = "application/vnd.google-apps.folder"
-        private const val FILE_FIELDS = "id,name,createdTime,md5Checksum,appProperties"
+        private const val FILE_FIELDS = "id,name,description,createdTime,md5Checksum,appProperties"
+        private const val CAR = "car"
     }
 }

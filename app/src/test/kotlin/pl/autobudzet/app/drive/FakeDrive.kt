@@ -15,7 +15,10 @@ import java.time.Instant
 
 /** Dysk Google w pamięci: tyle API, ile używa aplikacja. */
 class FakeDrive : Dispatcher() {
-    class Stored(val id: String, val name: String, val parent: String?, val kind: String?, var bytes: ByteArray, val createdAt: Instant, val entries: String? = null)
+    class Stored(
+        val id: String, var name: String, val parent: String?, val kind: String?, var bytes: ByteArray, val createdAt: Instant,
+        val entries: String? = null, val car: String? = null, val description: String? = null,
+    )
 
     val server = MockWebServer().also { it.dispatcher = this }
     val folders = mutableListOf<Stored>()
@@ -31,8 +34,8 @@ class FakeDrive : Dispatcher() {
     var onUpload: () -> Unit = {}
     private var nextId = 1
 
-    fun addFile(name: String, kind: String, createdAt: Instant, bytes: ByteArray = byteArrayOf(), entries: Int? = null): Stored =
-        Stored("plik${nextId++}", name, null, kind, bytes, createdAt, entries?.toString()).also { files += it }
+    fun addFile(name: String, kind: String, createdAt: Instant, bytes: ByteArray = byteArrayOf(), entries: Int? = null, car: String? = null, carName: String? = null): Stored =
+        Stored("plik${nextId++}", name, null, kind, bytes, createdAt, entries?.toString(), car, carName).also { files += it }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (request.headers["Authorization"] != "Bearer token") return MockResponse(code = 401)
@@ -47,6 +50,10 @@ class FakeDrive : Dispatcher() {
             path == "/upload/drive/v3/files" && request.method == "POST" -> upload(request)
             path == "/drive/v3/files" && request.method == "POST" -> createFolder(request)
             path == "/drive/v3/files" -> list(request)
+            request.method == "PATCH" && folders.any { it.id == id } -> {
+                folders.single { it.id == id }.name = json(request.body!!.utf8())["name"]!!.jsonPrimitive.content
+                MockResponse(body = """{"id":"$id"}""")
+            }
             request.method == "PATCH" -> {
                 val file = files.find { it.id == id } ?: return MockResponse(code = 404)
                 check(json(request.body!!.utf8())["trashed"]!!.jsonPrimitive.content == "true")
@@ -61,8 +68,11 @@ class FakeDrive : Dispatcher() {
     }
 
     private fun createFolder(request: RecordedRequest): MockResponse {
-        val name = json(request.body!!.utf8())["name"]!!.jsonPrimitive.content
-        val folder = Stored("folder${nextId++}", name, null, null, byteArrayOf(), now).also { folders += it }
+        val details = json(request.body!!.utf8())
+        val folder = Stored(
+            "folder${nextId++}", details["name"]!!.jsonPrimitive.content, details["parents"]?.jsonArray?.single()?.jsonPrimitive?.content, null, byteArrayOf(), now,
+            car = details["appProperties"]?.jsonObject?.get("car")?.jsonPrimitive?.content,
+        ).also { folders += it }
         return MockResponse(body = """{"id":"${folder.id}"}""")
     }
 
@@ -79,6 +89,7 @@ class FakeDrive : Dispatcher() {
             meta["parents"]!!.jsonArray.single().jsonPrimitive.content,
             meta["appProperties"]!!.jsonObject["kind"]!!.jsonPrimitive.content, bytes, now,
             meta["appProperties"]!!.jsonObject["entries"]?.jsonPrimitive?.content,
+            meta["appProperties"]!!.jsonObject["car"]?.jsonPrimitive?.content, meta["description"]?.jsonPrimitive?.content,
         )
         files += file
         return MockResponse(body = describe(file))
@@ -87,8 +98,14 @@ class FakeDrive : Dispatcher() {
     private fun list(request: RecordedRequest): MockResponse {
         val query = request.url.queryParameter("q").orEmpty()
         if ("mimeType = 'application/vnd.google-apps.folder'" in query) {
-            val name = query.substringAfter("name = '").substringBefore("'")
-            return MockResponse(body = """{"files":[${folders.filter { it.name == name }.joinToString { """{"id":"${it.id}"}""" }}]}""")
+            val found = if ("appProperties has" in query) {
+                val car = query.substringAfter("value='").substringBefore("'")
+                folders.filter { it.car == car }
+            } else {
+                val name = query.substringAfter("name = '").substringBefore("'")
+                folders.filter { it.name == name }
+            }
+            return MockResponse(body = """{"files":[${found.joinToString { """{"id":"${it.id}","name":"${it.name}"${properties("car" to it.car)}}""" }}]}""")
         }
         val start = request.url.queryParameter("pageToken")?.toInt() ?: 0
         val page = files.drop(start).take(pageSize)
@@ -97,7 +114,11 @@ class FakeDrive : Dispatcher() {
     }
 
     private fun describe(f: Stored) =
-        """{"id":"${f.id}","name":"${f.name}","createdTime":"${f.createdAt}","md5Checksum":"${md5(f.bytes)}","appProperties":{"kind":"${f.kind}"${f.entries?.let { ""","entries":"$it"""" }.orEmpty()}}}"""
+        """{"id":"${f.id}","name":"${f.name}","createdTime":"${f.createdAt}","md5Checksum":"${md5(f.bytes)}"""" +
+            f.description?.let { ""","description":"$it"""" }.orEmpty() + properties("kind" to f.kind, "entries" to f.entries, "car" to f.car) + "}"
+
+    private fun properties(vararg values: Pair<String, String?>) = values.filter { it.second != null }
+        .joinToString(prefix = ""","appProperties":{""", postfix = "}") { (key, value) -> """"$key":"$value"""" }
 
     private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 

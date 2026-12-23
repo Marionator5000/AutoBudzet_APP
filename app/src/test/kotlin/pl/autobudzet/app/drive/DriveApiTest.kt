@@ -1,5 +1,6 @@
 package pl.autobudzet.app.drive
 
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -10,7 +11,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import pl.autobudzet.core.BackupKind
-import java.time.Instant
+import pl.autobudzet.core.Car
+import pl.autobudzet.core.FuelType
 
 class DriveApiTest {
     private val drive = FakeDrive()
@@ -24,18 +26,30 @@ class DriveApiTest {
     @After fun stop() = drive.server.close()
 
     private fun upload(name: String = "kopia.json", kind: BackupKind = BackupKind.DZIENNA) =
-        runBlocking { api.upload("token", name, kind, entryCount = 7, "zażółć".toByteArray()) }
+        runBlocking { api.upload("token", folder(), car, name, kind, entryCount = 7, "zażółć".toByteArray()) }
 
-    @Test fun `tworzy folder AutoBudżet_APP, gdy go nie ma`() {
+    private val car = Car(1, "Moje auto", FuelType.BENZYNA, 0)
+    private fun folder(car: Car = this.car) = runBlocking { api.carFolder("token", api.rootFolder("token"), car) }
+
+    @Test fun `tworzy folder AutoBudżet_APP, a w nim folder auta`() {
         upload()
-        assertEquals(listOf("AutoBudżet_APP"), drive.folders.map { it.name })
-        assertEquals(drive.folders.single().id, drive.files.single().parent)
+        assertEquals(listOf("AutoBudżet_APP" to null, "Moje auto" to drive.folders[0].id), drive.folders.map { it.name to it.parent })
+        assertEquals(drive.folders[1].id, drive.files.single().parent)
+        assertEquals("auto-1" to "Moje auto", drive.files.single().run { car to description })
+    }
+
+    @Test fun `każde auto ma swój folder, a po zmianie nazwy ten sam, z nową nazwą`() {
+        val first = folder()
+        val second = folder(Car(2, "AutoBudżet_APP", FuelType.DIESEL, 0, uid = "b"))
+        assertEquals(first, folder(car.copy(name = "Czerwone")))
+        assertEquals(second, folder(Car(2, "Moje auto", FuelType.DIESEL, 0, uid = "b")))
+        assertEquals(listOf("AutoBudżet_APP", "Czerwone", "Moje auto"), drive.folders.map { it.name })
     }
 
     @Test fun `używa istniejącego folderu`() {
         upload()
         upload("druga.json")
-        assertEquals(1, drive.folders.size)
+        assertEquals(2, drive.folders.size)
     }
 
     @Test fun `zwraca opis wysłanego pliku i zapisuje rodzaj kopii`() {

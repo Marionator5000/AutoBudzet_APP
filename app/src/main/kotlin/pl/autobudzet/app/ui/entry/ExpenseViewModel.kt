@@ -8,7 +8,6 @@ import java.time.LocalTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -123,7 +122,7 @@ class ExpenseViewModel(
 
     init {
         start {
-            val expense = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Expense
+            val expense = entryId?.let { repository.entry(it) } as? Expense
             expense?.run {
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
@@ -174,11 +173,12 @@ class ExpenseViewModel(
         if (problem(form, state.value.categories) != null) return
         fun String.orNull() = trim().ifEmpty { null }
         val expense = Expense(
-            id = entryId ?: 0, carId = CAR_ID, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
+            id = entryId ?: 0, carId = 0, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
             items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.text.orNull()) }, place = form.place.orNull(),
             time = form.time.ifEmpty { null }?.let(LocalTime::parse),
         )
-        submit { repository.save(expense) }
+        // Poprawiony wpis zostaje w swoim aucie
+        submit { repository.save(expense.copy(carId = entryId?.let { repository.entry(it) }?.carId ?: repository.carId())) }
     }
 
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */

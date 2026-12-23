@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,14 +38,11 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
-import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.History
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.planImport
 import pl.autobudzet.core.plural
-import java.io.IOException
-import java.time.LocalDate
 
 sealed interface ImportState {
     data object Choose : ImportState
@@ -58,18 +57,20 @@ sealed interface ImportState {
         val canUndo: Boolean,
         val totalGr: Long = plan.add.sumOf { it.amountGr },
         val from: LocalDate? = plan.add.minOfOrNull { it.date }, val to: LocalDate? = plan.add.maxOfOrNull { it.date },
+        /** Ile wpisów dojdzie do którego auta; puste, gdy auto jest jedno. */
+        val perCar: List<Pair<String, Int>> = emptyList(),
     ) : ImportState
 
     data class Problems(val list: List<String>) : ImportState
     data class Done(val count: Int, val times: Int) : ImportState
 }
 
-/** [putAside] zapisuje obecny stan w telefonie, żeby import dało się cofnąć. */
+/** [putAside] zapisuje obecny stan wskazanych aut w telefonie, żeby import dało się cofnąć. */
 class ImportViewModel(
     private val repository: EntryRepository,
-    private val putAside: suspend () -> Unit,
-    /** Po wczytaniu starego pliku warto zaproponować dokładniejsze kategorie. */
-    private val onOldCategories: () -> Unit = {},
+    private val putAside: suspend (Set<Long>) -> Unit,
+    /** Po wczytaniu starego pliku warto zaproponować dokładniejsze kategorie; dostaje stały numer auta. */
+    private val onOldCategories: (String) -> Unit = {},
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ImportState>(ImportState.Choose)
@@ -83,17 +84,22 @@ class ImportViewModel(
     private suspend fun check(bytes: ByteArray?): ImportState {
         if (bytes == null) return problem("Nie udało się odczytać pliku.")
         if (bytes.size > MAX_CSV_BYTES) return problem("Plik jest za duży.")
-        val fuel = repository.car.first()?.fuel ?: FuelType.BENZYNA
-        val entries = repository.entries.first()
+        val car = repository.car.first() ?: return problem("Dodaj najpierw auto.")
+        val cars = repository.cars.first()
+        val entries = repository.allEntries.first()
         val categories = repository.categories.first()
         return withContext(Dispatchers.Default) {
-            val result = CsvFormat.read(bytes, fuel, today())
+            val result = CsvFormat.read(bytes, cars, car, today())
             when {
                 result.problems.isNotEmpty() -> ImportState.Problems(result.problems)
                 result.rows.isEmpty() -> problem("W pliku nie ma żadnych wpisów.")
                 else -> {
                     val plan = planImport(result.rows, entries, categories)
-                    ImportState.Preview(plan, categories + plan.newCategories, result.oldCategories, canUndo = entries.isNotEmpty())
+                    val added = plan.add.groupingBy { it.carId }.eachCount()
+                    ImportState.Preview(
+                        plan, categories + plan.newCategories, result.oldCategories, canUndo = entries.any { it.carId in added },
+                        perCar = if (cars.size > 1) cars.mapNotNull { c -> added[c.id]?.let { c.name to it } } else emptyList(),
+                    )
                 }
             }
         }
@@ -106,9 +112,11 @@ class ImportViewModel(
         _state.value = ImportState.Working("Zapisuję…")
         viewModelScope.launch {
             _state.value = try {
-                putAside()
+                val timed = repository.allEntries.first().filter { it.id in plan.times }
+                putAside((plan.add + timed).map { it.carId }.toSet())
                 repository.addAll(plan)
-                if (preview.oldCategories && plan.add.isNotEmpty()) onOldCategories()
+                // Stary plik nie zna nazw aut, więc wszystko trafiło do wybranego
+                if (preview.oldCategories && plan.add.isNotEmpty()) repository.car.first()?.let { onOldCategories(it.uid) }
                 ImportState.Done(plan.add.size, plan.times.size)
             } catch (_: IOException) {
                 problem("Za mało miejsca w telefonie.")
@@ -177,6 +185,7 @@ private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick:
             BigNumber("${Numbers.money(preview.totalGr)} zł", size = 48)
             Message("Razem ${entries(plan.add.size)}, od ${Dates.full(preview.from!!)} do ${Dates.full(preview.to!!)}.")
         }
+        if (preview.perCar.isNotEmpty()) Message(preview.perCar.joinToString(", ", postfix = ".") { (name, count) -> "$name: ${entries(count)}" })
         if (plan.times.isNotEmpty()) Message(hours)
         if (plan.newCategories.isNotEmpty()) Message("Nowe podkategorie: ${plan.newCategories.joinToString { it.name }}.")
         PillButton("Dodaj ${entries(plan.add.size)}", onConfirm, Modifier.fillMaxWidth())

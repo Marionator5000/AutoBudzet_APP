@@ -7,35 +7,55 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
+import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.due
 
 @Dao
 abstract class EntryDao {
-    @Query("SELECT * FROM cars ORDER BY id LIMIT 1")
-    abstract fun car(): Flow<CarRow?>
+    @Query("SELECT * FROM cars ORDER BY id")
+    abstract fun cars(): Flow<List<CarRow>>
+
+    @Query("SELECT uid FROM cars WHERE id = :id")
+    abstract suspend fun uid(id: Long): String?
+
+    @Query("SELECT id FROM cars WHERE uid = :uid")
+    protected abstract suspend fun carId(uid: String): Long?
+
+    @Query("SELECT COALESCE(MAX(id), 0) + 1 FROM cars")
+    protected abstract suspend fun nextCarId(): Long
 
     @Query("SELECT * FROM categories ORDER BY id")
     abstract fun categories(): Flow<List<CategoryRow>>
 
     @Transaction
+    @Query("SELECT * FROM entries WHERE carId = :carId")
+    abstract fun entries(carId: Long): Flow<List<EntryWithItems>>
+
+    @Transaction
     @Query("SELECT * FROM entries")
-    abstract fun entries(): Flow<List<EntryWithItems>>
+    abstract fun allEntries(): Flow<List<EntryWithItems>>
 
     @Transaction
     @Query("SELECT * FROM entries WHERE id = :id")
     abstract suspend fun entry(id: Long): EntryWithItems?
 
-    @Query("SELECT * FROM reminders ORDER BY id")
-    abstract fun reminders(): Flow<List<ReminderRow>>
+    @Query("SELECT * FROM reminders WHERE carId = :carId ORDER BY id")
+    abstract fun reminders(carId: Long): Flow<List<ReminderRow>>
 
-    @Query("SELECT * FROM reminders ORDER BY id")
-    protected abstract suspend fun currentReminders(): List<ReminderRow>
+    @Query("SELECT * FROM reminders WHERE carId = :carId ORDER BY id")
+    abstract suspend fun currentReminders(carId: Long): List<ReminderRow>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    abstract suspend fun reminder(id: Long): ReminderRow?
+
+    @Query("SELECT carId FROM reminders WHERE id = :id")
+    abstract suspend fun carOfReminder(id: Long): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun save(reminder: ReminderRow): Long
@@ -47,42 +67,51 @@ abstract class EntryDao {
     @Query("DELETE FROM reminders WHERE id = :id")
     abstract suspend fun deleteReminder(id: Long)
 
-    @Query("DELETE FROM reminders")
-    protected abstract suspend fun clearReminders()
+    @Query("DELETE FROM reminders WHERE carId = :carId")
+    protected abstract suspend fun clearReminders(carId: Long)
 
-    @Query("SELECT * FROM loans LIMIT 1")
-    abstract fun loan(): Flow<LoanRow?>
+    @Query("SELECT id FROM reminders")
+    protected abstract suspend fun reminderIds(): List<Long>
 
-    @Query("SELECT * FROM loans LIMIT 1")
-    protected abstract suspend fun currentLoan(): LoanRow?
+    @Query("SELECT * FROM loans WHERE carId = :carId")
+    abstract fun loan(carId: Long): Flow<LoanRow?>
+
+    @Query("SELECT * FROM loans WHERE carId = :carId")
+    abstract suspend fun currentLoan(carId: Long): LoanRow?
 
     @Upsert
     protected abstract suspend fun putLoan(loan: LoanRow)
 
-    @Query("DELETE FROM loans")
-    abstract suspend fun deleteLoan()
+    @Query("DELETE FROM loans WHERE carId = :carId")
+    abstract suspend fun deleteLoan(carId: Long)
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(today: LocalDate, creating: Boolean = false): List<Entry> {
-        val loan = currentLoan()?.toLoan() ?: return emptyList()
-        val due = loan.due(today, currentEntries().map { it.toEntry() }, creating)
+    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false): List<Entry> {
+        val loan = currentLoan(carId)?.toLoan() ?: return emptyList()
+        val due = loan.due(today, currentEntries(carId).map { it.toEntry() }, creating)
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
     }
 
     @Transaction
     open suspend fun save(loan: Loan, today: LocalDate) {
-        val creating = currentLoan() == null
+        val creating = currentLoan(loan.carId) == null
         putLoan(loan.toRow())
-        addDueInstallments(today, creating)
+        addDueInstallments(loan.carId, today, creating)
     }
 
-    @Query("SELECT station FROM entries WHERE station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")
-    abstract suspend fun stations(): List<String>
+    @Query("SELECT station FROM entries WHERE carId = :carId AND station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")
+    abstract suspend fun stations(carId: Long): List<String>
 
     @Query("SELECT COUNT(*) FROM expense_items WHERE categoryId = :id")
     abstract suspend fun categoryUses(id: Long): Int
+
+    @Query("SELECT DISTINCT carId FROM entries JOIN expense_items ON entryId = id WHERE categoryId = :id")
+    abstract suspend fun carsUsing(id: Long): List<Long>
+
+    @Insert
+    protected abstract suspend fun insertCar(car: CarRow)
 
     @Upsert
     protected abstract suspend fun putCar(car: CarRow)
@@ -92,29 +121,38 @@ abstract class EntryDao {
 
     /** Auto ma jedno paliwo, więc poprawienie go dotyczy też wcześniejszych tankowań; inaczej spalanie by się rozjechało. */
     @Transaction
-    open suspend fun save(car: CarRow) {
+    open suspend fun save(car: CarRow): Long {
+        // Zwykłe wstawienie: zajęty numer ma być błędem, a nie po cichu pominiętym zapisem
+        if (car.id == 0L) return nextCarId().also { insertCar(car.copy(id = it)) }
         putCar(car)
         setFuel(car.id, car.fuel)
+        return car.id
     }
 
+    /** Jedno auto ze wszystkim, co do niego należy; z własnych podkategorii tylko te, których używa. */
     @Transaction
-    open suspend fun snapshot(): Snapshot? {
-        val car = currentCar() ?: return null
+    open suspend fun snapshot(carId: Long): Snapshot? {
+        val car = currentCar(carId) ?: return null
+        val entries = currentEntries(carId).map { it.toEntry() }
+        val used = entries.filterIsInstance<Expense>().flatMap { entry -> entry.items.map { it.categoryId } }.toSet()
         return Snapshot(
-            car.toCar(), currentCategories().map { it.toCategory() }, currentEntries().map { it.toEntry() }, currentReminders().map { it.toReminder() },
-            currentLoan()?.toLoan(),
+            car.toCar(), currentCategories().filter { it.builtIn || it.id in used }.map { it.toCategory() }, entries,
+            currentReminders(carId).map { it.toReminder() }, currentLoan(carId)?.toLoan(),
         )
     }
 
-    @Query("SELECT * FROM cars ORDER BY id LIMIT 1")
-    protected abstract suspend fun currentCar(): CarRow?
+    @Query("SELECT * FROM cars WHERE id = :id")
+    protected abstract suspend fun currentCar(id: Long): CarRow?
 
     @Query("SELECT * FROM categories ORDER BY id")
     protected abstract suspend fun currentCategories(): List<CategoryRow>
 
     @Transaction
-    @Query("SELECT * FROM entries")
-    protected abstract suspend fun currentEntries(): List<EntryWithItems>
+    @Query("SELECT * FROM entries WHERE carId = :carId")
+    abstract suspend fun currentEntries(carId: Long): List<EntryWithItems>
+
+    @Query("SELECT id FROM entries")
+    protected abstract suspend fun entryIds(): List<Long>
 
     @Insert
     abstract suspend fun insert(category: CategoryRow): Long
@@ -137,14 +175,8 @@ abstract class EntryDao {
     @Query("DELETE FROM entries WHERE id = :id")
     abstract suspend fun deleteEntry(id: Long)
 
-    @Query("DELETE FROM entries")
-    protected abstract suspend fun clearEntries()
-
-    @Query("DELETE FROM categories")
-    protected abstract suspend fun clearCategories()
-
-    @Query("DELETE FROM cars")
-    protected abstract suspend fun clearCars()
+    @Query("DELETE FROM entries WHERE carId = :carId")
+    protected abstract suspend fun clearEntries(carId: Long)
 
     /** Wpis razem z pozycjami albo wcale. */
     @Transaction
@@ -172,17 +204,44 @@ abstract class EntryDao {
     @Transaction
     open suspend fun saveAll(entries: List<Entry>) = entries.forEach { save(it) }
 
+    /** Zastępuje auta o tych samych numerach stałych, a pozostałe dodaje. Wszystkie albo żadne; innych aut nie rusza. */
     @Transaction
-    open suspend fun replaceAll(snapshot: Snapshot) {
-        clearReminders()
-        deleteLoan()
-        clearEntries()
-        clearCategories()
-        clearCars()
-        putCar(snapshot.car.toRow())
-        snapshot.categories.forEach { insert(it.toRow()) }
-        snapshot.entries.forEach { save(it) }
-        snapshot.reminders.forEach { save(it.toRow()) }
-        snapshot.loan?.let { putLoan(it.toRow()) }
+    open suspend fun restore(snapshots: List<Snapshot>): List<Long> = snapshots.map { restore(it) }
+
+    private suspend fun restore(snapshot: Snapshot): Long {
+        val known = carId(snapshot.car.uid)
+        val id = known ?: nextCarId()
+        val car = snapshot.car.copy(id = id).toRow()
+        if (known == null) {
+            insertCar(car)
+        } else {
+            clearReminders(id)
+            deleteLoan(id)
+            clearEntries(id)
+            putCar(car)
+        }
+        val categories = addMissing(snapshot.categories.filterNot { it.builtIn })
+        // Numery z kopii mogą należeć już do innego auta; wtedy wszystkie dostają nowe, w tej samej kolejności
+        val keepEntries = entryIds().toSet().let { taken -> snapshot.entries.none { it.id in taken } }
+        snapshot.entries.sortedBy { it.id }.forEach { save(it.moved(if (keepEntries) it.id else 0, id, categories)) }
+        val keepReminders = reminderIds().toSet().let { taken -> snapshot.reminders.none { it.id in taken } }
+        snapshot.reminders.sortedBy { it.id }.forEach { save(it.copy(id = if (keepReminders) it.id else 0, carId = id).toRow()) }
+        snapshot.loan?.let { putLoan(it.copy(carId = id).toRow()) }
+        return id
     }
+
+    /** Dopisuje własne podkategorie, których tu nie ma, i zwraca, jaki numer ma teraz każda z nich. */
+    private suspend fun addMissing(own: List<Category>): Map<Long, Long> {
+        val existing = currentCategories()
+        val taken = existing.map { it.id }.toMutableSet()
+        return own.associate { category ->
+            val same = existing.find { it.parentId == category.parentId && it.name.equals(category.name, ignoreCase = true) }
+            category.id to (same?.id ?: insert(category.copy(id = if (category.id in taken) 0 else category.id).toRow()).also { taken += it })
+        }
+    }
+}
+
+private fun Entry.moved(id: Long, carId: Long, categories: Map<Long, Long>): Entry = when (this) {
+    is Refuel -> copy(id = id, carId = carId)
+    is Expense -> copy(id = id, carId = carId, items = items.map { it.copy(categoryId = categories[it.categoryId] ?: it.categoryId) })
 }

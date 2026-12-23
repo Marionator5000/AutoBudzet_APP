@@ -141,12 +141,21 @@ class HistoryScreenTest {
         rule.photo("historia-rok-duza-czcionka")
     }
 
+    @Test fun `lista aut przy dużej czcionce`() {
+        rule.show(1.3f) { HistoryScreen(historyState(sampleEntries, categories, today), actions(), onOpen = {}) }
+        rule.onNodeWithText("84 320 km").performClick()
+        rule.onNodeWithText("Dodaj auto").assertIsDisplayed()
+        rule.photo("auta-lista-duza-czcionka")
+    }
+
     @Test fun `na górze jest auto z przebiegiem, a na dole menu z plusem, także na jego wystającej części`() {
-        var car = 0
-        rule.show { HistoryScreen(historyState(sampleEntries, categories, today), actions(onCar = { car++ }), onOpen = {}) }
+        var car = 0L
+        rule.show { HistoryScreen(historyState(sampleEntries, categories, today), actions(onCar = { car = it }), onOpen = {}) }
         rule.onNodeWithText("Moje auto").assertIsDisplayed()
         rule.onNodeWithText("84 320 km").performClick()
-        assertEquals(1, car)
+        rule.onNodeWithText("Diesel, od 14.06.2024").performClick()
+        assertEquals(2L, car)
+        rule.onNodeWithText("Dodaj auto").assertDoesNotExist()
         val plus = rule.onNodeWithContentDescription("Dodaj wpis")
         val menu = rule.onNodeWithText("Statystyki").fetchSemanticsNode().boundsInRoot
         assertEquals("koło wystaje nad menu", true, plus.fetchSemanticsNode().boundsInRoot.top < menu.top)

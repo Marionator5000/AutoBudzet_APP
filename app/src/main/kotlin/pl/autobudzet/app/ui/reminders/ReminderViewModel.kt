@@ -3,16 +3,15 @@ package pl.autobudzet.app.ui.reminders
 import android.database.SQLException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
-import pl.autobudzet.app.ui.entry.CAR_ID
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormViewModel
 import pl.autobudzet.app.ui.entry.OdometerInput
@@ -22,7 +21,6 @@ import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.estimateMileage
 import pl.autobudzet.core.next
-import java.time.LocalDate
 
 /** Gotowe wzory. Powtarzanie jest tylko propozycją i można je zmienić. [categoryId] dostaje wpis po „Zrobione”. */
 enum class ReminderTemplate(val label: String, val months: Int?, val km: Int?, val categoryId: Long?) {
@@ -95,7 +93,7 @@ class ReminderViewModel(
         submit {
             val before = stored()
             val reminder = Reminder(
-                id = id ?: 0, carId = CAR_ID, name = form.name.trim(), date = form.date?.let(LocalDate::parse),
+                id = id ?: 0, carId = before?.carId ?: repository.carId(), name = form.name.trim(), date = form.date?.let(LocalDate::parse),
                 odometerKm = OdometerInput.parse(form.odometer), repeatMonths = form.months.trim().toIntOrNull(), repeatKm = OdometerInput.parse(form.km),
             )
             val sameTime = before?.date == reminder.date && before?.odometerKm == reminder.odometerKm
@@ -113,7 +111,7 @@ class ReminderViewModel(
         finishing = true
         viewModelScope.launch {
             val reminder = stored() ?: return@launch
-            val next = reminder.next(today(), estimateMileage(repository.entries.first(), today())?.km)
+            val next = reminder.next(today(), estimateMileage(repository.entriesOf(reminder.carId), today())?.km)
             try {
                 if (next != null) repository.save(next) else repository.deleteReminder(id)
             } catch (_: SQLException) {
@@ -127,7 +125,7 @@ class ReminderViewModel(
         }
     }
 
-    private suspend fun stored(): Reminder? = id?.let { repository.reminders.first().find { reminder -> reminder.id == it } }
+    private suspend fun stored(): Reminder? = id?.let { repository.reminder(it) }
 
     private fun problem(form: ReminderForm): String? = when {
         form.template == null -> "Wybierz, czego dotyczy termin"

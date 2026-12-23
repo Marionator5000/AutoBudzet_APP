@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performScrollTo
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -64,16 +66,14 @@ class DataFlowTest : FlowTest() {
         setUpCar()
         addRefuel("80100", "240")
         app.backups
-        app.drive.addFile(
-            "autobudzet-a.json", "DZIENNA", Instant.now(),
-            BackupFormat.write(Car(1, "Z kopii", FuelType.BENZYNA, 80000), categories, sampleEntries, 4, Instant.now()),
-        )
+        val car = runBlocking { app.repository.car.first()!! }
+        app.drive.addFile("autobudzet-a.json", "DZIENNA", Instant.now(), BackupFormat.write(car, categories, sampleEntries, 4, Instant.now()), car = car.uid)
         tap("Więcej")
         waitFor("Odtwórz")
         tap("Odtwórz")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("dziś, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("dziś, ", substring = true).performClick()
-        waitFor("Zastąpić obecne wpisy?")
+        waitFor("Zastąpić wpisy auta Moje auto?")
         tap("Zastąp")
         waitFor("268,13")
     }
@@ -97,7 +97,7 @@ class DataFlowTest : FlowTest() {
         app.drive.onUpload = { Thread.sleep(700) }
         tap("Zrób teraz")
         tap("Historia")
-        rule.waitUntil(5_000) { app.settings.lastBackupAt != null }
+        rule.waitUntil(5_000) { app.drive.files.isNotEmpty() }
         tap("Więcej")
         waitFor("Kopia gotowa.")
     }
@@ -175,7 +175,7 @@ class DataFlowTest : FlowTest() {
         val note = "1 wpis, Stan z telefonu, sprzed odtworzenia lub importu"
         waitFor(note)
         tap(note)
-        waitFor("Zastąpić obecne wpisy?")
+        waitFor("Zastąpić wpisy auta Moje auto?")
         tap("Zastąp")
         waitFor("240,00")
         waitGone("77,00")

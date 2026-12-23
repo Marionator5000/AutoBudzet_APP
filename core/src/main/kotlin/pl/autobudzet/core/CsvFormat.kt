@@ -24,16 +24,15 @@ data class CsvResult(val rows: List<CsvRow>, val problems: List<String>, val old
  */
 object CsvFormat {
     private const val BOM = "\uFEFF"
-    private const val CAR_ID = 1L
     private val columns = listOf(
-        "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl", "kategoria", "podkategoria", "opis", "miejsce", "wpis",
+        "auto", "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl", "kategoria", "podkategoria", "opis", "miejsce", "wpis",
         "cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja",
     )
 
     /** Z plików do wersji 0.008, w których serwis był osobnym rodzajem wpisu. */
     private val oldColumns = listOf("warsztat", "pozycje")
     private val required = listOf("rodzaj", "data", "kwota_zl")
-    private val common = setOf("rodzaj", "data", "godzina", "przebieg_km", "kwota_zl")
+    private val common = setOf("auto", "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl")
     private val ofKind = mapOf(
         "tankowanie" to common + setOf("cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja", "kategoria", "podkategoria"),
         "wydatek" to common + setOf("kategoria", "podkategoria", "opis", "miejsce", "wpis"),
@@ -45,7 +44,8 @@ object CsvFormat {
     private val anyTime = DateTimeFormatter.ofPattern("H:mm[:ss]").withResolverStyle(ResolverStyle.STRICT)
     private val shortTime = DateTimeFormatter.ofPattern("H:mm")
 
-    fun write(entries: List<Entry>, categories: List<Category>): ByteArray {
+    fun write(entries: List<Entry>, categories: List<Category>, cars: List<Car>): ByteArray {
+        val names = cars.associate { it.id to it.name }
         val byId = categories.associateBy { it.id }
         fun path(id: Long): Map<String, String?> {
             val category = byId[id]
@@ -54,7 +54,7 @@ object CsvFormat {
         }
         var group = 0
         val lines = entries.sortedWith(entryOrder).flatMap { entry ->
-            val common = mapOf("data" to entry.date.toString(), "godzina" to entry.time?.format(shortTime), "przebieg_km" to entry.odometerKm?.toString())
+            val common = mapOf("auto" to names[entry.carId], "data" to entry.date.toString(), "godzina" to entry.time?.format(shortTime), "przebieg_km" to entry.odometerKm?.toString())
             when (entry) {
                 is Refuel -> listOf(
                     common + path(BuiltInCategories.fuel(entry.fuel)) + mapOf(
@@ -77,8 +77,8 @@ object CsvFormat {
         return (BOM + table.joinToString("") { line -> line.joinToString(";", postfix = "\r\n", transform = ::quote) }).toByteArray()
     }
 
-    /** Paliwo jest z danych auta, bo w pliku go nie ma. Daty po [today] są błędem. */
-    fun read(bytes: ByteArray, fuel: FuelType, today: LocalDate): CsvResult {
+    /** Wiersze bez nazwy auta należą do [selected]. Paliwo jest z danych auta, bo w pliku go nie ma. Daty po [today] są błędem. */
+    fun read(bytes: ByteArray, cars: List<Car>, selected: Car, today: LocalDate): CsvResult {
         fun failed(problem: String) = CsvResult(emptyList(), listOf(problem))
         val text = try {
             Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix(BOM)
@@ -95,6 +95,15 @@ object CsvFormat {
         header.find { name -> header.count { it == name } > 1 }?.let { return failed("Kolumna $it jest w pliku dwa razy.") }
         required.find { it !in header }?.let { return failed("Brakuje kolumny $it.") }
 
+        // Jeden komunikat zamiast tego samego przy każdym wierszu
+        val named = mutableMapOf<String, Car>()
+        header.indexOf("auto").takeIf { it >= 0 }?.let { column -> lines.drop(1).mapNotNull { it.getOrNull(column)?.trim()?.ifEmpty { null } }.distinct() }?.forEach { name ->
+            val found = cars.filter { it.name.trim().equals(name, ignoreCase = true) }
+            if (found.isEmpty()) return failed("Nie ma auta „$name”. Dodaj je w aplikacji albo popraw nazwę w pliku.")
+            if (found.size > 1) return failed("Więcej niż jedno auto nazywa się „$name”. Zmień nazwę jednego z nich.")
+            named[name] = found.single()
+        }
+
         val rows = mutableListOf<CsvRow>()
         val problems = mutableListOf<String>()
         val groups = mutableMapOf<String, Int>()
@@ -103,7 +112,7 @@ object CsvFormat {
             try {
                 if (line.drop(header.size).any { it.isNotBlank() }) throw Problem("za dużo pól; tekst ze średnikiem musi być w cudzysłowie")
                 val values = header.zip(line.map { it.trim() }).toMap().filterValues { it.isNotEmpty() }
-                val row = row(values, fuel, today)
+                val row = row(values, values["auto"]?.let(named::getValue) ?: selected, today)
                 val group = values["wpis"]
                 val first = group?.let(groups::get)
                 if (first == null) {
@@ -124,14 +133,14 @@ object CsvFormat {
         val expense = first.entry as Expense
         val more = next.entry as Expense
         if (expense.copy(items = emptyList()) != more.copy(items = emptyList())) {
-            throw Problem("pozycje wpisu $group mają różne daty, godziny, przebiegi albo miejsca")
+            throw Problem("pozycje wpisu $group mają różne auta, daty, godziny, przebiegi albo miejsca")
         }
         return CsvRow(expense.copy(items = expense.items + more.items), first.paths + next.paths)
     }
 
     private class Problem(override val message: String) : Exception(message)
 
-    private fun row(line: Map<String, String>, fuel: FuelType, today: LocalDate): CsvRow {
+    private fun row(line: Map<String, String>, car: Car, today: LocalDate): CsvRow {
         val kind = line["rodzaj"]?.lowercase() ?: throw Problem("brakuje rodzaju")
         val used = ofKind[kind] ?: throw Problem("nieznany rodzaj „$kind”")
         line.keys.find { it !in used }?.let { throw Problem("kolumna $it nie dotyczy wpisu „$kind”") }
@@ -142,20 +151,20 @@ object CsvFormat {
         }
         val amount = number(line, "kwota_zl", 2, "nieczytelna kwota")
         return when (kind) {
-            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, fuel).copy(time = time))
+            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, car).copy(time = time))
             "wydatek" -> {
                 if (amount == null) throw Problem("brakuje kwoty")
                 val path = CategoryPath(line["kategoria"] ?: throw Problem("brakuje kategorii"), line["podkategoria"])
-                CsvRow(Expense(0, CAR_ID, date, odometer, listOf(ExpenseItem(0, amount, line["opis"])), line["miejsce"], time), listOf(path))
+                CsvRow(Expense(0, car.id, date, odometer, listOf(ExpenseItem(0, amount, line["opis"])), line["miejsce"], time), listOf(path))
             }
             else -> {
                 val items = service(line, amount)
-                CsvRow(Expense(0, CAR_ID, date, odometer, items, line["warsztat"], time), items.map { CategoryPath("Serwis i naprawy", null) })
+                CsvRow(Expense(0, car.id, date, odometer, items, line["warsztat"], time), items.map { CategoryPath("Serwis i naprawy", null) })
             }
         }
     }
 
-    private fun refuel(line: Map<String, String>, date: LocalDate, odometer: Int, amount: Long?, fuel: FuelType): Refuel {
+    private fun refuel(line: Map<String, String>, date: LocalDate, odometer: Int, amount: Long?, car: Car): Refuel {
         val typed = RefuelValues(
             number(line, "cena_za_litr", 3, "nieczytelna cena"), amount, number(line, "litry", 3, "nieczytelne litry"), null,
         )
@@ -163,7 +172,7 @@ object CsvFormat {
         if (listOfNotNull(typed.priceMilli, typed.amountGr, typed.volumeMl).size < 2) throw Problem("potrzebne są dwie wartości: cena, kwota albo litry")
         fun positive(value: Long?) = value?.takeIf { it > 0 } ?: throw Problem("cena, kwota i litry muszą być większe od zera")
         return Refuel(
-            0, CAR_ID, date, odometer, positive(values.amountGr), positive(values.priceMilli), positive(values.volumeMl), fuel, line["stacja"],
+            0, car.id, date, odometer, positive(values.amountGr), positive(values.priceMilli), positive(values.volumeMl), car.fuel, line["stacja"],
             full = yes(line, "do_pelna", default = true), missedPrevious = yes(line, "pominiete_poprzednie", default = false),
         )
     }

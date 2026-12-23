@@ -18,6 +18,8 @@ data class HistoryState(
     /** Ile wpisów ma propozycję dokładniejszej kategorii. */
     val toReview: Int = 0,
     val years: List<HistoryYear> = emptyList(),
+    /** Czyja to historia. */
+    val carId: Long? = null,
 ) {
     val isEmpty get() = current.rows.isEmpty() && earlier.isEmpty()
     val currentYear get() = years.find { it.year == current.month.year }

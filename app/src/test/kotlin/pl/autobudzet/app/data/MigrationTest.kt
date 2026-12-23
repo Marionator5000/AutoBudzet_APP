@@ -78,7 +78,7 @@ class MigrationTest {
         }
         val db = AppDatabase.open(context)
         val repo = EntryRepository(db, SettingsStore(context))
-        val snapshot = repo.snapshot()!!
+        val snapshot = repo.snapshot(1)!!
         assertEquals(Car(1, "Moje auto", FuelType.BENZYNA, 80000, "Marka", null, 2018, null, null, 50000), snapshot.car)
         assertEquals((BuiltInCategories.all + Category(12, "Dywaniki", false, parentId = 9000)).toSet(), snapshot.categories.toSet())
         fun expense(id: Long, date: LocalDate, km: Int?, vararg items: ExpenseItem) = Expense(id, 1, date, km, items.toList(), time = time)
@@ -111,11 +111,35 @@ class MigrationTest {
         val db = AppDatabase.open(context)
         val repo = EntryRepository(db, SettingsStore(context))
         val entry = Expense(7, 1, LocalDate.of(2026, 12, 3), 83790, listOf(ExpenseItem(4002, 26900, "5W30"), ExpenseItem(9001, 4030)), "U Jana", LocalTime.of(14, 18))
-        val snapshot = repo.snapshot()!!
+        val snapshot = repo.snapshot(1)!!
         assertEquals(listOf(entry) to null, snapshot.entries to snapshot.loan)
         assertEquals(BuiltInCategories.all.size + 1 to listOf(4L), snapshot.categories.size to snapshot.reminders.map { it.id })
         repo.save(Loan(1, 124500, YearMonth.of(2026, 12), 10, 3), LocalDate.of(2026, 12, 23))
         assertEquals(1 to 2, repo.loan.first()!!.added to repo.entries.first().size)
+        assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
+        db.close()
+    }
+
+    @Test fun `wersja 5 przechodzi na obecną, a jej auto zostaje pierwsze i zachowuje stan kopii`() = runBlocking {
+        createOld(5) {
+            execSQL("INSERT INTO cars VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'Marka', 'Model', 2018, 'XX 00000', 'VIN0', 50000)")
+            BuiltInCategories.all.forEach { execSQL("INSERT INTO categories VALUES (?, ?, 1, ?)", arrayOf<Any?>(it.id, it.name, it.parentId)) }
+            execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr) VALUES (7, 1, 'WYDATEK', '2026-12-03', 83790, 26900)")
+            execSQL("INSERT INTO expense_items VALUES (7, 0, 4002, 26900, '5W30')")
+            execSQL("INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')")
+            execSQL("INSERT INTO loans VALUES (1, 124500, '2026-01', 10, 60, 12)")
+        }
+        // Tak zapisywała to wersja 0.015
+        context.getSharedPreferences("ustawienia", Context.MODE_PRIVATE).edit().putLong("ostatnia-kopia", 1000).putLong("zmiany-od", 2000).putLong("numer-zmiany", 9).putBoolean("nowe-kategorie", false).commit()
+        val settings = SettingsStore(context)
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, settings)
+        val car = Car(1, "Moje auto", FuelType.BENZYNA, 80000, "Marka", "Model", 2018, "XX 00000", "VIN0", 50000, uid = "auto-1")
+        assertEquals(car, repo.car.first())
+        assertEquals(listOf(Expense(7, 1, LocalDate.of(2026, 12, 3), 83790, listOf(ExpenseItem(4002, 26900, "5W30")))), repo.entries.first())
+        assertEquals(listOf(4L) to Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, 12), repo.reminders.first().map { it.id } to repo.loan.first())
+        settings.of(car.uid).run { assertEquals(listOf(1000L, 2000L, 9L, false), listOf(lastBackupAt!!.toEpochMilli(), dirtySince!!.toEpochMilli(), changeId, reviewCategories)) }
+        assertEquals(2L, repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 0, uid = "b")))
         assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
         db.close()
     }
@@ -138,9 +162,9 @@ class MigrationTest {
              "reminders": [{"id": 4, "carId": 1, "name": "OC/AC", "date": "2027-10-27", "odometerKm": null, "repeatMonths": 12, "repeatKm": null, "notified": "EARLY"}]}
         """
         val content = (BackupFormat.read(file.toByteArray()) as ReadResult.Ok).content
-        val other = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val other = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).addCallback(AppDatabase.SEED).build()
         return try {
-            runBlocking { EntryRepository(other, SettingsStore(context)).run { replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders)); snapshot()!! } }
+            runBlocking { EntryRepository(other, SettingsStore(context)).run { restore(listOf(Snapshot(content.car, content.categories, content.entries, content.reminders))); snapshot(1)!! } }
         } finally {
             other.close()
         }

@@ -67,5 +67,5 @@ Nie pobiera danych z banku, nie liczy RRSO, nie obsługuje leasingu z wykupem an
 ## Kolejność wydań
 
 1. **0.016:** kilka aut i osobne kopie. Przebudowa bazy, więc najwięcej testów: przejście z obecnej wersji i wszystkie starsze kopie.
-2. **0.017:** dodawanie auta w trzech krokach, zakup i podział rat.
+2. **0.017:** dodawanie auta w trzech krokach, przebieg „teraz” jako punkt wyjścia dla terminów, zakup i podział rat.
 3. **0.018:** statystyki kilku aut.

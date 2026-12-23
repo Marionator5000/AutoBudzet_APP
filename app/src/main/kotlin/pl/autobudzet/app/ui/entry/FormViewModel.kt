@@ -86,9 +86,6 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
     }
 }
 
-/** Na razie jedno auto; wpisy mają już jego numer na przyszłość. */
-const val CAR_ID = 1L
-
 const val SAVE_FAILED = "Nie udało się zapisać. Sprawdź, czy w telefonie jest wolne miejsce."
 
 /** Numer wersji roboczej nowego wpisu: przy tej samej dacie i przebiegu nowy wpis jest ostatni. */

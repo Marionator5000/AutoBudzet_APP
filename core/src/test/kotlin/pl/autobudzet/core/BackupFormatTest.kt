@@ -35,7 +35,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 5"))
+        assertTrue(text().contains("\"formatVersion\": 6"))
     }
 
     @Test
@@ -44,7 +44,7 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z nowszej wersji jest rozpoznana, nawet gdy reszta wygląda inaczej`() {
-        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 6, "appVersion": 500, "auta": []}""".toByteArray()))
+        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 7, "appVersion": 500, "auta": []}""".toByteArray()))
     }
 
     @Test
@@ -74,9 +74,18 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z wersji 4 nie ma rat, a kategorie zostają bez zmian`() {
-        val old = text().replace("\"formatVersion\": 5", "\"formatVersion\": 4").replace(Regex(""",\s*"loan": \{[^}]*}"""), "")
+        val old = text().replace("\"formatVersion\": 6", "\"formatVersion\": 4").replace(Regex(""",\s*"loan": \{[^}]*}"""), "")
         assertEquals(false, old.contains("loan"))
         assertEquals(ReadResult.Ok(content.copy(loan = null)), BackupFormat.read(old.toByteArray()))
+    }
+
+    @Test
+    fun `numer auta wraca z kopii, a starsza kopia należy do pierwszego auta`() {
+        val other = content.copy(car = content.car.copy(uid = "abc"))
+        assertEquals(ReadResult.Ok(other), BackupFormat.read(write(other)))
+        val old = write(other).decodeToString().replace("\"formatVersion\": 6", "\"formatVersion\": 5").replace(Regex(""",\s*"uid": "abc""""), "")
+        assertEquals(false, old.contains("uid"))
+        assertEquals(ReadResult.Ok(content), BackupFormat.read(old.toByteArray()))
     }
 
     @Test
@@ -86,6 +95,7 @@ class BackupFormatTest {
         assertEquals(ReadResult.Damaged, BackupFormat.read(ByteArray(0)))
         assertEquals(ReadResult.Damaged, BackupFormat.read("""{"proba":"AutoBudżet 0.001"}""".toByteArray()))
         assertEquals(ReadResult.Damaged, BackupFormat.read(text().replace("BENZYNA", "WODA").toByteArray()))
+        assertEquals(ReadResult.Damaged, BackupFormat.read(text().replace("auto-1", "../auto").toByteArray()))
         assertEquals(ReadResult.Damaged, BackupFormat.read(text().replace("2026-12-21", "2026-13-41").toByteArray()))
     }
 }
