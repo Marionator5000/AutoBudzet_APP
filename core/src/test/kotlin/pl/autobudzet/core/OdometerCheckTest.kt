@@ -22,11 +22,11 @@ class OdometerCheckTest {
     fun `wpis wstecz niższy niż poprzedni`() = assertEquals(OdometerWarning.BelowPrevious(83056), check(82000, "11-20"))
 
     @Test
-    fun `wpis wstecz między sąsiednimi`() = assertNull(check(83300, "11-20"))
+    fun `poprawny wpis wstecz mówi, z jak dawna jest`() = assertEquals(OdometerWarning.Old(381), check(83300, "11-20"))
 
     @Test
     fun `drugi wpis tego samego dnia może być przed istniejącym albo po nim`() {
-        assertNull(check(83600, "11-29"))
+        assertEquals(OdometerWarning.Old(81), check(83600, "11-29"))
         assertNull(check(83700, "11-29"))
     }
 
@@ -47,4 +47,34 @@ class OdometerCheckTest {
         assertEquals("przed istniejącym z tego dnia", 83056, previous(83600, "11-29"))
         assertNull(previous(100, "10-01"))
     }
+
+    @Test
+    fun `za duży przebieg to ponad 1000 km i ponad dwa razy zwykłe tempo`() {
+        // Bez 14 dni danych zakłada 50 km dziennie
+        val fresh = listOf(refuel(1, "12-01", 80000))
+        fun check(km: Int, date: String) = OdometerCheck.check(km, day(date), null, fresh)
+        assertEquals(OdometerWarning.TooFar(drivenKm = 1500, days = 3), check(81500, "12-04"))
+        assertNull("urlop z jednym bakiem", check(80700, "12-04"))
+        assertNull("miesiąc jazdy", check(81400, "12-31"))
+        assertEquals("brakująca lub dodatkowa cyfra", OdometerWarning.TooFar(720100, 1), check(800100, "12-02"))
+    }
+
+    @Test
+    fun `zwykłe tempo liczy się z ostatnich 90 dni`() {
+        // 100 km dziennie przez 30 dni: 20 dni przerwy to do 4000 km
+        val busy = listOf(refuel(1, "10-01", 80000), refuel(2, "10-31", 83000))
+        assertNull(OdometerCheck.check(86900, day("11-20"), null, busy))
+        assertEquals(OdometerWarning.TooFar(4100, 20), OdometerCheck.check(87100, day("11-20"), null, busy))
+    }
+
+    @Test
+    fun `pierwszy wpis porównuje się z przebiegiem z danych auta`() {
+        assertEquals(OdometerWarning.BelowStart(80000), OdometerCheck.check(8010, day("12-21"), null, emptyList(), startKm = 80000))
+        assertNull(OdometerCheck.check(80100, day("12-21"), null, emptyList(), startKm = 80000))
+        assertNull("po pierwszym odczycie dane auta nie mają znaczenia", OdometerCheck.check(84320, day("12-21"), null, entries, startKm = 90000))
+    }
+
+    @Test
+    fun `błąd jest ważniejszy niż informacja o dawnym wpisie`() =
+        assertEquals(OdometerWarning.BelowPrevious(83056), check(82000, "11-20"))
 }
