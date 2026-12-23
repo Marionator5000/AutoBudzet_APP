@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.superpowers/
+
+# Nigdy w repozytorium: klucz podpisu i hasła
+*.jks
+*.keystore
+*.p12
+*.pem
+haslo*.txt
