@@ -104,4 +104,29 @@ class AppFlowTest {
         waitFor("35,00 zł")
         rule.onNodeWithText("Winiety").assertIsDisplayed()
     }
+
+    @Test fun `z Więcej można dojść do kategorii i danych auta i wrócić`() {
+        setUpCar()
+        tap("Więcej")
+        waitFor("Kategorie wydatków")
+        rule.photo("wiecej")
+        tap("Kategorie wydatków")
+        waitFor("Dodaj kategorię")
+        tap("Dodaj kategorię")
+        waitFor("Nowa kategoria")
+        type("Nazwa kategorii", "Winiety")
+        tap("Dodaj")
+        waitFor("Winiety")
+        rule.photo("kategorie")
+        tap("Usuń")
+        waitGone("Winiety")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Dane auta")
+        tap("Dane auta")
+        waitFor("80000")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Kategorie wydatków")
+        tap("Historia")
+        waitFor("Dodaj wpis")
+    }
 }
