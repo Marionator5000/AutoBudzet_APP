@@ -5,6 +5,7 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 composeBom = "2026.12.00"
 activity = "1.13.1"
+lifecycle = "2.11.1"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 room = "2.8.5"
@@ -37,6 +38,8 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 
 [plugins]

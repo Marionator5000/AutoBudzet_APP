@@ -3,18 +3,16 @@ package pl.autobudzet.app.ui.start
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,18 +32,24 @@ import pl.autobudzet.app.drive.DriveException
 import pl.autobudzet.app.drive.DriveProbe
 import pl.autobudzet.app.drive.checkDrive
 import pl.autobudzet.app.drive.googleDrive
+import pl.autobudzet.app.ui.more.UpdateBanner
+import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.update.UpdateState
+import pl.autobudzet.app.update.UpdateViewModel
 import pl.autobudzet.core.BackupKind
 import java.time.LocalDateTime
 
 /** Jedyny ekran wersji 0.001: sprawdza połączenie z Dyskiem, zanim powstanie reszta aplikacji. */
 @Composable
-fun DriveProbeScreen() {
+fun DriveProbeScreen(updates: UpdateViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val auth = remember { DriveAuth(context) }
     val drive = remember { googleDrive() }
     val probe = remember { DriveProbe(context.applicationContext) }
     val log by probe.log.collectAsState()
+    val update by updates.state.collectAsState()
     var busy by remember { mutableStateOf(false) }
 
     fun work(block: suspend () -> Unit) {
@@ -63,20 +67,21 @@ fun DriveProbeScreen() {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { work { check() } }
 
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         Text("AutoBudżet ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineMedium)
+        UpdateBanner(updates)
         Text("Wersja próbna. Sprawdza tylko, czy kopia na Dysku Google będzie działać. Zostaw ją zainstalowaną na 8 dni.")
-        val wide = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        Button({
+        val wide = Modifier.fillMaxWidth()
+        PillButton("1. Połącz z Dyskiem", {
             work {
                 val result = auth.token()
                 val intent = (result as? AuthResult.NeedsConsent)?.intent
                 if (intent != null) consent.launch(IntentSenderRequest.Builder(intent.intentSender).build()) else check()
             }
-        }, wide, enabled = !busy) { Text("1. Połącz z Dyskiem") }
-        OutlinedButton({
+        }, wide, enabled = !busy)
+        PillButton("2. Wyślij próbny plik", {
             work {
                 val result = when (val token = auth.token()) {
                     is AuthResult.Token -> try {
@@ -90,8 +95,15 @@ fun DriveProbeScreen() {
                 }
                 probe.add("wysyłanie", result)
             }
-        }, wide, enabled = !busy) { Text("2. Wyślij próbny plik") }
-        OutlinedButton({ probe.checkInBackgroundNow() }, wide) { Text("3. Sprawdź połączenie w tle") }
+        }, wide, primary = false, enabled = !busy)
+        PillButton("3. Sprawdź połączenie w tle", probe::checkInBackgroundNow, wide, primary = false)
+        PillButton("Sprawdź aktualizacje", updates::checkNow, wide, primary = false)
+        when (update) {
+            UpdateState.Checking -> Text("Sprawdzam…")
+            UpdateState.UpToDate -> Text("Masz najnowszą wersję.")
+            UpdateState.CheckFailed -> Text("Nie udało się sprawdzić. Sprawdź internet.")
+            else -> Unit
+        }
         Text("Dziennik", style = MaterialTheme.typography.titleMedium)
         if (log.isEmpty()) Text("Jeszcze pusto.")
         log.forEach { Text(it) }

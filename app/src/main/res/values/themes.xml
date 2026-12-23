@@ -1,3 +1,5 @@
 <resources>
-    <style name="Theme.AutoBudzet" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.AutoBudzet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
 </resources>

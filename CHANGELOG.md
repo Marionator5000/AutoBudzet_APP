@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.002
+
+- Aplikacja sama znajduje nowe wersje, pobiera je i instaluje po jednym dotknięciu.
+- Kopie trafiają do folderu „AutoBudżet_APP”.
+- Nowy wygląd, także w trybie ciemnym.
+
 ## 0.001
 
 Wersja próbna. Sprawdza tylko, czy kopia na Dysku Google będzie działać.

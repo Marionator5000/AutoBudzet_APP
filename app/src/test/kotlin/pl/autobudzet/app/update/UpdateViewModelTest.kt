@@ -1,0 +1,143 @@
+package pl.autobudzet.app.update
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import pl.autobudzet.app.data.SettingsStore
+import java.io.File
+import java.time.Instant
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class UpdateViewModelTest {
+    private val settings = SettingsStore(ApplicationProvider.getApplicationContext<Context>())
+    private val release = Release(2, "- nowość", "https://x/plik.apk", "abc")
+    private var result: CheckResult = CheckResult.Newer(release)
+    private var checks = 0
+    private var downloads = 0
+    private var file: File? = File("plik.apk")
+    private var downloadGate = CompletableDeferred(Unit)
+    private val installer = object : ApkInstaller {
+        var allowed = true
+        var installed: File? = null
+        var error: String? = null
+        val gate = CompletableDeferred<Unit>()
+        override fun isAllowed() = allowed
+        override suspend fun install(apk: File): String? {
+            installed = apk
+            if (error == null) gate.await()
+            return error
+        }
+    }
+    private val now = Instant.parse("2026-12-23T08:00:00Z")
+
+    private fun viewModel() = UpdateViewModel(
+        check = { checks++; result }, download = { downloads++; downloadGate.await(); file }, installer, settings, now = { now },
+    )
+
+    @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun reset() = Dispatchers.resetMain()
+
+    @Test fun `po starcie sam znajduje nową wersję`() {
+        val model = viewModel()
+        model.checkIfDue()
+        assertEquals(UpdateState.Available(release), model.state.value)
+    }
+
+    @Test fun `znaleziona, ale niezainstalowana wersja pokazuje się przy każdym starcie`() {
+        viewModel().checkIfDue()
+        val next = viewModel()
+        next.checkIfDue()
+        assertEquals(UpdateState.Available(release), next.state.value)
+    }
+
+    @Test fun `gdy wersja jest aktualna, nie pyta GitHuba od razu ponownie`() {
+        result = CheckResult.UpToDate
+        viewModel().checkIfDue()
+        viewModel().checkIfDue()
+        assertEquals(1, checks)
+        assertEquals(now, settings.lastUpdateCheck)
+    }
+
+    @Test fun `po nieudanym sprawdzeniu próbuje przy następnym starcie i nie zawraca głowy`() {
+        result = CheckResult.Failed
+        val model = viewModel()
+        model.checkIfDue()
+        assertEquals(UpdateState.Idle, model.state.value)
+        assertNull(settings.lastUpdateCheck)
+    }
+
+    @Test fun `sprawdzenie na żądanie zawsze mówi, co się stało`() {
+        result = CheckResult.UpToDate
+        val model = viewModel()
+        model.checkNow()
+        assertEquals(UpdateState.UpToDate, model.state.value)
+        result = CheckResult.Failed
+        model.checkNow()
+        assertEquals(UpdateState.CheckFailed, model.state.value)
+    }
+
+    @Test fun `jedno dotknięcie pobiera i instaluje`() {
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(file, installer.installed)
+        assertEquals(UpdateState.Installing(release), model.state.value)
+    }
+
+    @Test fun `podwójne dotknięcie pobiera raz`() {
+        downloadGate = CompletableDeferred()
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(UpdateState.Downloading(release), model.state.value)
+        model.update()
+        assertEquals(1, downloads)
+    }
+
+    @Test fun `bez zgody na instalowanie najpierw o nią prosi, potem rusza dalej`() {
+        installer.allowed = false
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(UpdateState.NeedsPermission(release), model.state.value)
+        assertEquals(0, downloads)
+        installer.allowed = true
+        model.permissionMayHaveChanged()
+        assertEquals(UpdateState.Installing(release), model.state.value)
+    }
+
+    @Test fun `powrót z ustawień bez zgody nic nie robi`() {
+        installer.allowed = false
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        model.permissionMayHaveChanged()
+        assertEquals(UpdateState.NeedsPermission(release), model.state.value)
+    }
+
+    @Test fun `nieudane pobieranie i instalacja podają powód i dają spróbować ponownie`() {
+        file = null
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertEquals(UpdateState.Failed(release, "Nie udało się pobrać aktualizacji. Sprawdź internet."), model.state.value)
+        file = File("plik.apk")
+        installer.error = "Za mało miejsca w telefonie."
+        model.update()
+        assertEquals(UpdateState.Failed(release, "Za mało miejsca w telefonie."), model.state.value)
+    }
+}
