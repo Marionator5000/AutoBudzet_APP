@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 val appVersionCode = Properties()
@@ -63,6 +64,11 @@ android {
     }
 }
 
+// Schemat bazy w repozytorium: na nim opierają się testy przejścia na nowsze wersje
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))
@@ -75,6 +81,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.auth)
     implementation(libs.work.runtime)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

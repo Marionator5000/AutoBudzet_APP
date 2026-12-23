@@ -26,9 +26,9 @@ class DriveApiTest {
     private fun upload(name: String = "kopia.json", kind: BackupKind = BackupKind.DZIENNA) =
         runBlocking { api.upload("token", name, kind, "zażółć".toByteArray()) }
 
-    @Test fun `tworzy folder AutoBudżet, gdy go nie ma`() {
+    @Test fun `tworzy folder AutoBudżet_APP, gdy go nie ma`() {
         upload()
-        assertEquals(listOf("AutoBudżet"), drive.folders.map { it.name })
+        assertEquals(listOf("AutoBudżet_APP"), drive.folders.map { it.name })
         assertEquals(drive.folders.single().id, drive.files.single().parent)
     }
 

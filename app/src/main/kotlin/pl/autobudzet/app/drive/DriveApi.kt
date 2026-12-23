@@ -133,7 +133,7 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     }
 
     companion object {
-        const val FOLDER = "AutoBudżet"
+        const val FOLDER = "AutoBudżet_APP"
         private const val FOLDER_TYPE = "application/vnd.google-apps.folder"
         private const val FILE_FIELDS = "id,name,createdTime,md5Checksum,appProperties"
     }

@@ -101,7 +101,7 @@ Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pY
 
 ## 8. Kopia na Dysku Google
 
-- Folder „AutoBudżet”, automatycznie raz dziennie, jeśli coś się zmieniło. Zostaje 10 ostatnich kopii.
+- Folder „AutoBudżet_APP”, automatycznie raz dziennie, jeśli coś się zmieniło. Zostaje 10 ostatnich kopii.
 - Przycisk „Zrób kopię teraz” jest potrzebny do testów i przed zmianą telefonu **(moja decyzja)**.
 - Osobna kopia powstaje przed każdą aktualizacją; zostają 3 ostatnie i nie wypychają kopii codziennych **(moja decyzja)**.
 - Kopia zawiera wszystko poza zdjęciami paragonów.
