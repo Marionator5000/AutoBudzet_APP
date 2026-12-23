@@ -74,6 +74,25 @@ fun Reminder.status(mileage: Mileage?, today: LocalDate): ReminderStatus {
     )
 }
 
+/** „Olej i filtr za 6 dni”, „Przegląd dziś”, „OC/AC: 3 dni po terminie”. */
+fun ReminderStatus.headline(): String {
+    val name = reminder.name
+    val byKm = kmLeft != null && (daysLeft == null || estimated)
+    return when {
+        daysLeft != null && daysLeft < 0 -> "$name: ${plural(-daysLeft, "dzień", "dni", "dni")} po terminie"
+        kmLeft != null && kmLeft < 0 -> "$name: ${Numbers.km(-kmLeft)} km po terminie"
+        kmLeft == 0 -> "$name teraz"
+        daysLeft == 0 -> "$name dziś"
+        byKm -> "$name za ${Numbers.km(kmLeft)} km"
+        daysLeft == 1 -> "$name jutro"
+        daysLeft != null -> "$name za ${plural(daysLeft, "dzień", "dni", "dni")}"
+        else -> name
+    }
+}
+
+/** „3.12.2027 lub 98 790 km” */
+fun Reminder.whenText(): String = listOfNotNull(date?.let(Dates::full), odometerKm?.let { "${Numbers.km(it)} km" }).joinToString(" lub ")
+
 fun sortReminders(list: List<ReminderStatus>): List<ReminderStatus> =
     list.sortedWith(compareBy<ReminderStatus> { !it.overdue }.thenBy { it.daysLeft ?: Int.MAX_VALUE }.thenBy { it.kmLeft ?: Int.MAX_VALUE }.thenBy { it.reminder.name })
 

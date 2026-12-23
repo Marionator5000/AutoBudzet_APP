@@ -8,6 +8,7 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.ReminderStage
 import java.time.Instant
 import java.util.Locale
 
@@ -35,6 +36,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     }
 
     suspend fun save(reminder: Reminder): Long = changing { dao.save(reminder.toRow()) }
+
+    suspend fun markNotified(id: Long, stage: ReminderStage) = changing { dao.markNotified(id, stage.name) }
 
     suspend fun deleteReminder(id: Long) = changing { dao.deleteReminder(id) }
 

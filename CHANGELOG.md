@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.007
+
+- Zakładka „Terminy”: przegląd, OC/AC, olej, opony, rozrząd i własne, według daty, przebiegu albo obu naraz.
+- Przewidywany przebieg liczony z Twojego tempa jazdy.
+- Powiadomienia o 9:00: 7 dni albo 300 km wcześniej i drugi raz w dniu terminu.
+- „Zrobione” ustawia następny termin i proponuje wpis do historii.
+- Kopia na Dysku obejmuje też terminy.
+
 ## 0.006
 
 - Zakładka „Statystyki”: miesiąc, rok albo dowolny zakres dat.

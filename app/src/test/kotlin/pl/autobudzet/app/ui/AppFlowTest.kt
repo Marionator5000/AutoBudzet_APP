@@ -1,8 +1,10 @@
 package pl.autobudzet.app.ui
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -14,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,6 +32,7 @@ import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Reminder
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -449,5 +455,44 @@ class AppFlowTest {
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Dodaj termin")
         assertEquals("następny termin: od planowanego przebiegu", 1, rule.countText("${LocalDate.now().plusMonths(12).let(Dates::full)} lub 110 000 km"))
+    }
+
+    private val notifications get() = shadowOf(app.getSystemService(NotificationManager::class.java))
+
+    /** Dodaje termin z datą na jutro; kalendarza systemu nie da się tu wyklikać, więc prosto do bazy. */
+    private fun addTomorrow() = runBlocking {
+        app.repository.save(Reminder(0, 1, "Przegląd", LocalDate.now().plusDays(1), null, 12, null))
+        app.dailyCheck.run()
+    }
+
+    @Test fun `powiadomienie otwiera Terminy, ale nie zabiera niezapisanego wpisu`() {
+        setUpCar()
+        addTomorrow()
+        val notification = notifications.allNotifications.single()
+        assertEquals("Przegląd jutro", shadowOf(notification).contentTitle)
+        add("Tankowanie")
+        type("Przebieg, km", "80100")
+        val intent = shadowOf(notification.contentIntent).savedIntent
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent) }
+        rule.waitForIdle()
+        assertEquals("formularz zostaje", 1, rule.countText("Nowy wpis"))
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Odrzucić zmiany?")
+        tap("Odrzuć")
+        waitFor("Dodaj termin")
+    }
+
+    @Test fun `wyłączone powiadomienia są widoczne na liście terminów`() {
+        setUpCar()
+        addTomorrow()
+        notifications.setNotificationsEnabled(false)
+        tap("Terminy")
+        waitFor("Powiadomienia są wyłączone")
+        rule.photo("terminy-bez-powiadomien")
+        tap("Włącz powiadomienia")
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)
+        notifications.setNotificationsEnabled(true)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        waitGone("Powiadomienia są wyłączone")
     }
 }

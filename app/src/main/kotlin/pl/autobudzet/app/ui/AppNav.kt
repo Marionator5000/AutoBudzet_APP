@@ -17,7 +17,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import pl.autobudzet.app.daily.Notifications
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.AutoBudzetApp
 import pl.autobudzet.app.ui.entry.EntryKind
@@ -95,6 +97,14 @@ fun AppNav(app: AutoBudzetApp) {
         nav.currentBackStackEntryFlow.collect { entry ->
             app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
+        }
+    }
+    LaunchedEffect(nav) {
+        app.openFromNotification.filterNotNull().collect {
+            // Otwarty formularz może mieć niezapisaną treść, więc powiadomienie czeka, aż się zamknie
+            app.formOpen.first { open -> !open }
+            app.openFromNotification.value = null
+            if (it == Notifications.REMINDERS) nav.openTab(AppTab.REMINDERS)
         }
     }
     val quick by remember {

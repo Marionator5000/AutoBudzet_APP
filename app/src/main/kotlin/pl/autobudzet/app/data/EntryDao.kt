@@ -36,6 +36,10 @@ abstract class EntryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun save(reminder: ReminderRow): Long
 
+    /** Tylko to jedno pole, żeby nie nadpisać terminu poprawianego w tej samej chwili. */
+    @Query("UPDATE reminders SET notified = :stage WHERE id = :id")
+    abstract suspend fun markNotified(id: Long, stage: String)
+
     @Query("DELETE FROM reminders WHERE id = :id")
     abstract suspend fun deleteReminder(id: Long)
 

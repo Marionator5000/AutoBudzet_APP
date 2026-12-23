@@ -45,6 +45,7 @@ import pl.autobudzet.core.ReminderStatus
 import pl.autobudzet.core.estimateMileage
 import pl.autobudzet.core.sortReminders
 import pl.autobudzet.core.status
+import pl.autobudzet.core.whenText
 import java.time.LocalDate
 
 data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus>)
@@ -73,6 +74,7 @@ fun RemindersScreen(state: RemindersUiState?, add: AddMenu, onTab: (AppTab) -> U
                         color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
                     )
                 }
+                if (state.list.isNotEmpty()) NotificationsOff(Modifier.padding(bottom = 14.dp))
                 state.list.forEach { ReminderRow(it) { onOpen(it.reminder.id) } }
                 PillButton("Dodaj termin", { onOpen(null) }, Modifier.padding(top = 20.dp), primary = false, minHeight = 52.dp, icon = AppIcons.Plus)
             }
@@ -108,7 +110,7 @@ private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
 /** „3.12.2027 lub 98 790 km”, a dla samego przebiegu także „za 5 680 km”. */
 private fun details(status: ReminderStatus): String {
     val left = status.kmLeft?.takeIf { it > 0 && status.reminder.date == null }
-    return describe(status.reminder) + left?.let { ", za ${Numbers.km(it)} km" }.orEmpty()
+    return status.reminder.whenText() + left?.let { ", za ${Numbers.km(it)} km" }.orEmpty()
 }
 
 /** Duża liczba i jej jednostka; null, gdy nie ma żadnego odczytu licznika. */

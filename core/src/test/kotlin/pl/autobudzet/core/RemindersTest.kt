@@ -103,4 +103,20 @@ class RemindersTest {
         assertEquals(LocalDate.of(2027, 2, 28), reminder(LocalDate.of(2027, 1, 31), months = 1).next(LocalDate.of(2027, 1, 31), null)?.date)
         assertNull(reminder(today, 90000).next(today, 84400))
     }
+
+    // Treść powiadomienia
+
+    @Test
+    fun `nagłówek mówi, ile zostało`() {
+        fun headline(date: LocalDate? = null, km: Int? = null) = reminder(date, km).copy(name = "Olej").at().headline()
+        assertEquals("Olej za 6 dni", headline(today.plusDays(6)))
+        assertEquals("Olej jutro", headline(today.plusDays(1)))
+        assertEquals("Olej dziś", headline(today))
+        assertEquals("Olej: 1 dzień po terminie", headline(today.minusDays(1)))
+        assertEquals("Olej: 3 dni po terminie", headline(today.minusDays(3)))
+        assertEquals("Olej za 250 km", headline(today.plusDays(90), 84640))
+        assertEquals("Olej za 5 dni", headline(today.plusDays(5), 84680))
+        assertEquals("Olej: 1 200 km po terminie", headline(today.plusDays(90), 83190))
+        assertEquals("Olej teraz", headline(km = 84390))
+    }
 }

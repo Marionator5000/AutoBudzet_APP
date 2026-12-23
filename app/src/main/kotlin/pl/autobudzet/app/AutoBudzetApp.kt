@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import pl.autobudzet.app.daily.DailyCheck
+import pl.autobudzet.app.daily.DailyWorker
+import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.app.data.AppDatabase
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.EntryTrash
@@ -35,6 +38,10 @@ open class AutoBudzetApp : Application() {
     /** Czy na ekranie jest formularz albo import, którego aktualizacja nie może przerwać. */
     val formOpen = MutableStateFlow(false)
     val backups by lazy { createBackups() }
+    val dailyCheck by lazy { DailyCheck(repository, settings, Notifications(this)::show) }
+
+    /** Ekran wskazany przez dotknięte powiadomienie. */
+    val openFromNotification = MutableStateFlow<String?>(null)
     private val driveAuth by lazy { DriveAuth(this) }
 
     override fun onCreate() {
@@ -42,7 +49,10 @@ open class AutoBudzetApp : Application() {
         scheduleWork()
     }
 
-    protected open fun scheduleWork() = BackupWorker.schedule(this)
+    protected open fun scheduleWork() {
+        BackupWorker.schedule(this)
+        DailyWorker.schedule(this)
+    }
 
     open suspend fun driveToken(): AuthResult = driveAuth.token()
 

@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
+import java.time.LocalDate
 
 /** Drobne informacje spoza bazy: co czeka na kopię i kiedy ostatnio coś sprawdzano. */
 class SettingsStore(context: Context) {
@@ -29,6 +30,11 @@ class SettingsStore(context: Context) {
         get() = instant(UPDATE)
         set(value) = write { putLong(UPDATE, value?.toEpochMilli() ?: 0) }
 
+    /** Dzień ostatniego sprawdzenia terminów. */
+    var lastDailyCheck: LocalDate?
+        get() = prefs.getString(DAILY, null)?.let(LocalDate::parse)
+        set(value) = write { putString(DAILY, value?.toString()) }
+
     @Synchronized
     fun markChanged(at: Instant) = write {
         putLong(CHANGE, changeId + 1)
@@ -52,6 +58,7 @@ class SettingsStore(context: Context) {
     private companion object {
         const val DIRTY = "zmiany-od"
         const val BACKUP = "ostatnia-kopia"
+        const val DAILY = "sprawdzenie-terminow"
         const val CHANGE = "numer-zmiany"
         const val CONSENT = "dysk-wymaga-zgody"
         const val UPDATE = "ostatnie-sprawdzenie-wersji"

@@ -26,9 +26,7 @@ import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.FutureDateField
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
-import pl.autobudzet.core.Dates
-import pl.autobudzet.core.Numbers
-import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.whenText
 import java.time.LocalDate
 
 /** Nowy termin ([isNew]) albo poprawianie istniejącego. */
@@ -79,11 +77,7 @@ fun ReminderScreen(
         Question("Usunąć ten termin?", "Wpisy w historii zostaną.", "Usuń", "Anuluj", onYes = { deleting = false; model.delete() }) { deleting = false }
     }
     state.done?.let { done ->
-        val what = done.next?.let { "Następny termin: ${describe(it)}." } ?: "Ten termin się nie powtarza, więc zniknął z listy."
+        val what = done.next?.let { "Następny termin: ${it.whenText()}." } ?: "Ten termin się nie powtarza, więc zniknął z listy."
         Question("Dodać wpis do historii?", what, "Dodaj wpis", "Nie teraz", onYes = { onAddEntry(done) }, onNo = onLeave)
     }
 }
-
-/** „3.12.2027 lub 98 790 km” */
-fun describe(reminder: Reminder): String =
-    listOfNotNull(reminder.date?.let(Dates::full), reminder.odometerKm?.let { "${Numbers.km(it)} km" }).joinToString(" lub ")
