@@ -15,3 +15,62 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 7 | Powiadomienie o za dużym lub za małym wpisanym przebiegu | Ostrzeżenie pod polem w trakcie wpisywania i pytanie przed zapisem. „Za duży” to więcej niż 1000 km i więcej niż dwa razy Twoje zwykłe tempo od ostatniego wpisu | 2 | ✅ 0.005 |
 | 8 | Ostrzeżenie, gdy wpisywany przebieg jest dawny, np. sprzed 500 km | „Ten przebieg jest sprzed 500 km. Sprawdź, czy data też jest z tamtego dnia.” Pokazuje się także przy poprawnym wpisie wstecz, ale wtedy nie pyta przed zapisem | 2 | ✅ 0.005 |
 | 9 | Godziny w arkuszu CSV | Kolumna „godzina” w pliku, zapamiętywana także przy nowych wpisach z dzisiejszą datą. W samej aplikacji godzina na razie nie jest pokazywana | 3 | ✅ 0.008 |
+| 10 | Nowy podział na kategorie, z dwoma poziomami | 8 kategorii i „Inne”, a w każdej opcjonalna podkategoria. Szczegóły w części „Uwaga 10” poniżej | do ustalenia | ⬜ |
+| 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | do ustalenia, razem z 10 | ⬜ |
+
+## Uwaga 10: kategorie
+
+### Podział podany przez właściciela
+
+| Kategoria | Co wchodzi |
+|---|---|
+| **1. Paliwo i ładowanie** | benzyna, diesel, LPG, prąd |
+| **2. Zakup i finansowanie** | cena auta, wpłata własna, raty kredytu lub leasingu, prowizje, PCC |
+| **3. Ubezpieczenie i formalności** | OC, AC, assistance, NNW, badanie techniczne, rejestracja, tablice |
+| **4. Serwis i naprawy** | przegląd okresowy, wymiana oleju, filtry, klocki, akumulator, naprawy, diagnostyka |
+| **5. Opony i koła** | zakup opon i felg, wymiana sezonowa, wyważanie, przechowywanie, łatanie |
+| **6. Eksploatacja i czystość** | płyn do spryskiwaczy, AdBlue, wycieraczki, żarówki, myjnia, kosmetyki |
+| **7. Parkingi i opłaty drogowe** | parking, abonament, autostrady, winiety, promy, mandaty |
+| **8. Akcesoria i wyposażenie** | dywaniki, uchwyt na telefon, bagażnik, fotelik, kamera |
+
+Do tego „Inne” jako awaryjny worek. Jeśli zacznie się zapełniać, brakuje jakiejś kategorii.
+
+**Sporne przypadki**
+
+- **Przegląd:** to dwie różne rzeczy. Obowiązkowe badanie techniczne na stacji kontroli to kategoria 3, a przegląd serwisowy u mechanika to 4. W aplikacji nazwy „Badanie techniczne” i „Przegląd serwisowy”, bo samo „przegląd” będzie się mylić.
+- **Serwis czy eksploatacja:** jeśli rzecz zwykle uzupełnia się lub wymienia samemu, bez narzędzi, to 6. Jeśli dotyczy mechaniki auta, to 4, nawet gdy olej wymienia się samodzielnie.
+- **Eksploatacja czy akcesoria:** to, co się zużywa, to 6. To, co zostaje w aucie na dłużej, to 8.
+- **Opony:** zakup i wymiana są razem, więc od razu widać pełny koszt opon.
+
+**Dwa poziomy:** kategoria i opcjonalna podkategoria, np. „Opony i koła → Wymiana sezonowa”. Wydatek dodaje się szybko, a szczegóły zostają dla chętnych.
+
+### Do ustalenia przed budową (propozycje)
+
+1. **Kolejność.** Kategorie przed ratami, bo raty i wpłaty należą do kategorii 2. Odwrotna kolejność oznacza dwie przebudowy bazy.
+2. **Serwis z kilkoma pozycjami.** Na jednej fakturze może być olej (4) i wymiana opon (5). Propozycja: kategorię ma każda pozycja, a nie cały wpis.
+3. **Tankowanie, wydatek i serwis** zostają trzema formularzami. Zmienia się to, do której kategorii trafia koszt w statystykach.
+4. **Własne kategorie** zostają. Użytkownik może też dodać własną podkategorię.
+5. **Koszt kilometra „z zakupem”** to wszystko razem z kategorią 2, a „jazda” to wszystko bez niej.
+6. **Terminy:** wzór „Przegląd” zmienia nazwę na „Badanie techniczne”, a obok powstaje „Przegląd serwisowy”.
+
+### Dokąd przejdą dotychczasowe wpisy (propozycja)
+
+| Teraz | Po zmianie |
+|---|---|
+| Tankowanie | 1 |
+| OC/AC | 3 → OC i AC |
+| Przegląd | 3 → Badanie techniczne |
+| Opony | 5, bez podkategorii |
+| Myjnia | 6 → Myjnia |
+| Parking, Autostrady, Mandaty | 7 → podkategoria o tej samej nazwie |
+| Serwis | 4, a pozycje o oponach 5 |
+| Inne i własne kategorie | według nazwy i opisu, z podglądem do zatwierdzenia; reszta zostaje w „Inne” |
+
+Przed zamianą aplikacja robi kopię, a żaden wpis nie zmienia kwoty, daty ani przebiegu.
+
+## Uwaga 11: podpowiedzi kategorii (propozycja)
+
+- Działa w telefonie, bez internetu: lista słów dla każdej podkategorii i Twoje wcześniejsze wpisy, które mają pierwszeństwo.
+- To tylko propozycja do dotknięcia. Aplikacja nigdy nie zmienia kategorii sama.
+- Gdy słowo pasuje do dwóch miejsc, pokazuje oba z wyjaśnieniem, np. „przegląd”: „Badanie techniczne (stacja kontroli)” i „Przegląd serwisowy (mechanik)”.
+- Gdy nic nie pasuje, proponuje „Inne”.
