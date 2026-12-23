@@ -23,7 +23,9 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 15 | Nie widać godziny wpisu | Pole „Godzina” w każdym formularzu i godzina w historii. Dziś podpowiada się bieżąca, przy innym dniu zostaje pusta | od razu | ✅ 0.011 |
 | 16 | Na górze „Tankowanie” i ikona aparatu zamiast „Nowy wpis” | Tytuł mówi, co się dodaje, a zakładki do przełączania znikają. Aparat dojdzie razem ze skanowaniem | od razu, aparat w etapie 4 | 🔨 |
 | 17 | Skanowanie jednym ciągiem | Najpierw licznik, zatwierdzenie, od razu paragon, zatwierdzenie i pola się wypełniają. Zdjęcia się nie zapisują | 4 | ⬜ |
-| 18 | Wygląd nie do końca się podoba | 9 odmian obecnego stylu do wyboru na planszy z makietami | przed etapem 4 | 🔨 |
+| 18 | Wygląd nie do końca się podoba | Wybrane połączenie odmian 7 i 9: kolorowe ikony kategorii i zakładki na dole. Makiety na stronie „Nowy wygląd” | przed etapem 4 | 🔨 |
+| 19 | Na górze auto, które jest wybrane | Nazwa auta i przebieg nad każdą z czterech zakładek; dotknięcie otwiera „Dane auta”. Na razie jest jedno auto, więc bez przełączania | razem z 18 | ⬜ |
+| 20 | Na razie bez trybu ciemnego | Aplikacja jest zawsze jasna, a wybór „Wygląd” z uwagi 14 znika | razem z 18 | ⬜ |
 
 ## Uwaga 10: kategorie
 
