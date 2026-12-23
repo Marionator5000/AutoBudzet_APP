@@ -7,11 +7,12 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Reminder
 import java.time.Instant
 import java.util.Locale
 
 /** Wszystko, co trafia do kopii. */
-data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>)
+data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>, val reminders: List<Reminder> = emptyList())
 
 class EntryRepository(db: AppDatabase, private val settings: SettingsStore, private val now: () -> Instant = Instant::now) {
     private val dao = db.dao()
@@ -19,6 +20,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     val car: Flow<Car?> = dao.car().map { it?.toCar() }
     val categories: Flow<List<Category>> = dao.categories().map { rows -> rows.map { it.toCategory() } }
     val entries: Flow<List<Entry>> = dao.entries().map { rows -> rows.map { it.toEntry() } }
+
+    val reminders: Flow<List<Reminder>> = dao.reminders().map { rows -> rows.map { it.toReminder() } }
 
     suspend fun saveCar(car: Car) = changing { dao.save(car.toRow()) }
 
@@ -30,6 +33,10 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
         changing { dao.deleteEntry(id) }
         return entry
     }
+
+    suspend fun save(reminder: Reminder): Long = changing { dao.save(reminder.toRow()) }
+
+    suspend fun deleteReminder(id: Long) = changing { dao.deleteReminder(id) }
 
     suspend fun stations(): List<String> = dao.stations()
 

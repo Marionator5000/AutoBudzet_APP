@@ -1,5 +1,6 @@
 package pl.autobudzet.app.drive
 
+import pl.autobudzet.core.Reminder
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -214,13 +215,23 @@ class BackupManagerTest {
         fill()
         val before = entries()
         val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
-        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":2,"appVersion":9}""".toByteArray())
+        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":3,"appVersion":9}""".toByteArray())
         assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(damaged.id) })
         assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(tooNew.id) })
         drive.failWith = 500
         assertTrue(runBlocking { manager.restore(damaged.id) } is RestoreResult.Failed)
         assertEquals(before, entries())
         assertEquals(emptyList<LocalCopy>(), manager.localCopies())
+    }
+
+    @Test fun `terminy wracają z kopii razem z wpisami`() {
+        fill()
+        val reminder = Reminder(0, 1, "OC/AC", LocalDate.of(2027, 10, 27), null, 12, null)
+        val id = runBlocking { repo.save(reminder) }
+        backup()
+        runBlocking { repo.deleteReminder(id) }
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
+        assertEquals(listOf(reminder.copy(id = id)), runBlocking { repo.reminders.first() })
     }
 
     @Test fun `stare kopie trafiają do kosza na Dysku, a nie znikają na zawsze`() {

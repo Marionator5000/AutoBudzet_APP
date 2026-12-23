@@ -16,10 +16,13 @@ class BackupFormatTest {
             service(4, "12-03", 83790, "Olej" to 26900L, "Filtr" to 4030L).copy(workshop = "Warsztat"),
         ),
         createdAt = at,
+        reminders = listOf(
+            Reminder(1, 1, "OC/AC", day("10-27"), null, 12, null), Reminder(4, 1, "Olej i filtr", day("12-30"), 90000, 12, 15000, ReminderStage.EARLY),
+        ),
     )
 
     private fun write(content: BackupContent = this.content) =
-        BackupFormat.write(content.car, content.categories, content.entries, appVersion = 3, at = content.createdAt)
+        BackupFormat.write(content.car, content.categories, content.entries, appVersion = 3, at = content.createdAt, reminders = content.reminders)
 
     private fun text() = write().decodeToString()
 
@@ -29,7 +32,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 1"))
+        assertTrue(text().contains("\"formatVersion\": 2"))
     }
 
     @Test
@@ -38,7 +41,19 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z nowszej wersji jest rozpoznana, nawet gdy reszta wygląda inaczej`() {
-        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 2, "appVersion": 500, "auta": []}""".toByteArray()))
+        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 3, "appVersion": 500, "auta": []}""".toByteArray()))
+    }
+
+    @Test
+    fun `kopia sprzed terminów odtwarza się bez nich`() {
+        val old = """
+            {"formatVersion": 1, "appVersion": 6, "createdAt": "2026-12-23T18:40:05Z",
+             "car": {"id": 1, "name": "Moje auto", "fuel": "BENZYNA", "startOdometerKm": 0, "make": null, "model": null, "year": null, "plate": null, "vin": null, "tankMl": null},
+             "categories": [{"id": 3, "name": "Myjnia", "builtIn": true}],
+             "entries": [{"id": 2, "carId": 1, "kind": "wydatek", "date": "2026-12-14", "odometerKm": null, "amountGr": 3500, "categoryId": 3}]}
+        """.toByteArray()
+        val car = Car(1, "Moje auto", FuelType.BENZYNA, 0)
+        assertEquals(ReadResult.Ok(BackupContent(car, listOf(Category(3, "Myjnia", true)), listOf(expense(2, "12-14", category = 3)), at)), BackupFormat.read(old))
     }
 
     @Test

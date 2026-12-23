@@ -9,7 +9,9 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 
-data class BackupContent(val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant)
+data class BackupContent(
+    val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant, val reminders: List<Reminder> = emptyList(),
+)
 
 sealed interface ReadResult {
     data class Ok(val content: BackupContent) : ReadResult
@@ -19,9 +21,10 @@ sealed interface ReadResult {
     data object Damaged : ReadResult
 }
 
-/** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól wymaga nowego numeru [VERSION]. */
+/** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
+ * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val json = Json {
         prettyPrint = true
@@ -29,12 +32,15 @@ object BackupFormat {
         encodeDefaults = true
     }
 
-    fun write(car: Car, categories: List<Category>, entries: List<Entry>, appVersion: Int, at: Instant): ByteArray {
+    fun write(
+        car: Car, categories: List<Category>, entries: List<Entry>, appVersion: Int, at: Instant, reminders: List<Reminder> = emptyList(),
+    ): ByteArray {
         val file = FileDto(
             VERSION, appVersion, at.toString(),
             car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl) },
             categories.map { CategoryDto(it.id, it.name, it.builtIn) },
             entries.map(::toDto),
+            reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
         )
         return json.encodeToString(FileDto.serializer(), file).encodeToByteArray()
     }
@@ -75,6 +81,7 @@ object BackupFormat {
         categories.map { Category(it.id, it.name, it.builtIn) },
         entries.map { it.toEntry() },
         Instant.parse(createdAt),
+        reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
     )
 
     private fun EntryDto.toEntry(): Entry {
@@ -94,6 +101,8 @@ object BackupFormat {
     private class FileDto(
         val formatVersion: Int, val appVersion: Int, val createdAt: String,
         val car: CarDto, val categories: List<CategoryDto>, val entries: List<EntryDto>,
+        /** Od wersji 2. */
+        val reminders: List<ReminderDto> = emptyList(),
     )
 
     @Serializable
@@ -104,6 +113,12 @@ object BackupFormat {
 
     @Serializable
     private class CategoryDto(val id: Long, val name: String, val builtIn: Boolean)
+
+    @Serializable
+    private class ReminderDto(
+        val id: Long, val carId: Long, val name: String, val date: String?, val odometerKm: Int?,
+        val repeatMonths: Int?, val repeatKm: Int?, val notified: ReminderStage,
+    )
 
     @Serializable
     private class ItemDto(val name: String, val amountGr: Long)

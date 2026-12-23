@@ -26,6 +26,8 @@ import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
 import java.time.Instant
@@ -167,6 +169,27 @@ class EntryRepositoryTest {
         assertEquals(listOf(refuel.copy(id = id)), entries())
         assertEquals("Moje auto", repo.car.first()!!.name)
         assertEquals(8, repo.categories.first().size)
+    }
+
+    @Test fun `termin można dodać, zmienić i usunąć, a każda zmiana czeka na kopię`() = runBlocking {
+        val reminder = Reminder(0, 1, "Olej i filtr", LocalDate.of(2027, 12, 3), 98790, 12, 15000)
+        val id = repo.save(reminder)
+        assertEquals(now, settings.dirtySince)
+        repo.save(reminder.copy(id = id, notified = ReminderStage.EARLY))
+        assertEquals(listOf(reminder.copy(id = id, notified = ReminderStage.EARLY)), repo.reminders.first())
+        settings.markBackedUp(settings.changeId, now)
+        repo.deleteReminder(id)
+        assertEquals(emptyList<Reminder>(), repo.reminders.first())
+        assertEquals(now, settings.dirtySince)
+    }
+
+    @Test fun `nieudane zastąpienie zostawia też terminy`() = runBlocking {
+        val id = repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null))
+        val broken = Snapshot(car, emptyList(), listOf(expense.copy(id = 8, categoryId = 555)), listOf(Reminder(9, 1, "Inny", null, 90000, null, null)))
+        assertTrue(runCatching { repo.replaceAll(broken) }.isFailure)
+        assertEquals(listOf(id), repo.reminders.first().map { it.id })
+        repo.replaceAll(broken.copy(entries = emptyList()))
+        assertEquals(broken.reminders, repo.reminders.first())
     }
 
     @Test fun `import dodaje wpisy i brakujące kategorie, a znane rozpoznaje mimo wielkości liter`() = runBlocking {

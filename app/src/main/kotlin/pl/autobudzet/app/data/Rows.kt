@@ -12,6 +12,8 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.Service
 import pl.autobudzet.core.ServiceItem
 import java.time.LocalDate
@@ -68,6 +70,19 @@ data class EntryRow(
 )
 data class ServiceItemRow(val entryId: Long, val position: Int, val name: String, val amountGr: Long)
 
+@Entity(tableName = "reminders", foreignKeys = [ForeignKey(CarRow::class, ["id"], ["carId"])], indices = [Index("carId")])
+data class ReminderRow(
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val carId: Long,
+    val name: String,
+    /** RRRR-MM-DD */
+    val date: String?,
+    val odometerKm: Int?,
+    val repeatMonths: Int?,
+    val repeatKm: Int?,
+    val notified: String,
+)
+
 data class EntryWithItems(
     @Embedded val entry: EntryRow,
     @Relation(parentColumn = "id", entityColumn = "entryId") val items: List<ServiceItemRow>,
@@ -84,6 +99,11 @@ fun Car.toRow() = CarRow(id, name, fuel.name, startOdometerKm, make, model, year
 fun CategoryRow.toCategory() = Category(id, name, builtIn)
 
 fun Category.toRow() = CategoryRow(id, name, builtIn)
+
+fun ReminderRow.toReminder() =
+    Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, ReminderStage.valueOf(notified))
+
+fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
 
 fun EntryWithItems.toEntry(): Entry = with(entry) {
     val day = LocalDate.parse(date)

@@ -134,7 +134,7 @@ class BackupManager(
         }
         try {
             putAside()
-            repository.replaceAll(Snapshot(content.car, content.categories, content.entries))
+            repository.replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders))
         } catch (_: IOException) {
             return RestoreResult.Failed("Za mało miejsca w telefonie.") to null
         } catch (_: SQLException) {
@@ -220,7 +220,7 @@ class BackupManager(
     }
 
     private fun write(snapshot: Snapshot, at: Instant) =
-        BackupFormat.write(snapshot.car, snapshot.categories, snapshot.entries, appVersion, at)
+        BackupFormat.write(snapshot.car, snapshot.categories, snapshot.entries, appVersion, at, snapshot.reminders)
 
     private fun name(kind: BackupKind, at: Instant): String {
         val suffix = if (kind == BackupKind.AKTUALIZACJA) "-przed-aktualizacja" else ""

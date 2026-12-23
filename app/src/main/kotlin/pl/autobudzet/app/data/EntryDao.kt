@@ -27,6 +27,21 @@ abstract class EntryDao {
     @Query("SELECT * FROM entries WHERE id = :id")
     abstract suspend fun entry(id: Long): EntryWithItems?
 
+    @Query("SELECT * FROM reminders ORDER BY id")
+    abstract fun reminders(): Flow<List<ReminderRow>>
+
+    @Query("SELECT * FROM reminders ORDER BY id")
+    protected abstract suspend fun currentReminders(): List<ReminderRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun save(reminder: ReminderRow): Long
+
+    @Query("DELETE FROM reminders WHERE id = :id")
+    abstract suspend fun deleteReminder(id: Long)
+
+    @Query("DELETE FROM reminders")
+    protected abstract suspend fun clearReminders()
+
     @Query("SELECT station FROM entries WHERE station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")
     abstract suspend fun stations(): List<String>
 
@@ -49,7 +64,9 @@ abstract class EntryDao {
     @Transaction
     open suspend fun snapshot(): Snapshot? {
         val car = currentCar() ?: return null
-        return Snapshot(car.toCar(), currentCategories().map { it.toCategory() }, currentEntries().map { it.toEntry() })
+        return Snapshot(
+            car.toCar(), currentCategories().map { it.toCategory() }, currentEntries().map { it.toEntry() }, currentReminders().map { it.toReminder() },
+        )
     }
 
     @Query("SELECT * FROM cars ORDER BY id LIMIT 1")
@@ -114,11 +131,13 @@ abstract class EntryDao {
 
     @Transaction
     open suspend fun replaceAll(snapshot: Snapshot) {
+        clearReminders()
         clearEntries()
         clearCategories()
         clearCars()
         putCar(snapshot.car.toRow())
         snapshot.categories.forEach { insert(it.toRow()) }
         snapshot.entries.forEach { save(it) }
+        snapshot.reminders.forEach { save(it.toRow()) }
     }
 }
