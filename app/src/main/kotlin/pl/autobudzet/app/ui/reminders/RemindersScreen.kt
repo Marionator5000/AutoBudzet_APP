@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
-import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
@@ -60,8 +60,8 @@ class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = L
 
 /** [onOpen] z null otwiera nowy termin. */
 @Composable
-fun RemindersScreen(state: RemindersUiState?, add: AddMenu, onTab: (AppTab) -> Unit, onOpen: (Long?) -> Unit) {
-    TabScaffold(AppTab.REMINDERS, onTab, add) {
+fun RemindersScreen(state: RemindersUiState?, onAdd: (QuickAdd) -> Unit, onTab: (AppTab) -> Unit, onOpen: (Long?) -> Unit) {
+    TabScaffold(AppTab.REMINDERS, onTab, onAdd) {
         if (state != null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
                 state.mileage?.let {

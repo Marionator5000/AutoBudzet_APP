@@ -19,12 +19,14 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
-import pl.autobudzet.app.ui.AddMenu
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Period
 import java.time.LocalDate
 
@@ -40,7 +42,7 @@ class StatsScreenTest : FormTest() {
 
     private fun open(model: StatsViewModel, dark: Boolean = false, fontScale: Float = 1f) = rule.show(dark, fontScale) {
         val state by model.state.collectAsState()
-        StatsScreen(state, today, model, {}, AddMenu(emptyList()) {})
+        StatsScreen(state, today, model, {}, {})
     }
 
     private fun StatsViewModel.await(what: (StatsUiState) -> Boolean) = state.await { it != null && what(it) }!!
@@ -89,9 +91,35 @@ class StatsScreenTest : FormTest() {
         rule.photo("statystyki")
         rule.onNodeWithContentDescription("Spalanie: 3 pomiary, od 6,8 do 7,1, ostatni 6,9").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Cena paliwa: 4 pomiary, od 6,08 do 6,19, ostatni 6,08").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Paliwo").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Paliwo i ładowanie").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("1 026,13 zł").assertIsDisplayed()
         rule.photo("statystyki-dol")
+    }
+
+    @Test fun `kategoria rozwija podkategorie`() {
+        runBlocking {
+            repo.save(Expense(20, 1, LocalDate.of(2026, 12, 5), null, listOf(ExpenseItem(6001, 3600), ExpenseItem(BuiltInCategories.TYRE_CHANGE, 20000))))
+        }
+        open(model())
+        rule.onAllNodesWithText("Płyn do spryskiwaczy").assertCountEquals(0)
+        rule.onNodeWithText("Eksploatacja i czystość").performScrollTo().performClick()
+        rule.onNodeWithText("Płyn do spryskiwaczy").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("71,00 zł").assertIsDisplayed()
+        rule.onNodeWithText("Opony i koła").performScrollTo()
+        rule.photo("statystyki-podkategorie")
+    }
+
+    @Test fun `zakup auta jest osobno, a przełącznik go dolicza`() {
+        runBlocking { repo.save(Expense(20, 1, LocalDate.of(2026, 12, 5), null, listOf(ExpenseItem(2002, 2000000)))) }
+        open(model())
+        rule.onNodeWithText("2 272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("1,24").assertIsDisplayed()
+        rule.onNodeWithText("12,16").assertIsDisplayed()
+        rule.photo("statystyki-zakup")
+        rule.onNodeWithText("Licz też zakup auta").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("22 272,43 zł").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("1,24").assertIsDisplayed()
     }
 
     @Test fun `okres bez danych mówi to wprost`() {

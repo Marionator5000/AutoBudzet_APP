@@ -30,6 +30,11 @@ class SettingsStore(context: Context) {
         get() = instant(UPDATE)
         set(value) = write { putLong(UPDATE, value?.toEpochMilli() ?: 0) }
 
+    /** Czy zaproponować dokładniejsze kategorie; po aktualizacji, imporcie starego pliku i odtworzeniu starej kopii. */
+    var reviewCategories: Boolean
+        get() = prefs.getBoolean(REVIEW, true)
+        set(value) = write { putBoolean(REVIEW, value) }
+
     /** Dzień ostatniego sprawdzenia terminów. */
     var lastDailyCheck: LocalDate?
         get() = prefs.getString(DAILY, null)?.let(LocalDate::parse)
@@ -58,6 +63,7 @@ class SettingsStore(context: Context) {
     private companion object {
         const val DIRTY = "zmiany-od"
         const val BACKUP = "ostatnia-kopia"
+        const val REVIEW = "nowe-kategorie"
         const val DAILY = "sprawdzenie-terminow"
         const val CHANGE = "numer-zmiany"
         const val CONSENT = "dysk-wymaga-zgody"

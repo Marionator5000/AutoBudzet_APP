@@ -5,8 +5,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
-import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.withTime
@@ -55,16 +55,21 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     suspend fun stations(): List<String> = dao.stations()
 
-    /** Null, gdy nazwa jest pusta albo zajęta. */
-    suspend fun addCategory(name: String): Category? {
+    /** Nowa podkategoria. Null, gdy nazwa jest pusta albo zajęta w tej samej kategorii. */
+    suspend fun addCategory(name: String, parentId: Long): Category? {
         val clean = name.trim()
-        if (!isFree(clean, null)) return null
-        return changing { Category(dao.insert(CategoryRow(0, clean, false)), clean, false) }
+        if (!isFree(clean, parentId, null)) return null
+        return changing { Category(dao.insert(CategoryRow(0, clean, false, parentId)), clean, false, parentId) }
     }
+
+    /** Nowa podkategoria albo ta, która już ma taką nazwę. Null tylko przy pustej nazwie. */
+    suspend fun addOrFindCategory(name: String, parentId: Long): Category? = addCategory(name, parentId)
+        ?: categories.first().find { it.parentId == parentId && it.name.lowercase(POLISH) == name.trim().lowercase(POLISH) }
 
     suspend fun renameCategory(id: Long, name: String): Boolean {
         val clean = name.trim()
-        return isFree(clean, id) && changing { dao.rename(id, clean) } > 0
+        val parentId = categories.first().find { it.id == id }?.parentId ?: return false
+        return isFree(clean, parentId, id) && changing { dao.rename(id, clean) } > 0
     }
 
     /** False, gdy kategoria jest wbudowana albo używana. */
@@ -76,11 +81,14 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Zastępuje wszystko albo, przy błędzie, nie zmienia niczego. */
     suspend fun replaceAll(snapshot: Snapshot) = changing { dao.replaceAll(snapshot) }
 
-    /** Dodaje wpisy z pliku i uzupełnia godziny w istniejących ([times]) albo, przy błędzie, nie zmienia niczego. */
-    suspend fun addAll(rows: List<CsvRow>, times: Map<Long, LocalTime> = emptyMap()) = changing { dao.addAll(rows, times) }
+    /** Dodaje wpisy z pliku i uzupełnia godziny w istniejących albo, przy błędzie, nie zmienia niczego. */
+    suspend fun addAll(plan: ImportPlan) = changing { dao.addAll(plan) }
 
-    private suspend fun isFree(name: String, exceptId: Long?): Boolean =
-        name.isNotEmpty() && categories.first().none { it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }
+    /** Zapisuje zmienione wpisy, wszystkie albo żaden. */
+    suspend fun saveAll(entries: List<Entry>) = changing { dao.saveAll(entries) }
+
+    private suspend fun isFree(name: String, parentId: Long, exceptId: Long?): Boolean =
+        name.isNotEmpty() && categories.first().none { it.parentId == parentId && it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }
 
     /**
      * Ślad przed zmianą i po niej. Pierwszy chroni przed awarią w połowie, drugi przed kopią, która odczytała

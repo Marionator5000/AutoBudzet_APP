@@ -32,15 +32,14 @@ import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
-import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Dates
-import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Entry
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.History
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Numbers
-import pl.autobudzet.core.Refuel
-import pl.autobudzet.core.Service
 import pl.autobudzet.core.planImport
 import pl.autobudzet.core.plural
 import java.io.IOException
@@ -52,11 +51,13 @@ sealed interface ImportState {
 
     /** Plik jest dobry, ale nic jeszcze nie zapisano. Daty są puste, gdy wszystkie wpisy już są. */
     data class Preview(
-        val plan: ImportPlan, val newCategories: List<String>,
+        val plan: ImportPlan, val categories: List<Category>,
+        /** Plik sprzed podziału na dwa poziomy. */
+        val oldCategories: Boolean,
         /** Są już jakieś wpisy, więc jest stan, do którego można wrócić. */
         val canUndo: Boolean,
-        val totalGr: Long = plan.add.sumOf { it.entry.amountGr },
-        val from: LocalDate? = plan.add.minOfOrNull { it.entry.date }, val to: LocalDate? = plan.add.maxOfOrNull { it.entry.date },
+        val totalGr: Long = plan.add.sumOf { it.amountGr },
+        val from: LocalDate? = plan.add.minOfOrNull { it.date }, val to: LocalDate? = plan.add.maxOfOrNull { it.date },
     ) : ImportState
 
     data class Problems(val list: List<String>) : ImportState
@@ -67,6 +68,8 @@ sealed interface ImportState {
 class ImportViewModel(
     private val repository: EntryRepository,
     private val putAside: suspend () -> Unit,
+    /** Po wczytaniu starego pliku warto zaproponować dokładniejsze kategorie. */
+    private val onOldCategories: () -> Unit = {},
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ImportState>(ImportState.Choose)
@@ -90,21 +93,22 @@ class ImportViewModel(
                 result.rows.isEmpty() -> problem("W pliku nie ma żadnych wpisów.")
                 else -> {
                     val plan = planImport(result.rows, entries, categories)
-                    val known = categories.map { it.name.lowercase() }
-                    val new = plan.add.mapNotNull { it.categoryName }.distinctBy { it.lowercase() }.filter { it.lowercase() !in known }
-                    ImportState.Preview(plan, new, canUndo = entries.isNotEmpty())
+                    ImportState.Preview(plan, categories + plan.newCategories, result.oldCategories, canUndo = entries.isNotEmpty())
                 }
             }
         }
     }
 
     fun confirm() {
-        val plan = (_state.value as? ImportState.Preview)?.plan?.takeIf { it.add.isNotEmpty() || it.times.isNotEmpty() } ?: return
+        val preview = _state.value as? ImportState.Preview ?: return
+        val plan = preview.plan
+        if (plan.add.isEmpty() && plan.times.isEmpty()) return
         _state.value = ImportState.Working("Zapisuję…")
         viewModelScope.launch {
             _state.value = try {
                 putAside()
-                repository.addAll(plan.add, plan.times)
+                repository.addAll(plan)
+                if (preview.oldCategories && plan.add.isNotEmpty()) onOldCategories()
                 ImportState.Done(plan.add.size, plan.times.size)
             } catch (_: IOException) {
                 problem("Za mało miejsca w telefonie.")
@@ -174,33 +178,27 @@ private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick:
             Message("Razem ${entries(plan.add.size)}, od ${Dates.full(preview.from!!)} do ${Dates.full(preview.to!!)}.")
         }
         if (plan.times.isNotEmpty()) Message(hours)
-        if (preview.newCategories.isNotEmpty()) Message("Nowe kategorie: ${preview.newCategories.joinToString()}.")
+        if (plan.newCategories.isNotEmpty()) Message("Nowe podkategorie: ${plan.newCategories.joinToString { it.name }}.")
         PillButton("Dodaj ${entries(plan.add.size)}", onConfirm, Modifier.fillMaxWidth())
         if (preview.canUndo) Message("Obecny stan odłożę w telefonie. Wrócisz do niego przez „Odtwórz z kopii”.")
     }
     PillButton("Wybierz inny plik", onPick, Modifier.fillMaxWidth(), primary = false)
     if (plan.similar.isNotEmpty()) {
-        Rows("Sprawdź przed dodaniem. Podobne wpisy już są, z tą samą datą i kwotą, ale z innym przebiegiem lub kategorią:", plan.similar)
+        Rows("Sprawdź przed dodaniem. Podobne wpisy już są, z tą samą datą i kwotą, ale z innym przebiegiem lub kategorią:", plan.similar, preview.categories)
     }
-    if (plan.skipped.isNotEmpty()) Rows("Pominę ${entries(plan.skipped.size)}, bo już są w aplikacji:", plan.skipped)
+    if (plan.skipped.isNotEmpty()) Rows("Pominę ${entries(plan.skipped.size)}, bo już są w aplikacji:", plan.skipped, preview.categories)
 }
 
 @Composable
-private fun Rows(title: String, rows: List<CsvRow>) {
+private fun Rows(title: String, rows: List<Entry>, categories: List<Category>) {
     Message(title)
-    Text(rows.take(SHOWN).joinToString("\n", transform = ::describe), color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
+    Text(rows.take(SHOWN).joinToString("\n") { describe(it, categories) }, color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
     if (rows.size > SHOWN) Message("i jeszcze ${rows.size - SHOWN}")
 }
 
 /** „21.12.2026, Tankowanie, 268,13 zł” */
-private fun describe(row: CsvRow): String {
-    val what = when (val entry = row.entry) {
-        is Refuel -> "Tankowanie"
-        is Service -> entry.items.joinToString { it.name }
-        is Expense -> row.categoryName.orEmpty()
-    }
-    return "${Dates.full(row.entry.date)}, $what, ${Numbers.money(row.entry.amountGr)} zł"
-}
+private fun describe(entry: Entry, categories: List<Category>) =
+    "${Dates.full(entry.date)}, ${History.title(entry, categories.associateBy { it.id })}, ${Numbers.money(entry.amountGr)} zł"
 
 private fun entries(count: Int) = plural(count, "wpis", "wpisy", "wpisów")
 

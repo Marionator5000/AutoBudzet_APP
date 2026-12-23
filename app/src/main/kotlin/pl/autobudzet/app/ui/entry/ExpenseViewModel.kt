@@ -2,7 +2,6 @@ package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -11,31 +10,48 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.CategorySuggester
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Suggestion
+import pl.autobudzet.core.mainId
 import java.time.LocalDate
+
+/** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
+@Serializable
+data class ItemForm(val text: String = "", val amount: String = "", val categoryId: Long? = null) {
+    val isBlank get() = text.isBlank() && amount.isBlank() && categoryId == null
+    val amountGr: Long? get() = Numbers.parse(amount, 2)
+}
 
 @Serializable
 data class ExpenseForm(
     val date: String,
-    val amount: String = "",
-    val categoryId: Long? = null,
     val odometer: String = "",
-    val description: String = "",
-)
+    val place: String = "",
+    val items: List<ItemForm> = listOf(ItemForm()),
+    /** Pozycja otwarta do pisania; reszta jest zwinięta. */
+    val open: Int = 0,
+) {
+    /** Zwykły wydatek ma jedną pozycję i jej kwota jest na górze formularza. */
+    val single get() = items.size == 1
+}
 
 data class ExpenseUiState(
     val form: ExpenseForm,
     val ready: Boolean = false,
     val changed: Boolean = false,
     val categories: List<Category> = emptyList(),
-    val categoryProblem: String? = null,
+    val suggester: CategorySuggester = CategorySuggester(emptyList(), emptyList()),
+    /** Propozycje do otwartej pozycji, dopóki nie ma ona kategorii. */
+    val suggestions: List<Suggestion> = emptyList(),
     val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
-    /** Opisy użyte wcześniej w wybranej kategorii. */
-    val descriptions: List<String> = emptyList(),
+    val total: String = "0,00",
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
 ) {
@@ -44,11 +60,21 @@ data class ExpenseUiState(
 
 interface ExpenseInput {
     fun setDate(date: LocalDate)
-    fun setAmount(text: String)
-    fun setCategory(id: Long)
-    fun addCategory(name: String)
     fun setOdometer(text: String)
-    fun setDescription(text: String)
+    fun setPlace(text: String)
+
+    /** Tekst, kwota i kategoria dotyczą otwartej pozycji. */
+    fun setText(text: String)
+    fun setAmount(text: String)
+    fun pick(suggestion: Suggestion)
+    /** [description] puste zostawia dotychczasowy opis. */
+    fun setCategory(id: Long, description: String? = null)
+
+    /** Dodaje własną podkategorię i od razu ją wybiera; gdy taka już jest, wybiera istniejącą. */
+    fun addCategory(name: String, parentId: Long)
+    fun addItem()
+    fun openItem(index: Int)
+    fun removeItem(index: Int)
 }
 
 class ExpenseViewModel(
@@ -56,67 +82,109 @@ class ExpenseViewModel(
     private val repository: EntryRepository,
     private val entryId: Long?,
     private val presetCategory: Long? = null,
+    /** Tekst, od którego zaczyna się nowy wpis, na przykład nazwa terminu. */
+    private val presetText: String? = null,
     private val today: () -> LocalDate = LocalDate::now,
 ) : FormViewModel<ExpenseForm>(saved, ExpenseForm.serializer()), ExpenseInput {
-    private val categoryProblem = MutableStateFlow<String?>(null)
+    private class Data(val categories: List<Category>, val suggester: CategorySuggester)
 
-    val state: StateFlow<ExpenseUiState> = combine(
-        form, combine(repository.entries, repository.car, ::Pair), repository.categories, categoryProblem, saving,
-    ) { form, (entries, car), categories, categoryProblem, saving ->
+    private val data = combine(repository.categories, repository.entries) { categories, entries ->
+        Data(categories, CategorySuggester(categories, Frequent.used(entries)))
+    }
+
+    val state: StateFlow<ExpenseUiState> = combine(form, repository.entries, repository.car, data, saving) { form, entries, car, data, saving ->
         if (form == null) return@combine ExpenseUiState(ExpenseForm(today().toString()))
+        val km = OdometerInput.parse(form.odometer)
+        val date = LocalDate.parse(form.date)
+        val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
+        val hint = OdometerInput.hint(km, date, entryId, entries)
+        val open = form.items[form.open]
         ExpenseUiState(
-            form = form, ready = true, changed = isChanged(form), categories = categories, categoryProblem = categoryProblem,
-            odometerHint = OdometerInput.hint(OdometerInput.parse(form.odometer), LocalDate.parse(form.date), entryId, entries),
-            odometerNotice = OdometerInput.notice(OdometerInput.parse(form.odometer), LocalDate.parse(form.date), entryId, entries, car),
-            descriptions = form.categoryId?.let { Frequent.descriptions(entries, it) }.orEmpty(),
-            problem = problem(form), save = saving,
+            form = form, ready = true, changed = isChanged(form), categories = data.categories, suggester = data.suggester,
+            suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
+            odometerHint = if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
+            odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
+            total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(today().toString())))
 
     init {
         start {
             val expense = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Expense
-            expense?.run { ExpenseForm(date.toString(), Numbers.money(amountGr), categoryId, odometerKm?.toString().orEmpty(), description.orEmpty()) }
-                ?: ExpenseForm(today().toString(), categoryId = presetCategory)
+            expense?.run {
+                ExpenseForm(
+                    date.toString(), odometerKm?.toString().orEmpty(), place.orEmpty(),
+                    items.map { ItemForm(it.description.orEmpty(), Numbers.money(it.amountGr), it.categoryId) }.ifEmpty { listOf(ItemForm()) },
+                )
+            } ?: ExpenseForm(today().toString(), items = listOf(ItemForm(presetText.orEmpty(), categoryId = presetCategory)))
         }
     }
 
     override fun setDate(date: LocalDate) = edit { it.copy(date = date.toString()) }
 
-    override fun setAmount(text: String) = edit { it.copy(amount = text) }
-
-    override fun setCategory(id: Long) = edit { it.copy(categoryId = id) }
-
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
-    override fun setDescription(text: String) = edit { it.copy(description = text) }
+    override fun setPlace(text: String) = edit { it.copy(place = text) }
 
-    override fun addCategory(name: String) {
+    override fun setText(text: String) = editOpen { it.copy(text = text) }
+
+    override fun setAmount(text: String) = editOpen { it.copy(amount = text) }
+
+    override fun pick(suggestion: Suggestion) = editOpen { it.copy(text = suggestion.description.orEmpty(), categoryId = suggestion.category.id) }
+
+    override fun setCategory(id: Long, description: String?) = editOpen { it.copy(categoryId = id, text = description ?: it.text) }
+
+    override fun addCategory(name: String, parentId: Long) {
         viewModelScope.launch {
-            val added = repository.addCategory(name)
-            categoryProblem.value = if (added == null) "Taka kategoria już jest" else null
-            if (added != null) setCategory(added.id)
+            repository.addOrFindCategory(name, parentId)?.let { setCategory(it.id) }
         }
     }
 
+    override fun addItem() = edit { it.copy(items = it.items + ItemForm(), open = it.items.size) }
+
+    override fun openItem(index: Int) = edit { it.copy(open = index) }
+
+    override fun removeItem(index: Int) = edit { form ->
+        val left = form.items.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(ItemForm()) }
+        form.copy(items = left, open = (if (form.open > index) form.open - 1 else form.open).coerceAtMost(left.lastIndex))
+    }
+
+    private fun editOpen(change: (ItemForm) -> ItemForm) =
+        edit { form -> form.copy(items = form.items.mapIndexed { i, item -> if (i == form.open) change(item) else item }) }
+
     fun save() {
         val form = currentForm ?: return
-        if (problem(form) != null) return
+        if (problem(form, state.value.categories) != null) return
+        fun String.orNull() = trim().ifEmpty { null }
         val expense = Expense(
             id = entryId ?: 0, carId = CAR_ID, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
-            amountGr = Numbers.parse(form.amount, 2)!!, categoryId = form.categoryId!!, description = form.description.trim().ifEmpty { null },
+            items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.text.orNull()) }, place = form.place.orNull(),
         )
         submit { repository.save(expense) }
     }
 
-    private fun problem(form: ExpenseForm): String? {
-        val amount = Numbers.parse(form.amount, 2)
-        return when {
-            form.amount.isBlank() -> "Wpisz kwotę"
-            amount == null -> "Popraw liczbę w polu „Kwota”"
-            amount == 0L -> "Kwota musi być większa od zera"
-            form.categoryId == null -> "Wybierz kategorię"
-            else -> OdometerInput.problem(form.odometer, required = false)
+    /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */
+    private fun filled(form: ExpenseForm) = form.items.filterNot { it.isBlank }.ifEmpty { form.items.take(1) }
+
+    private fun problem(form: ExpenseForm, categories: List<Category>): String? {
+        val items = filled(form)
+        val fromItems = items.firstNotNullOfOrNull { item ->
+            val of = if (items.size == 1) "" else " pozycji „${itemName(item, categories) ?: (form.items.indexOf(item) + 1)}”"
+            when {
+                item.amount.isBlank() -> "Wpisz kwotę$of"
+                item.amountGr == null -> if (of.isEmpty()) "Popraw liczbę w polu „Kwota”" else "Popraw kwotę$of"
+                item.categoryId == null -> "Wybierz kategorię$of"
+                else -> null
+            }
         }
+        // Za darmo bywa tylko serwis, na przykład przegląd w cenie auta
+        val zero = items.none { item -> item.categoryId?.let { mainId(it, categories) } == BuiltInCategories.SERVICE } && items.sumOf { it.amountGr ?: 0 } == 0L
+        return fromItems ?: "Kwota musi być większa od zera".takeIf { zero } ?: OdometerInput.problem(form.odometer, required = false)
     }
+}
+
+/** Nazwa zwiniętej pozycji: podkategoria, a bez niej opis. */
+fun itemName(item: ItemForm, categories: List<Category>): String? {
+    val category = categories.find { it.id == item.categoryId }
+    return if (category?.parentId != null) category.name else item.text.trim().ifEmpty { null } ?: category?.name
 }

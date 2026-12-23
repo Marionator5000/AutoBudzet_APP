@@ -23,12 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.LineChart
 import pl.autobudzet.app.ui.theme.MonthBars
@@ -40,8 +41,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, onTab: (AppTab) -> Unit, add: AddMenu) {
-    TabScaffold(AppTab.STATS, onTab, add) {
+fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, onTab: (AppTab) -> Unit, onAdd: (QuickAdd) -> Unit) {
+    TabScaffold(AppTab.STATS, onTab, onAdd) {
         if (state != null) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
@@ -50,7 +51,8 @@ fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, o
                 Segments(StatsMode.entries, state.mode, StatsMode::label, model::setMode)
                 PeriodPicker(state, today, model)
                 Summary(state.stats)
-                Charts(state.stats, today)
+                if (state.stats.hasPurchase) CheckRow("Licz też zakup auta", state.withPurchase, model::setWithPurchase)
+                Charts(state.stats, today, state.withPurchase)
             }
         }
     }
@@ -81,11 +83,20 @@ private fun Arrow(icon: ImageVector, label: String, enabled: Boolean, onClick: (
 @Composable
 private fun Summary(stats: Stats) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BigNumber("${Numbers.money(stats.totalGr)} zł")
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BigNumber("${Numbers.money(stats.totalGr)} zł")
+            // Przy dwóch kosztach kilometra brakuje miejsca na trzecią liczbę
+            if (stats.hasPurchase && stats.km != null) Text("${Numbers.km(stats.km!!)} km", color = App.colors.secondary, fontSize = 17.sp)
+        }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             Figure(stats.mlPer100Km?.let(Numbers::consumption), "l/100 km", Modifier.weight(1f))
-            Figure(stats.grPerKm?.let(Numbers::money), "zł/km", Modifier.weight(1f))
-            Figure(stats.km?.let(Numbers::km), "km", Modifier.weight(1f))
+            if (stats.hasPurchase) {
+                Figure(stats.grPerKm?.let(Numbers::money), "zł/km jazda", Modifier.weight(1f))
+                Figure(stats.grPerKmWithPurchase?.let(Numbers::money), "zł/km z zakupem", Modifier.weight(1.2f))
+            } else {
+                Figure(stats.grPerKm?.let(Numbers::money), "zł/km", Modifier.weight(1f))
+                Figure(stats.km?.let(Numbers::km), "km", Modifier.weight(1f))
+            }
         }
     }
 }
@@ -100,9 +111,9 @@ private fun Figure(value: String?, unit: String, modifier: Modifier) {
 }
 
 @Composable
-private fun Charts(stats: Stats, today: LocalDate) {
+private fun Charts(stats: Stats, today: LocalDate, withPurchase: Boolean) {
     if (stats.groups.isEmpty() && stats.prices.isEmpty()) {
-        Text("Brak wpisów w tym okresie.", color = App.colors.secondary, fontSize = 17.sp)
+        Text(if (stats.hasPurchase && !withPurchase) "Poza zakupem auta nie ma wpisów w tym okresie." else "Brak wpisów w tym okresie.", color = App.colors.secondary, fontSize = 17.sp)
         return
     }
     if (stats.months.size > 1) Section("Koszty miesięczne, zł") { MonthBars(stats.months, YearMonth.from(today)) }

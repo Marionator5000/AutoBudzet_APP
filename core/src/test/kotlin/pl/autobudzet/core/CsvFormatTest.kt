@@ -7,16 +7,22 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 class CsvFormatTest {
-    private val categories = listOf(Category(1, "OC/AC", true), Category(9, "Narty; \"zima\"", false))
+    private val categories = BuiltInCategories.all + Category(9001, "Narty; \"zima\"", false, parentId = 8000)
     private val today = LocalDate.of(2026, 12, 23)
+    private val current = "rodzaj;data;godzina;przebieg_km;kwota_zl;kategoria;podkategoria;opis;miejsce;wpis;cena_za_litr;litry;do_pelna;pominiete_poprzednie;stacja"
+
+    /** Pliki z wersji 0.008; muszą się wczytywać zawsze. */
     private val header = "rodzaj;data;godzina;przebieg_km;kwota_zl;cena_za_litr;litry;do_pelna;pominiete_poprzednie;stacja;kategoria;opis;warsztat;pozycje"
 
+    private val invoice = Expense(
+        5, 1, day("12-03"), 83790,
+        listOf(ExpenseItem(4002, 38000, "5W30; długi"), ExpenseItem(4000, 0, "Myjnia"), ExpenseItem(5003, 20000)), "Mechanik", LocalTime.of(16, 40),
+    )
     private val entries = listOf(
         refuel(1, "11-08", 83056, 40.2, 24884).copy(priceMilli = 6190, time = LocalTime.of(7, 5), station = "Orlen; przy \"rondzie\""),
         refuel(2, "11-20", 83400, 21.337, 12802, full = false, missed = true).copy(priceMilli = 5999),
-        expense(3, "11-21", 15900, category = 9, description = "Pierwszy wiersz\ndrugi wiersz"),
-        expense(4, "11-22", 89000, category = 1, km = 0),
-        service(5, "12-03", 83790, "Olej = 5W|30 \\ długi" to 26900L, "Myjnia" to 0L).copy(workshop = "Mechanik"),
+        expense(3, "11-21", 15900, category = 9001, description = "Pierwszy wiersz\ndrugi wiersz"),
+        expense(4, "11-22", 89000, km = 0), invoice, invoice.copy(id = 6, date = day("12-04")),
     )
 
     private fun read(text: String) = CsvFormat.read(text.toByteArray(), FuelType.BENZYNA, today)
@@ -30,34 +36,63 @@ class CsvFormatTest {
     }
 
     @Test
-    fun `zapis i odczyt oddaje te same wpisy`() {
+    fun `zapis i odczyt oddaje te same wpisy i kategorie`() {
         val result = CsvFormat.read(CsvFormat.write(entries, categories), FuelType.BENZYNA, today)
         assertEquals(emptyList<String>(), result.problems)
+        assertEquals(false, result.oldCategories)
         assertEquals(entries.map { it.without() }, result.rows.map { it.entry })
-        assertEquals(listOf(null, null, "Narty; \"zima\"", "OC/AC", null), result.rows.map { it.categoryName })
+        assertEquals(
+            listOf(
+                emptyList(), emptyList(), listOf(CategoryPath("Akcesoria i wyposażenie", "Narty; \"zima\"")), listOf(CategoryPath("Ubezpieczenie i formalności", "OC i AC")),
+                listOf(CategoryPath("Serwis i naprawy", "Wymiana oleju"), CategoryPath("Serwis i naprawy", null), CategoryPath("Opony i koła", "Wymiana sezonowa")),
+            ),
+            result.rows.take(5).map { it.paths },
+        )
+        assertEquals("po dopasowaniu nazw wszystko już jest", emptyList<Entry>(), planImport(result.rows, entries, categories).add)
     }
 
     /** W pliku nie ma numerów wpisów ani kategorii. */
     private fun Entry.without() = when (this) {
         is Refuel -> copy(id = 0)
-        is Expense -> copy(id = 0, categoryId = 0)
-        is Service -> copy(id = 0)
+        is Expense -> copy(id = 0, items = items.map { it.copy(categoryId = 0) })
     }
 
     @Test
-    fun `plik otworzy się w polskim Excelu`() {
-        val bytes = CsvFormat.write(entries.take(1), categories)
+    fun `plik otworzy się w polskim Excelu, a każda pozycja ma swój wiersz`() {
+        val bytes = CsvFormat.write(listOf(entries[0], entries[3], invoice), categories)
         assertEquals(listOf(0xEF, 0xBB, 0xBF), bytes.take(3).map { it.toInt() and 0xFF })
         assertEquals(
-            "$header\r\ntankowanie;2026-11-08;7:05;83056;248,84;6,19;40,20;tak;nie;\"Orlen; przy \"\"rondzie\"\"\";;;;\r\n",
-            String(bytes, 3, bytes.size - 3),
+            listOf(
+                current,
+                "tankowanie;2026-11-08;7:05;83056;248,84;Paliwo i ładowanie;Benzyna;;;;6,19;40,20;tak;nie;\"Orlen; przy \"\"rondzie\"\"\"",
+                "wydatek;2026-11-22;;0;890,00;Ubezpieczenie i formalności;OC i AC;;;;;;;;",
+                "wydatek;2026-12-03;16:40;83790;380,00;Serwis i naprawy;Wymiana oleju;\"5W30; długi\";Mechanik;1;;;;;",
+                "wydatek;2026-12-03;16:40;83790;0,00;Serwis i naprawy;;Myjnia;Mechanik;1;;;;;",
+                "wydatek;2026-12-03;16:40;83790;200,00;Opony i koła;Wymiana sezonowa;;Mechanik;1;;;;;",
+                "",
+            ),
+            String(bytes, 3, bytes.size - 3).split("\r\n"),
         )
+    }
+
+    @Test
+    fun `pozycje jednego wpisu muszą mieć ten sam dzień i przebieg`() {
+        val result = read("$current\nwydatek;2026-12-03;;83790;10,00;Inne;;;;1;;;;;\nwydatek;2026-12-04;;83790;10,00;Inne;;;;1;;;;;\n")
+        assertEquals(listOf("Wiersz 3: pozycje wpisu 1 mają różne daty, godziny, przebiegi albo miejsca"), result.problems)
     }
 
     @Test
     fun `wpisy są zapisane od najstarszego`() {
         val text = String(CsvFormat.write(entries.reversed(), categories))
         assertTrue(text.indexOf("2026-11-08") < text.indexOf("2026-12-03"))
+    }
+
+    @Test
+    fun `plik z wersji 0_008 - serwis staje się wydatkiem z pozycjami`() {
+        val result = row("serwis;2026-12-03;16:40;83790;309,30;;;;;;;;Mechanik;Olej \\= 5W\\|30 \\\\ długi=269,00|Filtr=40,30")
+        assertEquals(true, result.oldCategories)
+        val expected = Expense(0, 1, day("12-03"), 83790, listOf(ExpenseItem(0, 26900, "Olej = 5W|30 \\ długi"), ExpenseItem(0, 4030, "Filtr")), "Mechanik", LocalTime.of(16, 40))
+        assertEquals(CsvRow(expected, List(2) { CategoryPath("Serwis i naprawy", null) }), result.rows.single())
     }
 
     @Test
@@ -72,14 +107,14 @@ class CsvFormatTest {
     @Test
     fun `kolumny mogą być w innej kolejności, a nieużywanych może nie być`() {
         val result = read("kategoria;kwota_zl;data;rodzaj\nParking;12,00;2026-11-17;wydatek\n")
-        assertEquals(listOf(CsvRow(expense(0, "11-17", 1200, category = 0), "Parking")), result.rows)
+        assertEquals(listOf(CsvRow(expense(0, "11-17", 1200, category = 0), listOf(CategoryPath("Parking", null)))), result.rows)
         assertEquals(emptyList<String>(), result.problems)
     }
 
     @Test
-    fun `serwis bez pozycji ma jedną o nazwie z opisu`() {
-        assertEquals(listOf(ServiceItem("Wycieraczki", 9900)), (row("serwis;2026-05-05;;81200;99,00;;;;;;;Wycieraczki;;").rows.single().entry as Service).items)
-        assertEquals(listOf(ServiceItem("Serwis", 0)), (row("serwis;2026-05-05;;81200;0;;;;;;;;;").rows.single().entry as Service).items)
+    fun `serwis bez pozycji ma jedną, z opisem albo bez`() {
+        assertEquals(listOf(ExpenseItem(0, 9900, "Wycieraczki")), (row("serwis;2026-05-05;;81200;99,00;;;;;;;Wycieraczki;;").rows.single().entry as Expense).items)
+        assertEquals(listOf(ExpenseItem(0, 0)), (row("serwis;2026-05-05;;81200;0;;;;;;;;;").rows.single().entry as Expense).items)
     }
 
     @Test
@@ -96,7 +131,6 @@ class CsvFormatTest {
         assertEquals("Wiersz 2: brakuje kategorii", problem("wydatek;2026-11-17;;;12,00;;;;;;;;;"))
         assertEquals("Wiersz 2: brakuje kwoty", problem("wydatek;2026-11-17;;;;;;;;;Parking;;;"))
         assertEquals("Wiersz 2: nieczytelna kwota „12 zł”", problem("wydatek;2026-11-17;;;12 zł;;;;;;Parking;;;"))
-        assertEquals("Wiersz 2: kwota musi być większa od zera", problem("wydatek;2026-11-17;;;0;;;;;;Parking;;;"))
         assertEquals("Wiersz 2: brakuje przebiegu", problem("tankowanie;2026-11-17;;;240;6,00;;;;;;;;"))
         assertEquals("Wiersz 2: nieczytelny przebieg „12,5”", problem("tankowanie;2026-11-17;;12,5;240;6,00;;;;;;;;"))
         assertEquals("Wiersz 2: potrzebne są dwie wartości: cena, kwota albo litry", problem("tankowanie;2026-11-17;;84000;240;;;;;;;;;"))
@@ -119,7 +153,7 @@ class CsvFormatTest {
     @Test
     fun `plik bez kolumny z godziną nadal działa`() {
         val old = header.replace("godzina;", "") + "\r\nwydatek;2026-11-17;;12,00;;;;;;Parking;;;\r\n"
-        assertEquals(listOf(CsvRow(expense(0, "11-17", 1200, category = 0), "Parking")), read(old).rows)
+        assertEquals(listOf(CsvRow(expense(0, "11-17", 1200, category = 0), listOf(CategoryPath("Parking", null)))), read(old).rows)
     }
 
     @Test

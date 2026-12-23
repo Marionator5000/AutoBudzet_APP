@@ -5,17 +5,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import java.time.LocalDate
 
 /** Ostatni odczyt w danych: 3.12.2026, 83 790 km; tempo 1301 km w 42 dni. */
 class ReminderViewModelTest : FormTest() {
-    private fun model(id: Long? = null) = ReminderViewModel(SavedStateHandle(), repo, id) { today }.also { it.state.await { s -> s.ready } }
+    private val hidden = mutableListOf<Long>()
+    private fun model(id: Long? = null) = ReminderViewModel(SavedStateHandle(), repo, id, { hidden += it }) { today }.also { it.state.await { s -> s.ready } }
     private fun reminders() = runBlocking { repo.reminders.first() }
     private fun stored(reminder: Reminder) = runBlocking { repo.save(reminder) }
     private fun ReminderViewModel.problem(what: (String?) -> Boolean) = state.await { what(it.problem) }.problem
@@ -85,7 +86,7 @@ class ReminderViewModelTest : FormTest() {
         val done = model.state.await { it.done != null }.done!!
         // 83 790 km i 20 dni po 30,976 km
         val next = oil.copy(id = id, date = LocalDate.of(2027, 12, 23), odometerKm = 84409 + 15000, notified = ReminderStage.NONE)
-        assertEquals(DoneReminder(next, EntryKind.SERVICE, null, "Olej i filtr"), done)
+        assertEquals(DoneReminder(next, BuiltInCategories.OIL, null), done)
         assertEquals(listOf(next), reminders())
     }
 
@@ -93,16 +94,25 @@ class ReminderViewModelTest : FormTest() {
         val belt = stored(Reminder(0, 1, "Rozrząd", null, 90000, null, null))
         model(belt).run {
             done()
-            assertEquals(DoneReminder(null, EntryKind.SERVICE, null, "Rozrząd"), state.await { it.done != null }.done)
+            assertEquals(DoneReminder(null, BuiltInCategories.TIMING_BELT, null), state.await { it.done != null }.done)
         }
         assertEquals(emptyList<Reminder>(), reminders())
         val policy = stored(Reminder(0, 1, "OC/AC", LocalDate.of(2027, 1, 2), null, 12, null))
         model(policy).run {
             done()
             val done = state.await { it.done != null }.done!!
-            assertEquals(Triple(EntryKind.EXPENSE, 1L, null), Triple(done.kind, done.categoryId, done.item))
+            assertEquals(BuiltInCategories.OC_AC to null, done.categoryId to done.text)
             assertEquals(LocalDate.of(2028, 1, 2), done.next?.date)
         }
+    }
+
+    @Test fun `własny i dawny termin podpowiadają kategorię z nazwy`() {
+        val old = stored(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 2), null, 12, null))
+        model(old).run {
+            done()
+            assertEquals(null to "Przegląd", state.await { it.done != null }.done!!.run { categoryId to text })
+        }
+        assertEquals("powiadomienie znika razem z załatwionym terminem", listOf(old), hidden)
     }
 
     @Test fun `usuwanie`() {

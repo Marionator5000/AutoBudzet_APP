@@ -2,16 +2,27 @@ package pl.autobudzet.app.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -24,8 +35,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -33,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.ChartPoint
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.GroupCost
@@ -127,25 +141,48 @@ fun LineChart(name: String, points: List<ChartPoint>, color: Color, format: (Lon
     }
 }
 
-/** Udział grup w kosztach; długość paska jest liczona względem największej. */
+/** Udział kategorii w kosztach; długość paska jest liczona względem największej. Dotknięcie rozwija podkategorie. */
 @Composable
 fun ShareBars(groups: List<GroupCost>) {
     val shape = RoundedCornerShape(7.dp)
     val max = groups.maxOf { it.amountGr }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        groups.forEachIndexed { i, group ->
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                    Text(group.name, Modifier.weight(1f), color = App.colors.ink, fontSize = 15.sp)
-                    Text("${Numbers.money(group.amountGr)} zł", color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    Column {
+        groups.forEach { group ->
+            val on = group.id == open
+            val expandable = if (group.parts.isEmpty()) Modifier else {
+                Modifier.clickable(role = Role.Button) { open = if (on) null else group.id }.semantics { stateDescription = if (on) "rozwinięta" else "zwinięta" }
+            }
+            Column(expandable.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                        Text(group.name, Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, lineHeight = 19.sp)
+                        if (group.parts.isNotEmpty()) Icon(AppIcons.Forward, contentDescription = null, Modifier.size(14.dp).rotate(if (on) 90f else 0f), App.colors.secondary)
+                    }
+                    Amount(group.amountGr, FontWeight.SemiBold, App.colors.ink)
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(App.colors.surface, shape)) {
-                    Box(Modifier.fillMaxWidth(group.amountGr.toFloat() / max).height(14.dp).background(if (i == 0) App.colors.accent else App.colors.secondary, shape))
+                    val color = if (group.id == BuiltInCategories.FUEL) App.colors.accent else App.colors.secondary
+                    Box(Modifier.fillMaxWidth(group.amountGr.toFloat() / max).height(14.dp).background(color, shape))
+                }
+            }
+            if (on) {
+                Column(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+                    group.parts.forEach { part ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                            Text(part.name, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp)
+                            Amount(part.amountGr, FontWeight.Normal, App.colors.secondary)
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun Amount(gr: Long, weight: FontWeight, color: Color) =
+    Text("${Numbers.money(gr)} zł", color = color, fontSize = 15.sp, fontWeight = weight, maxLines = 1, softWrap = false)
 
 private class ChartText(val value: TextStyle, val axis: TextStyle) {
     /** Miejsce na jeden wiersz opisu, rosnące razem z czcionką telefonu. */

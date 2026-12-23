@@ -14,7 +14,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
-import pl.autobudzet.app.ui.AddMenu
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
@@ -39,7 +38,7 @@ class RemindersScreenTest {
     )
 
     private fun open(list: List<Reminder>, mileage: Mileage? = Mileage(84390, 34200), dark: Boolean = false, fontScale: Float = 1f, onOpen: (Long?) -> Unit = {}) =
-        rule.show(dark, fontScale) { RemindersScreen(RemindersUiState(mileage, sortReminders(list.map { it.status(mileage, today) })), AddMenu(emptyList()) {}, {}, onOpen) }
+        rule.show(dark, fontScale) { RemindersScreen(RemindersUiState(mileage, sortReminders(list.map { it.status(mileage, today) })), {}, {}, onOpen) }
 
     @Test fun `lista jak w makiecie`() {
         var opened: Long? = -1

@@ -1,6 +1,7 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,11 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import pl.autobudzet.app.ui.theme.Pills
 import pl.autobudzet.app.ui.theme.Question
-import java.time.LocalDate
 
-enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek"), SERVICE("Serwis") }
+enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek") }
 
 /**
  * Każdy rodzaj ma własny formularz, więc przełączanie niczego nie gubi.
@@ -29,11 +30,14 @@ fun EntryScreen(
     today: LocalDate = LocalDate.now(),
 ) {
     var kind by rememberSaveable { mutableStateOf(startKind) }
-    // Nowy wpis ma trzy formularze naraz; niezapisana treść w którymkolwiek liczy się przy wychodzeniu
+    // Nowy wpis ma oba formularze naraz; niezapisana treść w którymkolwiek liczy się przy wychodzeniu
     val open = if (onDelete == null) EntryKind.entries.associateWith { model(it) } else mapOf(startKind to model(startKind))
     val unsaved = open.mapValues { (_, form) -> form.unsaved.collectAsStateWithLifecycle().value }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    // Zostaje także wtedy, gdy formularz ustępuje miejsca liście kategorii
+    val scrolls = EntryKind.entries.associateWith { rememberScrollState() }
     val isNew = onDelete == null
     val title = if (isNew) "Nowy wpis" else kind.label
     val askDelete = if (isNew) null else ({ deleting = true })
@@ -55,7 +59,7 @@ fun EntryScreen(
             }
         }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, unsaved.values.any { it }, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, askDelete, header) {
+        FormScaffold(title, unsaved.values.any { it }, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, askDelete, header, scrolls.getValue(kind)) {
             FieldNote(note, warning = null)
             if (ready) fields()
         }
@@ -68,11 +72,15 @@ fun EntryScreen(
         }
         is ExpenseViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ExpenseFields(state, today, model) }
-        }
-        is ServiceViewModel -> {
-            val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ServiceFields(state, today, model) }
+            if (picking) {
+                val close = { picking = false }
+                CategoryPicker(
+                    state.categories, state.suggester, state.form.items[state.form.open].categoryId, onPick = { id, text -> model.setCategory(id, text); close() },
+                    onAdd = { name, parent -> model.addCategory(name, parent); close() }, onBack = close,
+                )
+            } else {
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save) { ExpenseFields(state, today, model) { picking = true } }
+            }
         }
     }
     if (deleting && onDelete != null) {

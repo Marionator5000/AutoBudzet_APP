@@ -7,11 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
-import pl.autobudzet.app.ui.entry.EntryKind
-import pl.autobudzet.core.Entry
-import pl.autobudzet.core.Expense
-import pl.autobudzet.core.Refuel
-import pl.autobudzet.core.Service
+import pl.autobudzet.core.BuiltInCategories
 
 /** Ikony z makiet, rysowane jedną kreską. */
 object AppIcons {
@@ -26,24 +22,25 @@ object AppIcons {
     val Check = icon("M5 12.5l4.5 4.5L19 7.5")
     val Tag = icon("M4 5v6.5l8.5 8.5 7-7L11 4.5 4.5 4.5zM8 8.5v.1")
     val Plus = icon("M12 4v16M4 12h16", 3f)
+    val Cross = icon("M6 6l12 12M18 6L6 18", 3f)
+    val Grid = icon("M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z")
     val Back = icon("M15 4l-8 8 8 8", 2.5f)
     val Forward = icon("M9 5l7 7-7 7", 2.2f)
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
 
-    fun of(kind: EntryKind, categoryId: Long?): ImageVector = when (kind) {
-        EntryKind.REFUEL -> Pump
-        EntryKind.SERVICE -> Wrench
-        EntryKind.EXPENSE -> byCategory[categoryId] ?: Tag
-    }
+    val Wallet = icon("M4 8.5A2.500 2.500 0 0 1 6.500 6H18v3M4 8.500V17a2.500 2.500 0 0 0 2.500 2.500H20V9H4.500M16 14v.1")
+    val Box = icon("M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8")
 
-    fun of(entry: Entry): ImageVector = when (entry) {
-        is Refuel -> Pump
-        is Service -> Wrench
-        is Expense -> byCategory[entry.categoryId] ?: Tag
-    }
+    /** Ikona podkategorii, a gdy nie ma własnej, jej kategorii głównej [mainId]. */
+    fun of(categoryId: Long?, mainId: Long?): ImageVector = byCategory[categoryId] ?: byCategory[mainId] ?: Tag
 
-    /** Wbudowane kategorie mają stałe numery; własne dostają zwykłą etykietę. */
-    private val byCategory get() = mapOf(1L to Shield, 2L to Parking, 3L to Drop, 4L to Road, 5L to Alert, 6L to Tyre, 7L to Check)
+    private val byCategory by lazy {
+        mapOf(
+            BuiltInCategories.FUEL to Pump, BuiltInCategories.PURCHASE to Wallet, BuiltInCategories.INSURANCE to Shield, BuiltInCategories.SERVICE to Wrench,
+            BuiltInCategories.TYRES to Tyre, BuiltInCategories.UPKEEP to Drop, BuiltInCategories.ROADS to Road, BuiltInCategories.ACCESSORIES to Box,
+            BuiltInCategories.PARKING to Parking, BuiltInCategories.FINE to Alert, BuiltInCategories.INSPECTION to Check,
+        )
+    }
 
     private fun icon(path: String, width: Float = 2f): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

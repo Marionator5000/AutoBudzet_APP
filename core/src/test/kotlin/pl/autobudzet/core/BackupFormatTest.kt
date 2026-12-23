@@ -10,11 +10,11 @@ class BackupFormatTest {
     private val at = Instant.parse("2026-12-23T18:40:05Z")
     private val content = BackupContent(
         car = Car(1, "Moje auto „żółte”", FuelType.BENZYNA, 80000, "Marka", null, 2018, "XX 00000", null, 50500),
-        categories = listOf(Category(1, "OC/AC", true), Category(9, "Winiety", false)),
+        categories = BuiltInCategories.all + Category(9001, "Winiety", false, parentId = 9000),
         entries = listOf(
             refuel(1, "12-21", 84320, 44.1).copy(station = "Przy obwodnicy", missedPrevious = true, full = false),
-            expense(2, "12-14", category = 9, km = 84000, description = "Czechy"), expense(3, "12-15").copy(time = LocalTime.of(14, 18)),
-            service(4, "12-03", 83790, "Olej" to 26900L, "Filtr" to 4030L).copy(workshop = "Warsztat"),
+            expense(2, "12-14", category = 9001, km = 84000, description = "Czechy"), expense(3, "12-15").copy(time = LocalTime.of(14, 18)),
+            service(4, "12-03", 83790, "Olej" to 26900L, "Filtr" to 4030L).copy(place = "Warsztat"),
         ),
         createdAt = at,
         reminders = listOf(
@@ -33,7 +33,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 3"))
+        assertTrue(text().contains("\"formatVersion\": 4"))
     }
 
     @Test
@@ -42,19 +42,32 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z nowszej wersji jest rozpoznana, nawet gdy reszta wygląda inaczej`() {
-        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 4, "appVersion": 500, "auta": []}""".toByteArray()))
+        assertEquals(ReadResult.TooNew(appVersion = 500), BackupFormat.read("""{"formatVersion": 5, "appVersion": 500, "auta": []}""".toByteArray()))
     }
 
     @Test
-    fun `kopia sprzed terminów odtwarza się bez nich`() {
+    fun `kopie z wersji 1-3 dostają nowe kategorie, a kwoty, daty i opisy zostają`() {
         val old = """
-            {"formatVersion": 1, "appVersion": 6, "createdAt": "2026-12-23T18:40:05Z",
+            {"formatVersion": 3, "appVersion": 8, "createdAt": "2026-12-23T18:40:05Z",
              "car": {"id": 1, "name": "Moje auto", "fuel": "BENZYNA", "startOdometerKm": 0, "make": null, "model": null, "year": null, "plate": null, "vin": null, "tankMl": null},
-             "categories": [{"id": 3, "name": "Myjnia", "builtIn": true}],
-             "entries": [{"id": 2, "carId": 1, "kind": "wydatek", "date": "2026-12-14", "odometerKm": null, "amountGr": 3500, "categoryId": 3}]}
-        """.toByteArray()
-        val car = Car(1, "Moje auto", FuelType.BENZYNA, 0)
-        assertEquals(ReadResult.Ok(BackupContent(car, listOf(Category(3, "Myjnia", true)), listOf(expense(2, "12-14", category = 3)), at)), BackupFormat.read(old))
+             "categories": [{"id": 1, "name": "OC/AC", "builtIn": true}, {"id": 6, "name": "Opony", "builtIn": true}, {"id": 8, "name": "Inne", "builtIn": true}, {"id": 12, "name": "Dywaniki", "builtIn": false}],
+             "entries": [
+               {"id": 2, "carId": 1, "kind": "wydatek", "date": "2026-12-14", "odometerKm": null, "amountGr": 3500, "categoryId": 1},
+               {"id": 3, "carId": 1, "kind": "wydatek", "date": "2026-12-15", "odometerKm": 84000, "amountGr": 120000, "categoryId": 6, "description": "Zimowe", "time": "14:18"},
+               {"id": 4, "carId": 1, "kind": "wydatek", "date": "2026-12-16", "odometerKm": null, "amountGr": 7700, "categoryId": 12},
+               {"id": 5, "carId": 1, "kind": "serwis", "date": "2026-12-17", "odometerKm": 84100, "amountGr": 30930, "workshop": "U Jana", "items": [{"name": "Olej", "amountGr": 26900}, {"name": "Filtr", "amountGr": 4030}]}]}
+        """
+        val expected = BackupContent(
+            Car(1, "Moje auto", FuelType.BENZYNA, 0), BuiltInCategories.all + Category(12, "Dywaniki", false, parentId = 9000),
+            listOf(
+                expense(2, "12-14", category = 3001), expense(3, "12-15", 120000, category = 5000, km = 84000, description = "Zimowe").copy(time = LocalTime.of(14, 18)),
+                expense(4, "12-16", 7700, category = 12), service(5, "12-17", 84100, "Olej" to 26900L, "Filtr" to 4030L).copy(place = "U Jana"),
+            ),
+            at, oldCategories = true,
+        )
+        assertEquals(ReadResult.Ok(expected), BackupFormat.read(old.toByteArray()))
+        val oldest = old.replace("\"formatVersion\": 3", "\"formatVersion\": 1").replace(", \"time\": \"14:18\"", "")
+        assertEquals(expected.entries.map { it.withTime(null) }, (BackupFormat.read(oldest.toByteArray()) as ReadResult.Ok).content.entries)
     }
 
     @Test

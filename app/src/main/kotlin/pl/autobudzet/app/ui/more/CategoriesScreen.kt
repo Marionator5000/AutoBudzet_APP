@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,53 +21,57 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.ui.entry.CategoryTree
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 
-/** Wbudowanych kategorii nie da się zmieniać; własne można nazwać inaczej, a nieużywane usunąć. */
+/** Wbudowanych podkategorii nie da się zmieniać; własne można nazwać inaczej, a nieużywane usunąć. */
 @Composable
 fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
     val categories by repository.categories.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<Category?>(null) }
     var renaming by remember { mutableStateOf<Category?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
-        ScreenTitle("Kategorie wydatków", onBack)
+        ScreenTitle("Kategorie", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            categories.forEach { category ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(category.name, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                    if (!category.builtIn) {
-                        TextButton({ renaming = category }) { Text("Zmień", color = App.colors.ink) }
-                        TextButton({
-                            scope.launch {
-                                problem = if (repository.deleteCategory(category.id)) null else "„${category.name}” jest używana w historii, więc nie można jej usunąć."
+            CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }) { main, parts ->
+                Column(Modifier.padding(bottom = 12.dp)) {
+                    parts.forEach { part ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(part.name, Modifier.weight(1f), color = if (part.builtIn) App.colors.secondary else App.colors.ink, fontSize = 16.sp)
+                            if (!part.builtIn) {
+                                TextButton({ renaming = part }) { Text("Zmień", color = App.colors.ink) }
+                                TextButton({
+                                    scope.launch {
+                                        problem = if (repository.deleteCategory(part.id)) null else "„${part.name}” jest używana w historii, więc nie można jej usunąć."
+                                    }
+                                }) { Text("Usuń", color = App.colors.accentInk) }
                             }
-                        }) { Text("Usuń", color = App.colors.accentInk) }
+                        }
                     }
+                    PillButton("Dodaj podkategorię", { adding = main }, Modifier.padding(top = 6.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
                 }
-                HorizontalDivider(color = App.colors.line)
             }
         }
         FieldNote(hint = null, warning = problem)
-        PillButton("Dodaj kategorię", { adding = true }, Modifier.fillMaxWidth().padding(20.dp), icon = AppIcons.Plus)
     }
-    fun store(action: suspend () -> Boolean) = scope.launch { problem = if (action()) null else "Taka kategoria już jest." }
-    if (adding) {
-        NameQuestion("Nowa kategoria", "Nazwa kategorii", "", "Dodaj", { store { repository.addCategory(it) != null }; adding = false }) { adding = false }
+    fun store(action: suspend () -> Boolean) = scope.launch { problem = if (action()) null else "Taka podkategoria już jest." }
+    adding?.let { main ->
+        NameQuestion("Nowa podkategoria", "Nazwa", "", "Dodaj", { store { repository.addCategory(it, main.id) != null }; adding = null }) { adding = null }
     }
     renaming?.let { category ->
-        NameQuestion("Zmień nazwę", "Nazwa kategorii", category.name, "Zapisz", { store { repository.renameCategory(category.id, it) }; renaming = null }) { renaming = null }
+        NameQuestion("Zmień nazwę", "Nazwa", category.name, "Zapisz", { store { repository.renameCategory(category.id, it) }; renaming = null }) { renaming = null }
     }
 }

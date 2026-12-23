@@ -13,10 +13,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.entry.CAR_ID
-import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormViewModel
 import pl.autobudzet.app.ui.entry.OdometerInput
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
@@ -24,10 +24,11 @@ import pl.autobudzet.core.estimateMileage
 import pl.autobudzet.core.next
 import java.time.LocalDate
 
-/** Gotowe wzory. Powtarzanie jest tylko propozycją i można je zmienić. */
-enum class ReminderTemplate(val label: String, val months: Int?, val km: Int?) {
-    INSPECTION("Przegląd", 12, null), INSURANCE("OC/AC", 12, null), OIL("Olej i filtr", 12, 15000),
-    TYRES("Opony", 6, null), BELT("Rozrząd", null, null), OWN("Własny", null, null),
+/** Gotowe wzory. Powtarzanie jest tylko propozycją i można je zmienić. [categoryId] dostaje wpis po „Zrobione”. */
+enum class ReminderTemplate(val label: String, val months: Int?, val km: Int?, val categoryId: Long?) {
+    INSPECTION("Badanie techniczne", 12, null, BuiltInCategories.INSPECTION), INSURANCE("OC/AC", 12, null, BuiltInCategories.OC_AC),
+    OIL("Olej i filtr", 12, 15000, BuiltInCategories.OIL), CHECK("Przegląd serwisowy", 12, 15000, BuiltInCategories.SERVICE_CHECK),
+    TYRES("Opony", 6, null, BuiltInCategories.TYRE_CHANGE), BELT("Rozrząd", null, null, BuiltInCategories.TIMING_BELT), OWN("Własny", null, null, null),
 }
 
 @Serializable
@@ -42,7 +43,7 @@ data class ReminderForm(
 )
 
 /** Termin już przestawiony na [next] albo usunięty; zostaje pytanie o wpis w historii. */
-data class DoneReminder(val next: Reminder?, val kind: EntryKind, val categoryId: Long?, val item: String?)
+data class DoneReminder(val next: Reminder?, val categoryId: Long?, val text: String?)
 
 data class ReminderUiState(
     val form: ReminderForm = ReminderForm(),
@@ -58,6 +59,8 @@ class ReminderViewModel(
     saved: SavedStateHandle,
     private val repository: EntryRepository,
     private val id: Long?,
+    /** Zdejmuje pokazane powiadomienie, gdy termin jest załatwiony albo usunięty. */
+    private val hideNotice: (Long) -> Unit = {},
     private val today: () -> LocalDate = LocalDate::now,
 ) : FormViewModel<ReminderForm>(saved, ReminderForm.serializer()) {
     private val done = MutableStateFlow<DoneReminder?>(null)
@@ -101,7 +104,7 @@ class ReminderViewModel(
     }
 
     fun delete() {
-        if (id != null) submit { repository.deleteReminder(id) }
+        if (id != null) submit { repository.deleteReminder(id); hideNotice(id) }
     }
 
     /** Drugie dotknięcie nic nie robi, żeby termin nie przeskoczył o dwa okresy. */
@@ -117,12 +120,10 @@ class ReminderViewModel(
                 finishing = false
                 return@launch
             }
-            val category = expenses[reminder.name]
-            done.value = if (category != null) {
-                DoneReminder(next, EntryKind.EXPENSE, category, null)
-            } else {
-                DoneReminder(next, EntryKind.SERVICE, null, reminder.name)
-            }
+            hideNotice(id)
+            // Własny termin nie ma kategorii, więc formularz podpowie ją z nazwy
+            val category = ReminderTemplate.entries.find { it.label == reminder.name }?.categoryId
+            done.value = DoneReminder(next, category, reminder.name.takeIf { category == null })
         }
     }
 
@@ -143,8 +144,5 @@ class ReminderViewModel(
 
     private companion object {
         const val MAX_MONTHS = 240
-
-        /** Terminy, po których wpisuje się wydatek w tej wbudowanej kategorii, a nie serwis. */
-        val expenses = mapOf(ReminderTemplate.INSURANCE.label to 1L, ReminderTemplate.INSPECTION.label to 7L)
     }
 }

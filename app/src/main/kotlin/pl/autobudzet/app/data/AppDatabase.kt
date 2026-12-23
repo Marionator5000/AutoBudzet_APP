@@ -6,18 +6,20 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import pl.autobudzet.core.BuiltInCategories
 
-@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ServiceItemRow::class, ReminderRow::class], version = 3)
+@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class], version = 4)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): EntryDao
 
     companion object {
-        private val builtInCategories = listOf("OC/AC", "Parking", "Myjnia", "Autostrady", "Mandaty", "Opony", "Przegląd", "Inne")
-
+        /** Uzupełnia wbudowane kategorie przy każdym otwarciu, więc nowa podkategoria w następnej wersji nie wymaga migracji. */
         val SEED = object : Callback() {
-            override fun onCreate(db: SupportSQLiteDatabase) {
-                builtInCategories.forEach { db.execSQL("INSERT INTO categories (name, builtIn) VALUES (?, 1)", arrayOf(it)) }
-            }
+            override fun onOpen(db: SupportSQLiteDatabase) = addBuiltInCategories(db)
+        }
+
+        private fun addBuiltInCategories(db: SupportSQLiteDatabase) = BuiltInCategories.all.forEach {
+            db.execSQL("INSERT OR IGNORE INTO categories (id, name, builtIn, parentId) VALUES (?, ?, 1, ?)", arrayOf<Any?>(it.id, it.name, it.parentId))
         }
 
         /** Terminy. */
@@ -37,8 +39,54 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `entries` ADD COLUMN `time` TEXT")
         }
 
+        /**
+         * Kategorie dwupoziomowe i wydatek z pozycjami, także zamiast serwisu. Stare tabele znikają dopiero po skopiowaniu
+         * wszystkiego, a zamiana kategorii jest taka sama jak w [pl.autobudzet.core.LegacyCategories].
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `parentId` INTEGER")
+                addBuiltInCategories(db)
+                listOf("carId", "categoryId", "date").forEach { db.execSQL("DROP INDEX IF EXISTS `index_entries_$it`") }
+                db.execSQL("ALTER TABLE `entries` RENAME TO `entries_old`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `carId` INTEGER NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`date` TEXT NOT NULL, `odometerKm` INTEGER, `amountGr` INTEGER NOT NULL, `priceMilli` INTEGER, `volumeMl` INTEGER, `fuel` TEXT, " +
+                        "`station` TEXT, `full` INTEGER, `missedPrevious` INTEGER, `place` TEXT, `time` TEXT, " +
+                        "FOREIGN KEY(`carId`) REFERENCES `cars`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+                )
+                db.execSQL(
+                    "INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, priceMilli, volumeMl, fuel, station, full, missedPrevious, place, time) " +
+                        "SELECT id, carId, CASE kind WHEN 'SERWIS' THEN 'WYDATEK' ELSE kind END, date, odometerKm, amountGr, priceMilli, volumeMl, fuel, " +
+                        "station, full, missedPrevious, workshop, time FROM entries_old",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_entries_carId` ON `entries` (`carId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_entries_date` ON `entries` (`date`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `expense_items` (`entryId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `categoryId` INTEGER NOT NULL, " +
+                        "`amountGr` INTEGER NOT NULL, `description` TEXT, PRIMARY KEY(`entryId`, `position`), " +
+                        "FOREIGN KEY(`entryId`) REFERENCES `entries`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_items_categoryId` ON `expense_items` (`categoryId`)")
+                db.execSQL(
+                    "INSERT INTO expense_items (entryId, position, categoryId, amountGr, description) SELECT id, 0, CASE categoryId " +
+                        "WHEN 1 THEN 3001 WHEN 2 THEN 7001 WHEN 3 THEN 6005 WHEN 4 THEN 7003 WHEN 5 THEN 7006 WHEN 6 THEN 5000 WHEN 7 THEN 3006 WHEN 8 THEN 9000 " +
+                        "ELSE categoryId END, amountGr, description FROM entries_old WHERE kind = 'WYDATEK'",
+                )
+                db.execSQL(
+                    "INSERT INTO expense_items (entryId, position, categoryId, amountGr, description) " +
+                        "SELECT entryId, position, 4000, amountGr, name FROM service_items",
+                )
+                db.execSQL("DROP TABLE `service_items`")
+                db.execSQL("DROP TABLE `entries_old`")
+                db.execSQL("UPDATE categories SET parentId = 9000 WHERE builtIn = 0")
+                db.execSQL("DELETE FROM categories WHERE id <= 8 AND builtIn = 1")
+            }
+        }
+
         // Bez fallbackToDestructiveMigration: brak przejścia między wersjami ma być błędem, a nie skasowaniem danych
         fun open(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
 }

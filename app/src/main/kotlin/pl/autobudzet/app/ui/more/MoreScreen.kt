@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.autobudzet.app.BuildConfig
-import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
@@ -40,7 +40,7 @@ fun MoreScreen(
     backup: BackupViewModel,
     onRestore: () -> Unit,
     onTab: (AppTab) -> Unit,
-    add: AddMenu,
+    onAdd: (QuickAdd) -> Unit,
     onCar: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
@@ -50,12 +50,12 @@ fun MoreScreen(
     val update by updates.state.collectAsStateWithLifecycle()
     val exported by export.message.collectAsStateWithLifecycle()
     val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(export::save) }
-    TabScaffold(AppTab.MORE, onTab, add) {
+    TabScaffold(AppTab.MORE, onTab, onAdd) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)
-            MoreRow("Kategorie wydatków", "Dodaj własne", onCategories)
+            MoreRow("Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow("Zapisz do pliku CSV", exported ?: "Wszystkie wpisy, do otwarcia w Excelu") { saveTo.launch(export.fileName()) }
             MoreRow("Wczytaj z pliku CSV", "Dodaje wpisy z pliku do obecnych", onImport)
             MoreRow("Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)

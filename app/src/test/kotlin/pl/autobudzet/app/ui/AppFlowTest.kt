@@ -29,8 +29,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.MainActivity
 import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
+import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Reminder
 import java.io.File
@@ -68,9 +70,9 @@ class AppFlowTest {
 
     private fun add(what: String) {
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
-        waitFor("Inny wydatek")
+        waitFor("Pozostałe")
         rule.onAllNodesWithText(what).onLast().performClick()
-        waitFor("Nowy wpis")
+        waitFor(if (what == "Pozostałe") "Wybierz kategorię" else "Nowy wpis")
     }
 
     private fun addRefuel(km: String, amount: String) {
@@ -109,40 +111,126 @@ class AppFlowTest {
         add("Tankowanie")
         type("Przebieg, km", "80100")
         tap("Wydatek")
-        waitFor("Kategoria")
+        waitFor("Wybierz z listy")
         rule.photo("wydatek")
-        tap("Serwis")
-        waitFor("Co zrobiono")
-        rule.photo("serwis")
         tap("Tankowanie")
         waitFor("Do pełna")
         rule.onNodeWithContentDescription("Przebieg, km").assertTextContains("80100")
     }
 
-    @Test fun `wydatek z własną kategorią`() {
+    @Test fun `pozostałe - z listy kategorii do podkategorii i własnej podkategorii`() {
         setUpCar()
-        add("Inny wydatek")
-        waitFor("Kategoria")
-        type("Kwota, zł", "35")
-        tap("+ Własna")
-        waitFor("Nowa kategoria")
-        type("Nazwa kategorii", "Winiety")
-        tap("Dodaj")
-        waitGone("Wybierz kategorię")
+        add("Pozostałe")
+        waitFor("Opony i koła")
+        rule.photo("lista-kategorii")
+        tap("Opony i koła")
+        waitFor("Wymiana sezonowa")
+        rule.photo("lista-kategorii-otwarta")
+        tap("Wymiana sezonowa")
+        waitFor("Nowy wpis")
+        waitFor("Zmień")
+        type("Kwota, zł", "160")
+        waitGone("Wpisz kwotę")
         tap("Zapisz")
-        waitFor("35,00 zł")
-        rule.onNodeWithText("Winiety").assertIsDisplayed()
+        waitFor("160,00 zł")
+        rule.onNodeWithText("Wymiana sezonowa").assertIsDisplayed()
+
+        add("Pozostałe")
+        waitFor("Akcesoria i wyposażenie")
+        tap("Akcesoria i wyposażenie")
+        waitFor("+ Własna")
+        tap("+ Własna")
+        waitFor("Nowa podkategoria")
+        type("Nazwa", "Narty")
+        tap("Dodaj")
+        waitFor("Nowy wpis")
+        type("Kwota, zł", "35")
+        waitGone("Wpisz kwotę")
+        tap("Zapisz")
+        waitFor("195,00 zł")
+        rule.onNodeWithText("Narty").assertIsDisplayed()
+    }
+
+    @Test fun `pozostałe - podpowiedź po wpisaniu słowa`() {
+        setUpCar()
+        add("Pozostałe")
+        type("Szukaj", "przegląd")
+        waitFor("Które z nich?")
+        rule.photo("lista-podpowiedz")
+        tap("Badanie techniczne")
+        waitFor("Nowy wpis")
+        waitFor("Ubezpieczenie i formalności")
+        rule.photo("wydatek-z-kategoria")
+    }
+
+    @Test fun `jedna faktura z dwiema pozycjami`() {
+        setUpCar()
+        add("Pozostałe")
+        type("Szukaj", "olej")
+        waitFor("Wymiana oleju")
+        tap("Wymiana oleju")
+        waitFor("Nowy wpis")
+        type("Kwota, zł", "380")
+        tap("Dodaj pozycję")
+        waitFor("Razem, zł")
+        type("Co to było?", "wymiana opon")
+        waitFor("Pasuje do")
+        tap("Wymiana sezonowa")
+        type("Kwota, zł", "200")
+        waitGone("Wpisz kwotę pozycji „Wymiana sezonowa”")
+        rule.photo("faktura")
+        tap("Zapisz")
+        waitFor("580,00 zł")
+        rule.onNodeWithText("Wymiana oleju i wymiana sezonowa").assertIsDisplayed()
+    }
+
+    @Test fun `propozycje kategorii od historii do zapisania, a potem cofnięcie`() {
+        setUpCar()
+        runBlocking {
+            val own = app.repository.addCategory("Gaśnica", BuiltInCategories.OTHER)!!
+            app.repository.save(expense(0, LocalDate.of(2026, 1, 5), 8000, BuiltInCategories.OTHER, "Tablice"))
+            app.repository.save(expense(0, LocalDate.of(2026, 1, 6), 120000, BuiltInCategories.TYRES))
+            app.repository.save(expense(0, LocalDate.of(2026, 1, 7), 4500, own.id))
+        }
+        waitFor("Sprawdź propozycje")
+        tap("Sprawdź propozycje")
+        waitFor("Zapisz nowe kategorie")
+        rule.photo("nowe-kategorie")
+        assertEquals("aktualizacja nie może przerwać wyboru", true, app.formOpen.value)
+        tap("Zakup opon")
+        waitFor("Wybierz kategorię")
+        tap("Felgi")
+        waitFor("Zapisz nowe kategorie")
+        tap("Zostaw, jak jest")
+        waitFor("Zostawić dawne kategorie?")
+        tap("Wróć")
+        waitGone("Zostawić dawne kategorie?")
+        tap("Zapisz nowe kategorie")
+        waitGone("Zapisz nowe kategorie")
+        waitFor("Felgi")
+        waitGone("Sprawdź propozycje")
+        val saved = runBlocking { app.repository.snapshot()!! }
+        assertEquals(listOf(3008L, 5002L, 8000L), saved.entries.map { (it as Expense).items.single().categoryId })
+        assertEquals("pusta dawna kategoria znika", 0, saved.categories.count { !it.builtIn })
+
+        tap("Więcej")
+        waitFor("Odtwórz z kopii")
+        tap("Odtwórz z kopii")
+        waitFor("3 wpisy, Stan z telefonu, sprzed odtworzenia lub importu")
+        assertEquals(false, app.settings.reviewCategories)
     }
 
     @Test fun `z Więcej można dojść do kategorii i danych auta i wrócić`() {
         setUpCar()
         tap("Więcej")
-        waitFor("Kategorie wydatków")
-        tap("Kategorie wydatków")
-        waitFor("Dodaj kategorię")
-        tap("Dodaj kategorię")
-        waitFor("Nowa kategoria")
-        type("Nazwa kategorii", "Winiety")
+        waitFor("Kategorie")
+        tap("Kategorie")
+        waitFor("Parkingi i opłaty drogowe")
+        tap("Parkingi i opłaty drogowe")
+        waitFor("Dodaj podkategorię")
+        tap("Dodaj podkategorię")
+        waitFor("Nowa podkategoria")
+        type("Nazwa", "Winiety")
         tap("Dodaj")
         waitFor("Winiety")
         rule.photo("kategorie")
@@ -153,7 +241,7 @@ class AppFlowTest {
         tap("Dane auta")
         waitFor("80000")
         rule.onNodeWithContentDescription("Wróć").performClick()
-        waitFor("Kategorie wydatków")
+        waitFor("Kategorie")
         tap("Historia")
         waitFor("0,00 zł")
     }
@@ -234,6 +322,8 @@ class AppFlowTest {
         type("Przebieg, km", "80100")
         tap("Wydatek")
         type("Kwota, zł", "35")
+        type("Co to było?", "myjnia")
+        waitFor("Eksploatacja i czystość")
         tap("Myjnia")
         waitGone("Wybierz kategorię")
         tap("Zapisz")
@@ -251,7 +341,7 @@ class AppFlowTest {
         add("Tankowanie")
         type("Przebieg, km", "80100")
         tap("Wydatek")
-        waitFor("Kategoria")
+        waitFor("Wybierz z listy")
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Odrzucić zmiany?")
     }
@@ -267,7 +357,7 @@ class AppFlowTest {
         rule.onAllNodesWithText("Usuń")[1].performClick()
         waitFor("Wpis usunięty")
         tap("Więcej")
-        waitFor("Kategorie wydatków")
+        waitFor("Kategorie")
         tap("Historia")
         waitFor("0,00 zł")
         waitGone("Wpis usunięty")
@@ -280,14 +370,11 @@ class AppFlowTest {
         fun tops() = listOf("Przebieg, km", "Data", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
         val refuel = tops()
         tap("Wydatek")
-        waitFor("Kategoria")
-        assertEquals(refuel, tops())
-        tap("Serwis")
-        waitFor("Co zrobiono")
+        waitFor("Wybierz z listy")
         assertEquals(refuel, tops())
     }
 
-    @Test fun `szybki wydatek z listy - wystarczy kwota`() {
+    @Test fun `myjnia z dymku - wystarczy kwota`() {
         setUpCar()
         add("Myjnia")
         type("Kwota, zł", "35")
@@ -386,13 +473,13 @@ class AppFlowTest {
         addRefuel("80100", "240")
         tap("Statystyki")
         waitFor("Za mało danych. Potrzebne są dwa tankowania do pełna.")
-        assertEquals(1, rule.countText("Paliwo"))
+        assertEquals(1, rule.countText("Paliwo i ładowanie"))
     }
 
     @Test fun `import można cofnąć przez Odtwórz z kopii`() {
         setUpCar()
         addRefuel("80100", "240")
-        val file = File(app.cacheDir, "nowe.csv").apply { writeText("rodzaj;data;przebieg_km;kwota_zl;kategoria\nwydatek;2026-01-02;;77,00;Parking\nwydatek;2026-01-03;;78,00;Dywaniki\n") }
+        val file = File(app.cacheDir, "nowe.csv").apply { writeText("rodzaj;data;przebieg_km;kwota_zl;kategoria\nwydatek;2026-01-02;;77,00;Parking\nwydatek;2026-01-03;;78,00;Narty\n") }
         tap("Więcej")
         waitFor("Wczytaj z pliku CSV")
         rule.onNodeWithText("Wczytaj z pliku CSV").performScrollTo().performClick()
@@ -400,7 +487,7 @@ class AppFlowTest {
         tap("Wybierz plik")
         choose(file)
         waitFor("Dodaj 2 wpisy")
-        assertEquals(1, rule.countText("Nowe kategorie: Dywaniki."))
+        assertEquals(1, rule.countText("Nowe podkategorie: Narty."))
         tap("Dodaj 2 wpisy")
         waitFor("Gotowe. Dodano 2 wpisy.")
         tap("Przejdź do historii")
@@ -451,7 +538,7 @@ class AppFlowTest {
         rule.photo("termin-zrobiony")
         tap("Dodaj wpis")
         waitFor("Nowy wpis")
-        rule.waitUntil(5_000) { rule.countText("Olej i filtr") > 0 }
+        waitFor("Wymiana oleju")
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Dodaj termin")
         assertEquals("następny termin: od planowanego przebiegu", 1, rule.countText("${LocalDate.now().plusMonths(12).let(Dates::full)} lub 110 000 km"))

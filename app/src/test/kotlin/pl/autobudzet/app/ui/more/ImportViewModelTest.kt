@@ -6,10 +6,13 @@ import org.junit.Test
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.app.ui.categories
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
-import pl.autobudzet.core.CsvRow
+import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.withTime
 import java.io.IOException
 import java.time.LocalDate
@@ -17,12 +20,13 @@ import java.time.LocalTime
 
 /** W aplikacji jest siedem z ośmiu przykładowych wpisów, brakuje ostatniego tankowania. */
 class ImportViewModelTest : FormTest() {
-    private val names = listOf(Category(1, "OC/AC", true), Category(2, "Parking", true), Category(3, "Myjnia", true), Category(9, "Akcesoria", false))
+    private val names = categories + Category(9001, "Narty", false, parentId = BuiltInCategories.ACCESSORIES)
+    private var oldFiles = 0
     private var entriesWhenPutAside = -1
-    private val model by lazy { ImportViewModel(repo, putAside = { entriesWhenPutAside = entries().size }) { today } }
+    private val model by lazy { ImportViewModel(repo, putAside = { entriesWhenPutAside = entries().size }, onOldCategories = { oldFiles++ }) { today } }
 
     private fun file(vararg more: Expense) = CsvFormat.write(sampleEntries + more, names)
-    private val accessory = Expense(0, 1, LocalDate.of(2026, 9, 4), 81900, 7700, 9, "Dywaniki")
+    private val accessory = Expense(0, 1, LocalDate.of(2026, 9, 4), 81900, listOf(ExpenseItem(9001, 7700, "Uchwyt")))
 
     private inline fun <reified T : ImportState> read(bytes: ByteArray?): T {
         model.open { bytes }
@@ -35,9 +39,9 @@ class ImportViewModelTest : FormTest() {
         assertEquals(26813L + 7700, preview.totalGr)
         assertEquals(LocalDate.of(2026, 9, 4) to LocalDate.of(2026, 12, 21), preview.from to preview.to)
         assertEquals(7, preview.plan.skipped.size)
-        assertEquals(emptyList<CsvRow>(), preview.plan.similar)
+        assertEquals(emptyList<Entry>(), preview.plan.similar)
         assertEquals("jest do czego wrócić", true, preview.canUndo)
-        assertEquals(listOf("Akcesoria"), preview.newCategories)
+        assertEquals(listOf("Narty"), preview.plan.newCategories.map { it.name })
         assertEquals(7, entries().size)
     }
 
@@ -49,7 +53,8 @@ class ImportViewModelTest : FormTest() {
         assertEquals(9, entries().size)
         val again = read<ImportState.Preview>(file(accessory))
         assertEquals(0 to 9, again.plan.add.size to again.plan.skipped.size)
-        assertEquals(emptyList<String>(), again.newCategories)
+        assertEquals(emptyList<Category>(), again.plan.newCategories)
+        assertEquals("nowy plik nie wymaga zamiany kategorii", 0, oldFiles)
     }
 
     @Test fun `ponowne wczytanie pliku z godzinami tylko je uzupełnia`() {
@@ -62,9 +67,19 @@ class ImportViewModelTest : FormTest() {
         assertEquals(0, read<ImportState.Preview>(timed).plan.times.size)
     }
 
+    @Test fun `plik z wersji 0_008 wczytuje się i prosi o dokładniejsze kategorie`() {
+        val old = "rodzaj;data;przebieg_km;kwota_zl;kategoria;opis;warsztat;pozycje\nserwis;2026-05-05;81200;99,00;;;U Jana;Wycieraczki=99,00\nwydatek;2026-05-06;;50,00;Inne;Tablice;;\n"
+        read<ImportState.Preview>(old.toByteArray())
+        model.confirm()
+        model.state.await { it is ImportState.Done }
+        assertEquals(1, oldFiles)
+        val added = entries().filter { it.date.monthValue == 5 }.map { (it as Expense).items.single().categoryId to it.place }
+        assertEquals(setOf(BuiltInCategories.SERVICE to "U Jana", BuiltInCategories.OTHER to null), added.toSet())
+    }
+
     @Test fun `błąd w pliku blokuje cały import`() {
-        val text = String(file()) + "wydatek;21/12;;;12,00;;;;;;Parking;;;\r\n"
-        assertEquals(ImportState.Problems(listOf("Wiersz 10: nieczytelna data „21/12”")), read<ImportState.Problems>(text.toByteArray()))
+        val text = String(file()) + "wydatek;21/12;;;12,00;Inne;;;;;;;;;\r\n"
+        assertEquals(ImportState.Problems(listOf("Wiersz 11: nieczytelna data „21/12”")), read<ImportState.Problems>(text.toByteArray()))
         model.confirm()
         assertEquals(7, entries().size)
     }

@@ -2,14 +2,11 @@ package pl.autobudzet.app.ui.history
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,12 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
-import pl.autobudzet.app.ui.AddMenu
 import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.categories
-import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.app.ui.photo
-import pl.autobudzet.app.ui.quickAdds
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
@@ -40,11 +34,10 @@ class HistoryScreenTest {
     @get:Rule val rule = createComposeRule()
     private var opened: Entry? = null
     private var picked: QuickAdd? = null
-    private val quick = quickAdds(sampleEntries, categories, today)
 
     private fun open(entries: List<Entry> = sampleEntries, day: LocalDate = today, dark: Boolean = false, fontScale: Float = 1f) =
         rule.show(dark, fontScale) {
-            HistoryScreen(historyState(History.build(entries, categories), day), add = AddMenu(quick) { picked = it }, onOpen = { opened = it })
+            HistoryScreen(historyState(History.build(entries, categories), day), onAdd = { picked = it }, onOpen = { opened = it })
         }
 
     @Test fun `na górze jest suma bieżącego miesiąca`() {
@@ -106,22 +99,44 @@ class HistoryScreenTest {
     @Test fun `przypomnienie o kopii prowadzi do Więcej`() {
         var tab: AppTab? = null
         val state = historyState(History.build(sampleEntries, categories), today)
-        rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), add = AddMenu(quick) {}, onOpen = {}, onTab = { tab = it }) }
+        rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), onAdd = {}, onOpen = {}, onTab = { tab = it }) }
         rule.onNodeWithText("Kopia czeka od kilku dni").assertIsDisplayed()
         rule.photo("historia-kopia")
         rule.onNodeWithText("Przejdź do kopii").performClick()
         assertEquals(AppTab.MORE, tab)
     }
 
-    @Test fun `koło z plusem otwiera krótką listę najczęstszych wpisów`() {
-        assertEquals(listOf("Tankowanie", "Myjnia", "Parking", "OC/AC", "Serwis", "Inny wydatek"), quick.map { it.label })
+    @Test fun `koło z plusem otwiera dymek z trzema przyciskami`() {
         open(entries = emptyList())
+        for (item in QuickAdd.entries) {
+            rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+            rule.onNodeWithText("Myjnia").assertIsDisplayed()
+            rule.onNodeWithText("Tankowanie").assertIsDisplayed()
+            rule.onNodeWithText("Pozostałe").assertIsDisplayed()
+            if (item == QuickAdd.CAR_WASH) rule.photo("dymek")
+            rule.onNodeWithText(item.label).performClick()
+            assertEquals(item, picked)
+            rule.onAllNodesWithText("Pozostałe").assertCountEquals(0)
+        }
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Inny wydatek").assertIsDisplayed()
-        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/zrzuty/lista-plus.png")
-        rule.onNodeWithText("Myjnia").performClick()
-        rule.waitForIdle()
-        assertEquals(QuickAdd("Myjnia", EntryKind.EXPENSE, 3), picked)
+        rule.onNodeWithContentDescription("Zamknij").performClick()
+        rule.onAllNodesWithText("Pozostałe").assertCountEquals(0)
     }
+
+    @Test fun `dymek w trybie ciemnym`() {
+        open(dark = true)
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        rule.photo("dymek-ciemny")
+    }
+
+    @Test fun `propozycje kategorii są na górze historii`() {
+        var opened = false
+        val state = historyState(History.build(sampleEntries, categories), today)
+        rule.show { HistoryScreen(state.copy(toReview = 5), onAdd = {}, onOpen = {}, onReview = { opened = true }) }
+        rule.onNodeWithText("Mam propozycje dokładniejszych kategorii dla 5 wpisów.").assertIsDisplayed()
+        rule.photo("historia-kategorie")
+        rule.onNodeWithText("Sprawdź propozycje").performClick()
+        assertEquals(true, opened)
+    }
+
 }

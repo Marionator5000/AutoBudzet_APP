@@ -12,6 +12,7 @@ import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.core.BackupPolicy
 import pl.autobudzet.core.History
+import pl.autobudzet.core.reviewCategories
 import java.time.Instant
 import java.time.LocalDate
 
@@ -24,6 +25,9 @@ class HistoryViewModel(
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<HistoryState?> = combine(repository.entries, repository.categories, settings.changes) { entries, categories, _ ->
         historyState(History.build(entries, categories), today())
-            .copy(notice = BackupPolicy.notice(entries.size, settings.lastBackupAt, settings.dirtySince, now()))
+            .copy(
+                notice = BackupPolicy.notice(entries.size, settings.lastBackupAt, settings.dirtySince, now()),
+                toReview = if (settings.reviewCategories) reviewCategories(entries, categories).distinctBy { it.entry.id }.size else 0,
+            )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

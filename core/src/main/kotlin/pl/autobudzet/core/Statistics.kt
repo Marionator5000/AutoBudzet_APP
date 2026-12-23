@@ -18,7 +18,8 @@ data class ChartPoint(val date: LocalDate, val value: Long)
 
 data class MonthCost(val month: YearMonth, val amountGr: Long)
 
-data class GroupCost(val name: String, val amountGr: Long)
+/** Koszt kategorii, a w [parts] jej podkategorii. */
+data class GroupCost(val id: Long, val name: String, val amountGr: Long, val parts: List<GroupCost> = emptyList())
 
 /** [km], [mlPer100Km] i [grPerKm] są puste, gdy danych jest za mało, żeby je policzyć. */
 data class Stats(
@@ -30,25 +31,49 @@ data class Stats(
     val consumption: List<ChartPoint>,
     val prices: List<ChartPoint>,
     val groups: List<GroupCost>,
+    /** Czy w historii jest cokolwiek z kategorii „Zakup i finansowanie”. */
+    val hasPurchase: Boolean = false,
+    /** Koszt kilometra razem z zakupem auta; [grPerKm] nigdy go nie obejmuje. */
+    val grPerKmWithPurchase: Long? = null,
 )
 
 object Statistics {
-    fun build(entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate): Stats {
-        val inPeriod = entries.filter { it.date in period }
-        val total = inPeriod.sumOf { it.amountGr }
+    private class Cost(val date: LocalDate, val categoryId: Long, val mainId: Long, val amountGr: Long)
+
+    /** [withPurchase] dolicza zakup auta do sumy, słupków i podziału; duża wpłata zasłoniłaby resztę, więc zwykle jest osobno. */
+    fun build(entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate, withPurchase: Boolean = false): Stats {
+        val all = costs(entries, categories)
+        val inPeriod = all.filter { it.date in period }
+        val driving = inPeriod.filter { it.mainId != BuiltInCategories.PURCHASE }
+        val shown = if (withPurchase) inPeriod else driving
         val km = driven(entries, period)
         val segments = FuelType.entries.flatMap { Consumption.segments(entries, it) }.filter { it.endDate in period }
+        val hasPurchase = all.any { it.mainId == BuiltInCategories.PURCHASE }
         return Stats(
-            totalGr = total,
+            totalGr = shown.sumOf { it.amountGr },
             km = km,
             mlPer100Km = Consumption.average(segments),
-            grPerKm = km?.let { (total + it / 2) / it },
-            months = months(inPeriod, period, today),
+            grPerKm = km?.let { perKm(driving, it) },
+            months = months(shown, period, today),
             consumption = segments.map { ChartPoint(it.endDate, it.mlPer100Km) },
-            prices = inPeriod.filterIsInstance<Refuel>().sortedWith(entryOrder).map { ChartPoint(it.date, it.priceMilli) },
-            groups = groups(inPeriod, categories),
+            prices = entries.filterIsInstance<Refuel>().filter { it.date in period }.sortedWith(entryOrder).map { ChartPoint(it.date, it.priceMilli) },
+            groups = groups(shown, categories),
+            hasPurchase = hasPurchase,
+            grPerKmWithPurchase = km?.takeIf { hasPurchase }?.let { perKm(inPeriod, it) },
         )
     }
+
+    private fun costs(entries: List<Entry>, categories: List<Category>): List<Cost> {
+        val main = categories.associate { it.id to (it.parentId ?: it.id) }
+        return entries.flatMap { entry ->
+            when (entry) {
+                is Refuel -> listOf(Cost(entry.date, BuiltInCategories.fuel(entry.fuel), BuiltInCategories.FUEL, entry.amountGr))
+                is Expense -> entry.items.map { Cost(entry.date, it.categoryId, main[it.categoryId] ?: BuiltInCategories.OTHER, it.amountGr) }
+            }
+        }
+    }
+
+    private fun perKm(costs: List<Cost>, km: Int): Long = (costs.sumOf { it.amountGr } + km / 2) / km
 
     /** Suma przyrostów licznika. Spadek oznacza nowy licznik, więc jego odczyt tylko zaczyna liczenie od nowa. */
     private fun driven(entries: List<Entry>, period: Period): Int? {
@@ -58,22 +83,22 @@ object Statistics {
         return counted.map { it.odometerKm!! }.zipWithNext { a, b -> (b - a).coerceAtLeast(0) }.sum().takeIf { it > 0 }
     }
 
-    private fun months(entries: List<Entry>, period: Period, today: LocalDate): List<MonthCost> {
+    private fun months(entries: List<Cost>, period: Period, today: LocalDate): List<MonthCost> {
         val byMonth = entries.groupBy { YearMonth.from(it.date) }
         val last = minOf(YearMonth.from(period.to), maxOf(YearMonth.from(today), byMonth.keys.maxOrNull() ?: YearMonth.from(today)))
         return generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= last }
             .map { month -> MonthCost(month, byMonth[month].orEmpty().sumOf { it.amountGr }) }.toList()
     }
 
-    private fun groups(entries: List<Entry>, categories: List<Category>): List<GroupCost> {
+    private fun groups(costs: List<Cost>, categories: List<Category>): List<GroupCost> {
         val names = categories.associate { it.id to it.name }
-        return entries.groupBy { entry ->
-            when (entry) {
-                is Refuel -> "Paliwo"
-                is Service -> "Serwis"
-                is Expense -> names[entry.categoryId] ?: "Wydatek"
-            }
-        }.map { (name, inGroup) -> GroupCost(name, inGroup.sumOf { it.amountGr }) }.filter { it.amountGr > 0 }.sortedByDescending { it.amountGr }
+        fun List<Cost>.sum() = sumOf { it.amountGr }
+        return costs.groupBy { it.mainId }.map { (main, inMain) ->
+            val parts = inMain.groupBy { it.categoryId }
+                .map { (id, inPart) -> GroupCost(id, if (id == main) "Bez podkategorii" else names[id] ?: "Bez podkategorii", inPart.sum()) }
+                .filter { it.amountGr > 0 }.sortedByDescending { it.amountGr }
+            GroupCost(main, names[main] ?: "Inne", inMain.sum(), parts.takeIf { it.singleOrNull()?.id != main }.orEmpty())
+        }.filter { it.amountGr > 0 }.sortedByDescending { it.amountGr }
     }
 }
 

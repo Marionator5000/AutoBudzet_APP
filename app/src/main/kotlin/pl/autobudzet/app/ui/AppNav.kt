@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -16,45 +16,48 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import kotlinx.coroutines.flow.combine
+import java.time.LocalDate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import pl.autobudzet.app.daily.Notifications
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.AutoBudzetApp
+import pl.autobudzet.app.daily.Notifications
+import pl.autobudzet.app.ui.entry.CategoryPicker
 import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.app.ui.entry.EntryScreen
 import pl.autobudzet.app.ui.entry.ExpenseViewModel
+import pl.autobudzet.app.ui.entry.PickerViewModel
 import pl.autobudzet.app.ui.entry.RefuelViewModel
-import pl.autobudzet.app.ui.entry.ServiceViewModel
 import pl.autobudzet.app.ui.history.HistoryScreen
 import pl.autobudzet.app.ui.history.HistoryViewModel
 import pl.autobudzet.app.ui.more.BackupViewModel
 import pl.autobudzet.app.ui.more.CarScreen
 import pl.autobudzet.app.ui.more.CarViewModel
 import pl.autobudzet.app.ui.more.CategoriesScreen
+import pl.autobudzet.app.ui.more.CategoryReviewScreen
+import pl.autobudzet.app.ui.more.CategoryReviewViewModel
 import pl.autobudzet.app.ui.more.ExportViewModel
 import pl.autobudzet.app.ui.more.ImportScreen
 import pl.autobudzet.app.ui.more.ImportViewModel
 import pl.autobudzet.app.ui.more.MoreScreen
 import pl.autobudzet.app.ui.more.RestoreScreen
 import pl.autobudzet.app.ui.more.RestoreViewModel
-import pl.autobudzet.app.ui.more.writeCsv
 import pl.autobudzet.app.ui.more.UpdateBanner
-import pl.autobudzet.app.ui.start.DriveProbeScreen
-import pl.autobudzet.app.ui.start.StartScreen
+import pl.autobudzet.app.ui.more.writeCsv
 import pl.autobudzet.app.ui.reminders.ReminderScreen
 import pl.autobudzet.app.ui.reminders.ReminderViewModel
 import pl.autobudzet.app.ui.reminders.RemindersScreen
 import pl.autobudzet.app.ui.reminders.RemindersViewModel
+import pl.autobudzet.app.ui.start.DriveProbeScreen
+import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsViewModel
 import pl.autobudzet.app.ui.theme.AppTab
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Refuel
-import pl.autobudzet.core.Service
-import java.time.LocalDate
 
 @Serializable internal object HistoryRoute
 
@@ -73,10 +76,15 @@ import java.time.LocalDate
 
 @Serializable internal object ImportRoute
 
+@Serializable internal object ReviewRoute
+
 @Serializable internal object DriveRoute
 
 /** [id] równe 0 to nowy wpis. */
-@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val item: String? = null)
+@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null)
+
+/** Wybór kategorii przed nowym wydatkiem. */
+@Serializable internal object CategoryRoute
 
 @Serializable internal object RemindersRoute
 
@@ -95,7 +103,7 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() }
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -107,10 +115,14 @@ fun AppNav(app: AutoBudzetApp) {
             if (it == Notifications.REMINDERS) nav.openTab(AppTab.REMINDERS)
         }
     }
-    val quick by remember {
-        combine(app.repository.entries, app.repository.categories) { entries, categories -> quickAdds(entries, categories, LocalDate.now()) }
-    }.collectAsStateWithLifecycle(emptyList())
-    val add = AddMenu(quick) { nav.navigate(EntryRoute(it.kind, 0, it.categoryId)) { launchSingleTop = true } }
+    val add = { item: QuickAdd ->
+        val route: Any = when (item) {
+            QuickAdd.CAR_WASH -> EntryRoute(EntryKind.EXPENSE, 0, BuiltInCategories.CAR_WASH)
+            QuickAdd.REFUEL -> EntryRoute(EntryKind.REFUEL, 0)
+            QuickAdd.OTHER -> CategoryRoute
+        }
+        nav.navigate(route) { launchSingleTop = true }
+    }
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
@@ -118,11 +130,23 @@ fun AppNav(app: AutoBudzetApp) {
             val deleted by app.trash.last.collectAsStateWithLifecycle()
             HistoryScreen(
                 state,
-                add = add,
+                onAdd = add,
                 onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
                 onTab = { nav.openTab(it) },
+                onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
                 deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
                 banner = { UpdateBanner(updates) },
+            )
+        }
+        composable<CategoryRoute> {
+            val scope = rememberCoroutineScope()
+            val picker by viewModel { PickerViewModel(app.repository) }.state.collectAsStateWithLifecycle()
+            fun open(categoryId: Long, text: String?) =
+                nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, categoryId, text)) { popUpTo<CategoryRoute> { inclusive = true } }
+            CategoryPicker(
+                picker.categories, picker.suggester, picked = null, onPick = ::open,
+                onAdd = { name, parent -> scope.launch { app.repository.addOrFindCategory(name, parent)?.let { open(it.id, null) } } },
+                onBack = { nav.popBackStack() },
             )
         }
         composable<EntryRoute> { entry ->
@@ -133,8 +157,7 @@ fun AppNav(app: AutoBudzetApp) {
                 model = { kind ->
                     when (kind) {
                         EntryKind.REFUEL -> viewModel(key = kind.name) { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
-                        EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId) }
-                        EntryKind.SERVICE -> viewModel(key = kind.name) { ServiceViewModel(createSavedStateHandle(), app.repository, id, route.item) }
+                        EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
                     }
                 },
                 onLeave = { nav.popBackStack() },
@@ -144,7 +167,7 @@ fun AppNav(app: AutoBudzetApp) {
         composable<StatsRoute> {
             val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository) }
             val state by model.state.collectAsStateWithLifecycle()
-            StatsScreen(state, LocalDate.now(), model, onTab = { nav.openTab(it) }, add = add)
+            StatsScreen(state, LocalDate.now(), model, onTab = { nav.openTab(it) }, onAdd = add)
         }
         composable<RemindersRoute> {
             val state by viewModel { RemindersViewModel(app.repository) }.state.collectAsStateWithLifecycle()
@@ -153,14 +176,14 @@ fun AppNav(app: AutoBudzetApp) {
         composable<ReminderRoute> { entry ->
             val id = entry.toRoute<ReminderRoute>().id.takeIf { it != 0L }
             ReminderScreen(
-                viewModel { ReminderViewModel(createSavedStateHandle(), app.repository, id) }, isNew = id == null, onLeave = { nav.popBackStack() },
-                onAddEntry = { nav.navigate(EntryRoute(it.kind, 0, it.categoryId, it.item)) { popUpTo<ReminderRoute> { inclusive = true } } },
+                viewModel { ReminderViewModel(createSavedStateHandle(), app.repository, id, Notifications(app)::hideReminder) }, isNew = id == null, onLeave = { nav.popBackStack() },
+                onAddEntry = { nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, it.categoryId, it.text)) { popUpTo<ReminderRoute> { inclusive = true } } },
             )
         }
         composable<MoreRoute> {
             MoreScreen(
                 updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
-                onTab = { nav.openTab(it) }, add = add, onCar = { nav.navigate(CarRoute(first = false)) },
+                onTab = { nav.openTab(it) }, onAdd = add, onCar = { nav.navigate(CarRoute(first = false)) },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
@@ -178,8 +201,11 @@ fun AppNav(app: AutoBudzetApp) {
             RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<CategoriesRoute> { CategoriesScreen(app.repository) { nav.popBackStack() } }
+        composable<ReviewRoute> {
+            CategoryReviewScreen(viewModel { CategoryReviewViewModel(app.repository, app.settings, app.backups::keepOnPhone) }) { nav.popBackStack() }
+        }
         composable<ImportRoute> {
-            ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone) }, onBack = { nav.popBackStack() }) { nav.startOver() }
+            ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
     }
@@ -199,5 +225,4 @@ private val Entry.kind
     get() = when (this) {
         is Refuel -> EntryKind.REFUEL
         is Expense -> EntryKind.EXPENSE
-        is Service -> EntryKind.SERVICE
     }

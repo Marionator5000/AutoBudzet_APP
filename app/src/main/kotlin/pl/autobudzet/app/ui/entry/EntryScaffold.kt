@@ -1,6 +1,7 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ fun FormScaffold(
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
     header: @Composable () -> Unit = {},
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -60,7 +62,7 @@ fun FormScaffold(
         }
         header()
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), content = content,
         )
         if (problem != null) {

@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 
 @RunWith(RobolectricTestRunner::class)
@@ -33,8 +34,8 @@ class EntryTrashTest {
 
     @After fun close() = db.close()
 
-    private fun deleteOne(categoryId: Long = 1): Expense = runBlocking {
-        val id = repo.save(Expense(0, 1, today, null, 100, categoryId, null))
+    private fun deleteOne(categoryId: Long = 7001): Expense = runBlocking {
+        val id = repo.save(Expense(0, 1, today, null, listOf(ExpenseItem(categoryId, 100))))
         trash.delete(id)
         withTimeout(5_000) { trash.last.first { it != null } } as Expense
     }
@@ -47,7 +48,7 @@ class EntryTrashTest {
     }
 
     @Test fun `cofnięcie, którego nie da się wykonać, nie wywraca aplikacji i nie gubi wpisu`() {
-        val category = runBlocking { repo.addCategory("Winiety")!! }
+        val category = runBlocking { repo.addCategory("Winiety", 9000)!! }
         val entry = deleteOne(category.id)
         runBlocking { repo.deleteCategory(category.id) }
         trash.undo()

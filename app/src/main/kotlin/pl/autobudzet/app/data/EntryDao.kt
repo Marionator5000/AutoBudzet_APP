@@ -7,9 +7,9 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
-import pl.autobudzet.core.CsvRow
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ImportPlan
 import java.time.LocalTime
 
 @Dao
@@ -50,7 +50,7 @@ abstract class EntryDao {
     @Query("SELECT station FROM entries WHERE station IS NOT NULL GROUP BY station ORDER BY MAX(date) DESC, MAX(id) DESC")
     abstract suspend fun stations(): List<String>
 
-    @Query("SELECT COUNT(*) FROM entries WHERE categoryId = :id")
+    @Query("SELECT COUNT(*) FROM expense_items WHERE categoryId = :id")
     abstract suspend fun categoryUses(id: Long): Int
 
     @Upsert
@@ -97,9 +97,9 @@ abstract class EntryDao {
     protected abstract suspend fun putRow(entry: EntryRow): Long
 
     @Insert
-    protected abstract suspend fun insertItems(items: List<ServiceItemRow>)
+    protected abstract suspend fun insertItems(items: List<ExpenseItemRow>)
 
-    @Query("DELETE FROM service_items WHERE entryId = :id")
+    @Query("DELETE FROM expense_items WHERE entryId = :id")
     protected abstract suspend fun deleteItems(id: Long)
 
     @Query("DELETE FROM entries WHERE id = :id")
@@ -114,7 +114,7 @@ abstract class EntryDao {
     @Query("DELETE FROM cars")
     protected abstract suspend fun clearCars()
 
-    /** Wpis razem z pozycjami serwisu albo wcale. */
+    /** Wpis razem z pozycjami albo wcale. */
     @Transaction
     open suspend fun save(entry: Entry): Long {
         val id = putRow(entry.toRow())
@@ -126,17 +126,19 @@ abstract class EntryDao {
     @Query("UPDATE entries SET time = :time WHERE id = :id AND time IS NULL")
     protected abstract suspend fun setTime(id: Long, time: String)
 
-    /** Wszystkie wpisy z pliku albo żaden. Kategorii szuka po nazwie, a brakujące zakłada. */
+    /** Wszystkie wpisy z pliku albo żaden, razem z nowymi podkategoriami. */
     @Transaction
-    open suspend fun addAll(rows: List<CsvRow>, times: Map<Long, LocalTime>) {
-        times.forEach { (id, time) -> setTime(id, time.toString()) }
-        val ids = currentCategories().associateTo(mutableMapOf()) { it.name.lowercase() to it.id }
-        rows.forEach { row ->
-            val entry = row.entry
-            val name = row.categoryName
-            save(if (entry is Expense && name != null) entry.copy(categoryId = ids.getOrPut(name.lowercase()) { insert(CategoryRow(0, name, false)) }) else entry)
+    open suspend fun addAll(plan: ImportPlan) {
+        plan.times.forEach { (id, time) -> setTime(id, time.toString()) }
+        val ids = plan.newCategories.associate { it.id to insert(it.copy(id = 0).toRow()) }
+        plan.add.forEach { entry ->
+            save(if (entry is Expense) entry.copy(items = entry.items.map { it.copy(categoryId = ids[it.categoryId] ?: it.categoryId) }) else entry)
         }
     }
+
+    /** Wszystkie albo żaden. */
+    @Transaction
+    open suspend fun saveAll(entries: List<Entry>) = entries.forEach { save(it) }
 
     @Transaction
     open suspend fun replaceAll(snapshot: Snapshot) {

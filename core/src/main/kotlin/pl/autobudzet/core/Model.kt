@@ -18,7 +18,8 @@ data class Car(
     val tankMl: Long? = null,
 )
 
-data class Category(val id: Long, val name: String, val builtIn: Boolean)
+/** [parentId] jest puste w kategorii głównej, a w podkategorii wskazuje na jej główną. */
+data class Category(val id: Long, val name: String, val builtIn: Boolean, val parentId: Long? = null)
 
 /** Wpis w historii. Kwoty są w groszach. */
 sealed interface Entry {
@@ -47,26 +48,17 @@ data class Refuel(
     override val time: LocalTime? = null,
 ) : Entry
 
+/** Jedna rzecz z wydatku. [categoryId] wskazuje podkategorię albo, bez szczegółów, kategorię główną. */
+data class ExpenseItem(val categoryId: Long, val amountGr: Long, val description: String? = null)
+
 data class Expense(
     override val id: Long,
     override val carId: Long,
     override val date: LocalDate,
     override val odometerKm: Int?,
-    override val amountGr: Long,
-    val categoryId: Long,
-    val description: String?,
-    override val time: LocalTime? = null,
-) : Entry
-
-data class ServiceItem(val name: String, val amountGr: Long)
-
-data class Service(
-    override val id: Long,
-    override val carId: Long,
-    override val date: LocalDate,
-    override val odometerKm: Int,
-    val workshop: String?,
-    val items: List<ServiceItem>,
+    val items: List<ExpenseItem>,
+    /** Gdzie to było, na przykład warsztat. */
+    val place: String? = null,
     override val time: LocalTime? = null,
 ) : Entry {
     override val amountGr: Long get() = items.sumOf { it.amountGr }
@@ -78,5 +70,4 @@ val entryOrder: Comparator<Entry> = compareBy<Entry> { it.date }.thenBy { it.odo
 fun Entry.withTime(time: LocalTime?): Entry = when (this) {
     is Refuel -> copy(time = time)
     is Expense -> copy(time = time)
-    is Service -> copy(time = time)
 }

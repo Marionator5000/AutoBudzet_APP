@@ -3,8 +3,11 @@ package pl.autobudzet.app.data
 import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.flow.first
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,17 +16,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
-import pl.autobudzet.core.Reminder
-import pl.autobudzet.core.ReminderStage
-import pl.autobudzet.core.Service
-import pl.autobudzet.core.ServiceItem
-import java.io.File
-import java.time.LocalDate
 
 /** Baza założona dokładnie tak, jak zrobiła to starsza wersja aplikacji, otwierana przez obecną. */
 @RunWith(RobolectricTestRunner::class)
@@ -50,39 +51,74 @@ class MigrationTest {
 
     @Test fun `wersja 1 przechodzi na obecną bez utraty wpisów`() = keepsEntriesFrom(1)
 
-    @Test fun `wersja 2 przechodzi na obecną bez utraty wpisów i terminów`() {
-        keepsEntriesFrom(2, "INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')") { reminders ->
-            assertEquals(listOf(Reminder(4, 1, "OC/AC", LocalDate.of(2027, 10, 27), null, 12, null, ReminderStage.EARLY)), reminders)
-        }
-    }
+    @Test fun `wersja 2 przechodzi na obecną bez utraty wpisów i terminów`() = keepsEntriesFrom(2)
 
-    private fun keepsEntriesFrom(version: Int, extra: String? = null, check: (List<Reminder>) -> Unit = {}) = runBlocking {
+    @Test fun `wersja 3 przechodzi na obecną bez utraty wpisów, terminów i godzin`() = keepsEntriesFrom(3)
+
+    private fun keepsEntriesFrom(version: Int) = runBlocking {
+        val time = if (version >= 3) LocalTime.of(14, 18) else null
         createOld(version) {
             execSQL("INSERT INTO cars VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'Marka', NULL, 2018, NULL, NULL, 50000)")
-            execSQL("INSERT INTO categories VALUES (3, 'Myjnia', 1), (12, 'Dywaniki', 0)")
+            listOf("OC/AC", "Parking", "Myjnia", "Autostrady", "Mandaty", "Opony", "Przegląd", "Inne").forEach {
+                execSQL("INSERT INTO categories (name, builtIn) VALUES (?, 1)", arrayOf(it))
+            }
+            execSQL("INSERT INTO categories VALUES (12, 'Dywaniki', 0)")
             execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, priceMilli, volumeMl, fuel, station, full, missedPrevious) VALUES (5, 1, 'TANKOWANIE', '2026-12-21', 84320, 26813, 6080, 44100, 'BENZYNA', 'Przy obwodnicy', 1, 0)")
             execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, categoryId, description) VALUES (6, 1, 'WYDATEK', '2026-12-14', NULL, 3500, 12, 'Gumowe')")
-            execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, workshop) VALUES (7, 1, 'SERWIS', '2026-12-03', 83790, 30930, NULL)")
-            execSQL("INSERT INTO service_items VALUES (7, 0, 'Olej', 26900), (7, 1, 'Filtr', 4030)")
-            extra?.let(::execSQL)
+            execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, workshop) VALUES (7, 1, 'SERWIS', '2026-12-03', 83790, 30930, 'U Jana')")
+            execSQL("INSERT INTO service_items VALUES (7, 1, 'Filtr', 4030), (7, 0, 'Olej', 26900)")
+            for (category in 1..8) {
+                execSQL("INSERT INTO entries (id, carId, kind, date, odometerKm, amountGr, categoryId) VALUES (${20 + category}, 1, 'WYDATEK', '2026-11-0$category', ${83000 + category}, ${100 * category}, $category)")
+            }
+            if (version >= 2) execSQL("INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')")
+            if (version >= 3) execSQL("UPDATE entries SET time = '14:18'")
         }
         val db = AppDatabase.open(context)
         val repo = EntryRepository(db, SettingsStore(context))
         val snapshot = repo.snapshot()!!
         assertEquals(Car(1, "Moje auto", FuelType.BENZYNA, 80000, "Marka", null, 2018, null, null, 50000), snapshot.car)
-        assertEquals(listOf(Category(3, "Myjnia", true), Category(12, "Dywaniki", false)), snapshot.categories)
+        assertEquals((BuiltInCategories.all + Category(12, "Dywaniki", false, parentId = 9000)).toSet(), snapshot.categories.toSet())
+        fun expense(id: Long, date: LocalDate, km: Int?, vararg items: ExpenseItem) = Expense(id, 1, date, km, items.toList(), time = time)
+        val simple = listOf(3001L, 7001L, 6005L, 7003L, 7006L, 5000L, 3006L, 9000L)
+            .mapIndexed { i, id -> expense(21L + i, LocalDate.of(2026, 11, i + 1), 83001 + i, ExpenseItem(id, 100L * (i + 1))) }
         assertEquals(
             listOf(
-                Refuel(5, 1, LocalDate.of(2026, 12, 21), 84320, 26813, 6080, 44100, FuelType.BENZYNA, "Przy obwodnicy", true, false),
-                Expense(6, 1, LocalDate.of(2026, 12, 14), null, 3500, 12, "Gumowe"),
-                Service(7, 1, LocalDate.of(2026, 12, 3), 83790, null, listOf(ServiceItem("Olej", 26900), ServiceItem("Filtr", 4030))),
-            ),
+                Refuel(5, 1, LocalDate.of(2026, 12, 21), 84320, 26813, 6080, 44100, FuelType.BENZYNA, "Przy obwodnicy", true, false, time),
+                expense(6, LocalDate.of(2026, 12, 14), null, ExpenseItem(12, 3500, "Gumowe")),
+                expense(7, LocalDate.of(2026, 12, 3), 83790, ExpenseItem(4000, 26900, "Olej"), ExpenseItem(4000, 4030, "Filtr")).copy(place = "U Jana"),
+            ) + simple,
             snapshot.entries,
         )
-        check(snapshot.reminders)
-        val reminder = Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null)
-        val id = repo.save(reminder)
-        assertEquals(snapshot.reminders + reminder.copy(id = id), repo.reminders.first())
+        assertEquals(if (version >= 2) listOf(4L) else emptyList(), snapshot.reminders.map { it.id })
+        if (version == 3) assertEquals("odtworzenie starej kopii daje dokładnie to samo", snapshot, oldBackup())
+        assertEquals("nowy wpis nie dostaje numeru starego", 29, repo.save(simple.first().copy(id = 0)))
+        assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
         db.close()
+    }
+
+    /** Kopia zrobiona przez wersję 0.008 z tych samych danych. */
+    private fun oldBackup(): Snapshot {
+        val names = listOf("OC/AC", "Parking", "Myjnia", "Autostrady", "Mandaty", "Opony", "Przegląd", "Inne")
+            .mapIndexed { i, name -> """{"id": ${i + 1}, "name": "$name", "builtIn": true}""" } + """{"id": 12, "name": "Dywaniki", "builtIn": false}"""
+        fun entry(id: Int, kind: String, date: String, km: Int?, amount: Int, rest: String) =
+            """{"id": $id, "carId": 1, "kind": "$kind", "date": "$date", "odometerKm": $km, "amountGr": $amount, "time": "14:18", $rest}"""
+        val entries = listOf(
+            entry(5, "tankowanie", "2026-12-21", 84320, 26813, """"priceMilli": 6080, "volumeMl": 44100, "fuel": "BENZYNA", "station": "Przy obwodnicy", "full": true, "missedPrevious": false"""),
+            entry(6, "wydatek", "2026-12-14", null, 3500, """"categoryId": 12, "description": "Gumowe""""),
+            entry(7, "serwis", "2026-12-03", 83790, 30930, """"workshop": "U Jana", "items": [{"name": "Olej", "amountGr": 26900}, {"name": "Filtr", "amountGr": 4030}]"""),
+        ) + (1..8).map { entry(20 + it, "wydatek", "2026-11-0$it", 83000 + it, 100 * it, """"categoryId": $it""") }
+        val file = """
+            {"formatVersion": 3, "appVersion": 8, "createdAt": "2026-12-23T18:40:05Z",
+             "car": {"id": 1, "name": "Moje auto", "fuel": "BENZYNA", "startOdometerKm": 80000, "make": "Marka", "model": null, "year": 2018, "plate": null, "vin": null, "tankMl": 50000},
+             "categories": [${names.joinToString()}], "entries": [${entries.joinToString()}],
+             "reminders": [{"id": 4, "carId": 1, "name": "OC/AC", "date": "2027-10-27", "odometerKm": null, "repeatMonths": 12, "repeatKm": null, "notified": "EARLY"}]}
+        """
+        val content = (BackupFormat.read(file.toByteArray()) as ReadResult.Ok).content
+        val other = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        return try {
+            runBlocking { EntryRepository(other, SettingsStore(context)).run { replaceAll(Snapshot(content.car, content.categories, content.entries, content.reminders)); snapshot()!! } }
+        } finally {
+            other.close()
+        }
     }
 }

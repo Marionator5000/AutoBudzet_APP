@@ -32,7 +32,11 @@ class Notifications(private val context: Context) {
         return true
     }
 
+    /** Zdejmuje powiadomienie o terminie, który już załatwiono. */
+    fun hideReminder(id: Long) = NotificationManagerCompat.from(context).cancel(REMINDER_TAG, id.toInt())
+
     companion object {
+        const val REMINDER_TAG = "termin"
         const val OPEN = "otworz"
         const val REMINDERS = "terminy"
         private const val CHANNEL = "terminy"

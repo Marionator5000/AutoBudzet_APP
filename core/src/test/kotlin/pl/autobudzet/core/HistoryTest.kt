@@ -6,7 +6,7 @@ import org.junit.Test
 import java.time.YearMonth
 
 class HistoryTest {
-    private val categories = listOf(Category(1, "Myjnia", true), Category(2, "Parking", true))
+    private val categories = BuiltInCategories.all
 
     private fun title(entry: Entry) = History.build(listOf(entry), categories).single().rows.single().title
 
@@ -34,7 +34,9 @@ class HistoryTest {
     @Test
     fun `tytuły wpisów`() {
         assertEquals("Tankowanie", title(refuel(1, "12-21", 1)))
-        assertEquals("Parking", title(expense(1, "12-21", category = 2)))
+        assertEquals("Parking", title(expense(1, "12-21", category = BuiltInCategories.PARKING, description = "Lotnisko")))
+        assertEquals("bez podkategorii więcej mówi opis", "Lotnisko", title(expense(1, "12-21", category = BuiltInCategories.ROADS, description = "Lotnisko")))
+        assertEquals("Opony i koła", title(expense(1, "12-21", category = BuiltInCategories.TYRES)))
         assertEquals("Wydatek", title(expense(1, "12-21", category = 99)))
         assertEquals("Olej", title(service(1, "12-21", 1, "Olej" to 1L)))
         assertEquals("Olej i filtr", title(service(1, "12-21", 1, "Olej" to 1L, "Filtr" to 1L)))

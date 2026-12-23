@@ -12,7 +12,8 @@ Koszty mają trafiać tam, gdzie naprawdę należą, a wybór kategorii nie ma w
 - Wydatek ma jedną lub więcej pozycji. Pozycja to kwota, kategoria z opcjonalną podkategorią i opcjonalny opis. Olej i wymiana opon z jednej faktury trafiają do dwóch kategorii.
 - W polu „Co to było?” wpisuje się np. „klocki”, a aplikacja pokazuje do trzech propozycji. Dotknięcie wybiera kategorię; sama się nie zmienia nigdy.
 - Podpowiedzi działają bez internetu: najpierw to, co użytkownik wpisywał wcześniej, potem lista słów. Gdy słowo pasuje do dwóch miejsc, widać oba z wyjaśnieniem. Gdy nic nie pasuje, propozycją jest „Inne”.
-- „Wybierz z listy” pokazuje wszystkie kategorie z podkategoriami. Tam też dodaje się własną podkategorię.
+- Koło z plusem otwiera dymek z trzema przyciskami: Myjnia, Tankowanie i Pozostałe (uwaga 12). „Pozostałe” prowadzi do listy kategorii, a wybrana podkategoria otwiera formularz.
+- „Wybierz z listy” pokazuje wszystkie kategorie z podkategoriami, a na górze pole z tymi samymi podpowiedziami. Tam też dodaje się własną podkategorię.
 - Paliwo i ładowanie wypełnia się z tankowań, więc nie ma go na liście przy wydatku.
 
 ## Statystyki

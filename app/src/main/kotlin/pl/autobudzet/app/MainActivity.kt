@@ -1,6 +1,7 @@
 package pl.autobudzet.app
 
 import android.content.Intent
+import android.database.SQLException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,7 +39,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Telefon mógł pominąć sprawdzenie w tle
-        lifecycleScope.launch { app.dailyCheck.runIfDue() }
+        lifecycleScope.launch {
+            try {
+                app.dailyCheck.runIfDue()
+            } catch (_: SQLException) {
+                // Na przykład brak miejsca w telefonie; sprawdzi przy następnym otwarciu
+            }
+        }
     }
 
     private fun openFrom(intent: Intent) {

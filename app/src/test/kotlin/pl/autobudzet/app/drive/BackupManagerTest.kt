@@ -26,6 +26,7 @@ import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BackupKind
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.ReadResult
 import java.io.File
@@ -215,7 +216,7 @@ class BackupManagerTest {
         fill()
         val before = entries()
         val damaged = drive.addFile("autobudzet-a.json", "DZIENNA", now, "{".toByteArray())
-        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":4,"appVersion":9}""".toByteArray())
+        val tooNew = drive.addFile("autobudzet-b.json", "DZIENNA", now, """{"formatVersion":5,"appVersion":9}""".toByteArray())
         assertEquals(RestoreResult.Damaged, runBlocking { manager.restore(damaged.id) })
         assertEquals(RestoreResult.TooNew, runBlocking { manager.restore(tooNew.id) })
         drive.failWith = 500
@@ -255,7 +256,7 @@ class BackupManagerTest {
         runBlocking { repo.saveCar(Car(1, "Nowe", FuelType.BENZYNA, 0)) }
         repeat(12) { day ->
             drive.now = now.plus(Duration.ofDays(day.toLong()))
-            runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 1), null, 100, 1, null)) }
+            runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 1), null, listOf(ExpenseItem(3001, 100)))) }
             assertEquals(BackupResult.Done, backup())
         }
         val list = runBlocking { manager.list() } as BackupList.Ok
@@ -267,15 +268,17 @@ class BackupManagerTest {
     @Test fun `stan sprzed odtworzenia można odzyskać, także po kilku próbach`() {
         fill()
         backup()
-        runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 22), null, 777, 1, null)) }
+        runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 22), null, listOf(ExpenseItem(3001, 777)))) }
         val mine = entries()
         val id = drive.files.single().id
         runBlocking { manager.restore(id); manager.restore(id) }
         assertEquals(8, entries().size)
         val copies = manager.localCopies()
         assertEquals(listOf(8, 9), copies.map { it.entryCount })
+        settings.reviewCategories = false
         assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(copies.last().name) })
         assertEquals(mine, entries())
+        assertEquals("propozycje kategorii można obejrzeć jeszcze raz", true, settings.reviewCategories)
         assertNotNull("odzyskany stan czeka na nową kopię", settings.dirtySince)
     }
 }

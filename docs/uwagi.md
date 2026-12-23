@@ -15,8 +15,9 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 7 | Powiadomienie o za dużym lub za małym wpisanym przebiegu | Ostrzeżenie pod polem w trakcie wpisywania i pytanie przed zapisem. „Za duży” to więcej niż 1000 km i więcej niż dwa razy Twoje zwykłe tempo od ostatniego wpisu | 2 | ✅ 0.005 |
 | 8 | Ostrzeżenie, gdy wpisywany przebieg jest dawny, np. sprzed 500 km | „Ten przebieg jest sprzed 500 km. Sprawdź, czy data też jest z tamtego dnia.” Pokazuje się także przy poprawnym wpisie wstecz, ale wtedy nie pyta przed zapisem | 2 | ✅ 0.005 |
 | 9 | Godziny w arkuszu CSV | Kolumna „godzina” w pliku, zapamiętywana także przy nowych wpisach z dzisiejszą datą. W samej aplikacji godzina na razie nie jest pokazywana | 3 | ✅ 0.008 |
-| 10 | Nowy podział na kategorie, z dwoma poziomami | 8 kategorii i „Inne”, a w każdej opcjonalna podkategoria. Szczegóły w części „Uwaga 10” poniżej | do ustalenia | ⬜ |
-| 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | do ustalenia, razem z 10 | ⬜ |
+| 10 | Nowy podział na kategorie, z dwoma poziomami | 8 kategorii i „Inne”, a w każdej opcjonalna podkategoria. Szczegóły w części „Uwaga 10” poniżej | przed ratami | ✅ 0.009 |
+| 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | razem z 10 | ✅ 0.009 |
+| 12 | Dodawanie podobne do Drivvo: dymek nad kołem i trzy przyciski | Myjnia, Tankowanie i Pozostałe; koło zmienia się w „×”. „Pozostałe” otwiera listę wszystkich kategorii, z której wybiera się podkategorię. Zastępuje listę najczęstszych z uwagi 1 | razem z 10 | ✅ 0.009 |
 
 ## Uwaga 10: kategorie
 

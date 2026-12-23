@@ -1,88 +1,139 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import java.time.LocalDate
 
 class ExpenseViewModelTest : FormTest() {
-    private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null) =
-        ExpenseViewModel(saved, repo, id) { today }.also { it.state.await { state -> state.ready } }
+    private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null, category: Long? = null, text: String? = null) =
+        ExpenseViewModel(saved, repo, id, category, text) { today }.also { it.state.await { state -> state.ready } }
 
     private fun ExpenseViewModel.now() = state.await { it.ready && it.form == currentForm }
+    private fun ExpenseViewModel.saved(): Expense {
+        now()
+        save()
+        state.await { it.save == EntrySaveState.Saved }
+        return entries().maxBy { it.id } as Expense
+    }
 
     @Test fun `wymaga kwoty i kategorii, reszta jest opcjonalna`() {
         val model = model()
         assertEquals("Wpisz kwotę", model.now().problem)
         model.setAmount("35")
         assertEquals("Wybierz kategorię", model.now().problem)
-        model.setCategory(3)
+        model.setCategory(BuiltInCategories.CAR_WASH)
         assertNull(model.now().problem)
-        model.save()
-        model.state.await { it.save == EntrySaveState.Saved }
-        val saved = entries().maxBy { it.id }
-        assertEquals(Expense(saved.id, 1, today, null, 3500, 3, null, NOW), saved)
+        val saved = model.saved()
+        assertEquals(Expense(saved.id, 1, today, null, listOf(ExpenseItem(BuiltInCategories.CAR_WASH, 3500)), null, NOW), saved)
     }
 
-    @Test fun `zapisuje opis i przebieg`() {
-        val model = model().apply { setAmount("12,50"); setCategory(2); setDescription(" Lotnisko "); setOdometer("84400") }
-        model.now()
-        model.save()
-        model.state.await { it.save == EntrySaveState.Saved }
-        val saved = entries().maxBy { it.id } as Expense
-        assertEquals("Lotnisko", saved.description)
-        assertEquals(84400, saved.odometerKm)
-        assertEquals(1250L, saved.amountGr)
+    @Test fun `zapisuje opis, miejsce i przebieg`() {
+        val saved = model(category = BuiltInCategories.PARKING).apply { setAmount("12,50"); setText(" Lotnisko "); setPlace(" Centrum "); setOdometer("84400") }.saved()
+        assertEquals(listOf(ExpenseItem(BuiltInCategories.PARKING, 1250, "Lotnisko")), saved.items)
+        assertEquals("Centrum" to 84400, saved.place to saved.odometerKm)
     }
 
-    @Test fun `zła kwota i zły przebieg blokują zapis`() {
-        val model = model().apply { setCategory(3); setAmount("0") }
-        assertEquals("Kwota musi być większa od zera", model.now().problem)
-        model.setAmount("3x")
+    @Test fun `zła kwota i zły przebieg blokują zapis, a darmowy serwis nie`() {
+        val model = model(category = BuiltInCategories.SERVICE_CHECK).apply { setAmount("3x") }
         assertEquals("Popraw liczbę w polu „Kwota”", model.now().problem)
-        model.setAmount("35")
+        model.setAmount("0")
+        assertNull(model.now().problem)
+        assertEquals("Kwota musi być większa od zera", model(category = BuiltInCategories.PARKING).apply { setAmount("0") }.now().problem)
         model.setOdometer("12,5")
         assertEquals("Przebieg wpisz bez miejsc po przecinku", model.now().problem)
     }
 
-    @Test fun `własna kategoria jest od razu wybrana`() {
-        val model = model().apply { setAmount("35"); addCategory("Winiety") }
-        val state = model.state.await { s -> s.categories.any { it.id == s.form.categoryId } }
-        assertEquals("Winiety", state.categories.single { it.id == state.form.categoryId }.name)
-        assertTrue(model.now().canSave)
+    @Test fun `podpowiedź wybiera kategorię i czyści opis, który nic nie dodaje`() {
+        val model = model().apply { setText("klocki") }
+        val suggestion = model.now().suggestions.single()
+        assertEquals("Klocki i hamulce", suggestion.category.name)
+        model.pick(suggestion)
+        assertEquals(ItemForm(text = "", categoryId = 4004), model.currentForm!!.items.single())
+        assertTrue("po wybraniu nie ma czego podpowiadać", model.now().suggestions.isEmpty())
+        val other = model().apply { setText("klocki Firma X") }
+        other.pick(other.now().suggestions.single())
+        assertEquals("klocki Firma X", other.currentForm!!.items.single().text)
     }
 
-    @Test fun `powtórzona nazwa kategorii jest odrzucana`() {
-        val model = model().apply { addCategory("myjnia") }
-        assertEquals("Taka kategoria już jest", model.state.await { it.categoryProblem != null }.categoryProblem)
-        assertNull(model.currentForm!!.categoryId)
+    @Test fun `uczy się z wcześniejszych wpisów`() {
+        model(category = BuiltInCategories.ROADS).apply { setAmount("12"); setText("Bilet na most") }.saved()
+        val suggestion = model().apply { setText("bilet") }.now().suggestions.first()
+        assertEquals("Parkingi i opłaty drogowe" to "Bilet na most", suggestion.category.name to suggestion.description)
     }
 
-    @Test fun `edycja otwiera zapisane wartości`() {
-        val state = model(id = 7).state.await { it.ready }
-        assertEquals("35,00", state.form.amount)
-        assertEquals(3L, state.form.categoryId)
-        assertEquals(LocalDate.of(2026, 12, 14).toString(), state.form.date)
-        assertFalse(state.changed)
+    @Test fun `przy serwisie przypomina o przebiegu`() {
+        val model = model(category = BuiltInCategories.OIL)
+        assertEquals("Ostatnio 83 790 km. Przy serwisie warto wpisać przebieg", model.now().odometerHint)
+        model.setOdometer("84000")
+        assertEquals("Ostatnio 83 790 km, przejechane 210 km", model.now().odometerHint)
     }
 
-    @Test fun `kategoria wybrana z listy jest zaznaczona i nie liczy się jako zmiana`() {
-        val model = ExpenseViewModel(SavedStateHandle(), repo, null, presetCategory = 3) { today }
-        val state = model.state.await { it.ready }
-        assertEquals(3L, state.form.categoryId)
-        assertFalse(state.changed)
+    @Test fun `jedna faktura, dwie kategorie`() {
+        val model = model(category = BuiltInCategories.OIL).apply { setAmount("380"); addItem() }
+        assertEquals("pusta pozycja nie przeszkadza", null, model.now().problem)
+        model.setText("wymiana opon")
+        assertEquals("Wpisz kwotę pozycji „wymiana opon”", model.now().problem)
+        model.setAmount("200")
+        assertEquals("Wybierz kategorię pozycji „wymiana opon”", model.now().problem)
+        model.pick(model.now().suggestions.single())
+        assertEquals("580,00", model.now().total)
+        val saved = model.saved()
+        assertEquals(listOf(ExpenseItem(BuiltInCategories.OIL, 38000), ExpenseItem(BuiltInCategories.TYRE_CHANGE, 20000, "wymiana opon")), saved.items)
+        assertEquals(58000L, saved.amountGr)
     }
 
-    @Test fun `podpowiada opisy użyte w tej kategorii`() {
-        model().apply { setAmount("12"); setCategory(2); setDescription("Lotnisko"); now(); save() }.state.await { it.save == EntrySaveState.Saved }
-        val next = model()
-        assertEquals(emptyList<String>(), next.now().descriptions)
-        next.setCategory(2)
-        assertEquals(listOf("Lotnisko"), next.now().descriptions)
+    @Test fun `usunięcie pozycji wraca do zwykłego wydatku bez utraty kwoty`() {
+        val model = model(category = BuiltInCategories.OIL).apply { setAmount("380"); addItem(); setAmount("50"); addItem() }
+        model.removeItem(0)
+        assertEquals(1 to listOf("50", ""), model.currentForm!!.run { open to items.map { it.amount } })
+        model.openItem(0)
+        model.removeItem(1)
+        assertEquals(ExpenseForm(today.toString(), items = listOf(ItemForm(amount = "50"))), model.currentForm)
+        model.removeItem(0)
+        assertEquals(ExpenseForm(today.toString()), model.currentForm)
+    }
+
+    @Test fun `własna podkategoria jest od razu wybrana, a powtórzona wybiera istniejącą`() {
+        val model = model().apply { setAmount("35"); addCategory("Bilety", BuiltInCategories.ROADS) }
+        // Lista kategorii i formularz odświeżają się osobno
+        val state = model.state.await { state -> state.categories.any { it.id == state.form.items.single().categoryId } }
+        assertEquals("Bilety", state.categories.single { it.id == state.form.items.single().categoryId }.name)
+        val again = model().apply { addCategory(" parking ", BuiltInCategories.ROADS) }
+        assertEquals(BuiltInCategories.PARKING, again.state.await { it.form.items.single().categoryId != null }.form.items.single().categoryId)
+    }
+
+    @Test fun `edycja otwiera zapisane wartości i zapisuje je bez zmian`() {
+        val before = Expense(30, 1, LocalDate.of(2026, 12, 3), 83790, listOf(ExpenseItem(4002, 26900, "5W30"), ExpenseItem(4003, 4030)), "U Jana", NOW)
+        runBlocking { repo.save(before) }
+        val model = model(id = 30)
+        assertFalse(model.now().changed)
+        assertEquals("309,30", model.now().total)
+        model.save()
+        model.state.await { it.save == EntrySaveState.Saved }
+        assertEquals(before, entries().single { it.id == 30L })
+    }
+
+    @Test fun `kategoria i tekst na start nie liczą się jako zmiana`() {
+        assertFalse(model(category = BuiltInCategories.CAR_WASH).now().changed)
+        val named = model(text = "Przegląd").now()
+        assertFalse(named.changed)
+        assertEquals(2, named.suggestions.size)
+    }
+
+    @Test fun `przerwany formularz wraca po zamknięciu aplikacji`() {
+        val saved = SavedStateHandle()
+        model(saved).apply { setText("olej"); setAmount("380"); addItem() }
+        val restored = model(SavedStateHandle(saved.keys().associateWith { saved[it] }))
+        assertEquals(listOf("olej", "") to 1, restored.currentForm!!.run { items.map { it.text } to open })
+        assertTrue(restored.now().changed)
     }
 }

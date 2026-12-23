@@ -6,7 +6,13 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** Bieżący miesiąc jest zawsze na górze, nawet pusty; [earlier] to pozostałe miesiące z wpisami. */
-data class HistoryState(val current: HistoryMonth, val earlier: List<HistoryMonth>, val notice: BackupNotice = BackupNotice.NONE) {
+data class HistoryState(
+    val current: HistoryMonth,
+    val earlier: List<HistoryMonth>,
+    val notice: BackupNotice = BackupNotice.NONE,
+    /** Ile wpisów ma propozycję dokładniejszej kategorii. */
+    val toReview: Int = 0,
+) {
     val isEmpty get() = current.rows.isEmpty() && earlier.isEmpty()
 }
 

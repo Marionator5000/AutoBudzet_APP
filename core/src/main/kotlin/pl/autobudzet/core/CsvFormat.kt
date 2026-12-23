@@ -9,24 +9,34 @@ import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 import java.time.temporal.ChronoUnit
 
-/** Wpis z pliku, jeszcze bez numeru; [categoryName] zamiast numeru kategorii. */
-data class CsvRow(val entry: Entry, val categoryName: String?)
+/** Nazwy z pliku: kategoria i podkategoria. */
+data class CategoryPath(val main: String, val sub: String?)
 
-data class CsvResult(val rows: List<CsvRow>, val problems: List<String>)
+/** Wpis z pliku, jeszcze bez numeru. [paths] mówi, do jakich kategorii należą kolejne pozycje; w nich numer jest pusty. */
+data class CsvRow(val entry: Entry, val paths: List<CategoryPath> = emptyList())
 
-/** Plik dla polskiego Excela: średniki, przecinki dziesiętne i UTF-8 ze znacznikiem na początku. */
+/** [oldCategories] oznacza plik sprzed podziału na dwa poziomy. */
+data class CsvResult(val rows: List<CsvRow>, val problems: List<String>, val oldCategories: Boolean = false)
+
+/**
+ * Plik dla polskiego Excela: średniki, przecinki dziesiętne i UTF-8 ze znacznikiem na początku. Każda pozycja wydatku ma
+ * osobny wiersz, żeby dało się sumować kategorie; ten sam numer w kolumnie „wpis” łączy pozycje jednego wydatku.
+ */
 object CsvFormat {
     private const val BOM = "\uFEFF"
     private const val CAR_ID = 1L
     private val columns = listOf(
-        "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl", "cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja",
-        "kategoria", "opis", "warsztat", "pozycje",
+        "rodzaj", "data", "godzina", "przebieg_km", "kwota_zl", "kategoria", "podkategoria", "opis", "miejsce", "wpis",
+        "cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja",
     )
+
+    /** Z plików do wersji 0.008, w których serwis był osobnym rodzajem wpisu. */
+    private val oldColumns = listOf("warsztat", "pozycje")
     private val required = listOf("rodzaj", "data", "kwota_zl")
     private val common = setOf("rodzaj", "data", "godzina", "przebieg_km", "kwota_zl")
     private val ofKind = mapOf(
-        "tankowanie" to common + setOf("cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja"),
-        "wydatek" to common + setOf("kategoria", "opis"),
+        "tankowanie" to common + setOf("cena_za_litr", "litry", "do_pelna", "pominiete_poprzednie", "stacja", "kategoria", "podkategoria"),
+        "wydatek" to common + setOf("kategoria", "podkategoria", "opis", "miejsce", "wpis"),
         "serwis" to common + setOf("opis", "warsztat", "pozycje"),
     )
     private val dates = listOf(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("d.M.uuuu").withResolverStyle(ResolverStyle.STRICT))
@@ -36,24 +46,35 @@ object CsvFormat {
     private val shortTime = DateTimeFormatter.ofPattern("H:mm")
 
     fun write(entries: List<Entry>, categories: List<Category>): ByteArray {
-        val names = categories.associate { it.id to it.name }
-        val lines = listOf(columns) + entries.sortedWith(entryOrder).map { entry ->
-            val values = mapOf(
-                "data" to entry.date.toString(), "godzina" to entry.time?.format(shortTime), "przebieg_km" to entry.odometerKm?.toString(), "kwota_zl" to decimal(entry.amountGr * 10),
-            ) + when (entry) {
-                is Refuel -> mapOf(
-                    "rodzaj" to "tankowanie", "cena_za_litr" to decimal(entry.priceMilli), "litry" to decimal(entry.volumeMl),
-                    "do_pelna" to yesNo(entry.full), "pominiete_poprzednie" to yesNo(entry.missedPrevious), "stacja" to entry.station,
-                )
-                is Expense -> mapOf("rodzaj" to "wydatek", "kategoria" to names[entry.categoryId], "opis" to entry.description)
-                is Service -> mapOf(
-                    "rodzaj" to "serwis", "warsztat" to entry.workshop,
-                    "pozycje" to entry.items.joinToString("|") { "${escape(it.name)}=${decimal(it.amountGr * 10)}" },
-                )
-            }
-            columns.map { values[it].orEmpty() }
+        val byId = categories.associateBy { it.id }
+        fun path(id: Long): Map<String, String?> {
+            val category = byId[id]
+            val main = category?.parentId?.let(byId::get)
+            return mapOf("kategoria" to (main ?: category)?.name, "podkategoria" to category?.name?.takeIf { main != null })
         }
-        return (BOM + lines.joinToString("") { line -> line.joinToString(";", postfix = "\r\n", transform = ::quote) }).toByteArray()
+        var group = 0
+        val lines = entries.sortedWith(entryOrder).flatMap { entry ->
+            val common = mapOf("data" to entry.date.toString(), "godzina" to entry.time?.format(shortTime), "przebieg_km" to entry.odometerKm?.toString())
+            when (entry) {
+                is Refuel -> listOf(
+                    common + path(BuiltInCategories.fuel(entry.fuel)) + mapOf(
+                        "rodzaj" to "tankowanie", "kwota_zl" to money(entry.amountGr), "cena_za_litr" to decimal(entry.priceMilli),
+                        "litry" to decimal(entry.volumeMl), "do_pelna" to yesNo(entry.full), "pominiete_poprzednie" to yesNo(entry.missedPrevious),
+                        "stacja" to entry.station,
+                    ),
+                )
+                is Expense -> {
+                    val number = if (entry.items.size > 1) (++group).toString() else null
+                    entry.items.map { item ->
+                        common + path(item.categoryId) + mapOf(
+                            "rodzaj" to "wydatek", "kwota_zl" to money(item.amountGr), "opis" to item.description, "miejsce" to entry.place, "wpis" to number,
+                        )
+                    }
+                }
+            }
+        }
+        val table = listOf(columns) + lines.map { values -> columns.map { values[it].orEmpty() } }
+        return (BOM + table.joinToString("") { line -> line.joinToString(";", postfix = "\r\n", transform = ::quote) }).toByteArray()
     }
 
     /** Paliwo jest z danych auta, bo w pliku go nie ma. Daty po [today] są błędem. */
@@ -70,22 +91,42 @@ object CsvFormat {
             return failed(e.message)
         }
         val header = lines.firstOrNull()?.map { it.trim().lowercase() } ?: return failed("Plik jest pusty.")
-        header.find { it !in columns }?.let { return failed("Nieznana kolumna „$it”.") }
+        header.find { it !in columns && it !in oldColumns }?.let { return failed("Nieznana kolumna „$it”.") }
         header.find { name -> header.count { it == name } > 1 }?.let { return failed("Kolumna $it jest w pliku dwa razy.") }
         required.find { it !in header }?.let { return failed("Brakuje kolumny $it.") }
 
         val rows = mutableListOf<CsvRow>()
         val problems = mutableListOf<String>()
+        val groups = mutableMapOf<String, Int>()
         lines.forEachIndexed { index, line ->
             if (index == 0 || line.all { it.isBlank() }) return@forEachIndexed
             try {
                 if (line.drop(header.size).any { it.isNotBlank() }) throw Problem("za dużo pól; tekst ze średnikiem musi być w cudzysłowie")
-                rows += row(header.zip(line.map { it.trim() }).toMap().filterValues { it.isNotEmpty() }, fuel, today)
+                val values = header.zip(line.map { it.trim() }).toMap().filterValues { it.isNotEmpty() }
+                val row = row(values, fuel, today)
+                val group = values["wpis"]
+                val first = group?.let(groups::get)
+                if (first == null) {
+                    if (group != null) groups[group] = rows.size
+                    rows += row
+                } else {
+                    rows[first] = join(rows[first], row, group)
+                }
             } catch (e: Problem) {
                 problems += "Wiersz ${index + 1}: ${e.message}"
             }
         }
-        return CsvResult(rows, problems)
+        return CsvResult(rows, problems, oldCategories = "podkategoria" !in header)
+    }
+
+    /** Dokłada pozycję do wydatku, którego poprzednie pozycje już przeczytano. */
+    private fun join(first: CsvRow, next: CsvRow, group: String): CsvRow {
+        val expense = first.entry as Expense
+        val more = next.entry as Expense
+        if (expense.copy(items = emptyList()) != more.copy(items = emptyList())) {
+            throw Problem("pozycje wpisu $group mają różne daty, godziny, przebiegi albo miejsca")
+        }
+        return CsvRow(expense.copy(items = expense.items + more.items), first.paths + next.paths)
     }
 
     private class Problem(override val message: String) : Exception(message)
@@ -101,14 +142,16 @@ object CsvFormat {
         }
         val amount = number(line, "kwota_zl", 2, "nieczytelna kwota")
         return when (kind) {
-            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, fuel).copy(time = time), null)
+            "tankowanie" -> CsvRow(refuel(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount, fuel).copy(time = time))
             "wydatek" -> {
                 if (amount == null) throw Problem("brakuje kwoty")
-                if (amount == 0L) throw Problem("kwota musi być większa od zera")
-                val category = line["kategoria"] ?: throw Problem("brakuje kategorii")
-                CsvRow(Expense(0, CAR_ID, date, odometer, amount, categoryId = 0, description = line["opis"], time = time), category)
+                val path = CategoryPath(line["kategoria"] ?: throw Problem("brakuje kategorii"), line["podkategoria"])
+                CsvRow(Expense(0, CAR_ID, date, odometer, listOf(ExpenseItem(0, amount, line["opis"])), line["miejsce"], time), listOf(path))
             }
-            else -> CsvRow(service(line, date, odometer ?: throw Problem("brakuje przebiegu"), amount).copy(time = time), null)
+            else -> {
+                val items = service(line, amount)
+                CsvRow(Expense(0, CAR_ID, date, odometer, items, line["warsztat"], time), items.map { CategoryPath("Serwis i naprawy", null) })
+            }
         }
     }
 
@@ -125,7 +168,7 @@ object CsvFormat {
         )
     }
 
-    private fun service(line: Map<String, String>, date: LocalDate, odometer: Int, amount: Long?): Service {
+    private fun service(line: Map<String, String>, amount: Long?): List<ExpenseItem> {
         val items = line["pozycje"]?.let { text ->
             if ("opis" in line) throw Problem("kolumna opis nie dotyczy serwisu z pozycjami")
             splitEscaped(text, '|').map { item ->
@@ -133,14 +176,14 @@ object CsvFormat {
                 val gr = parts.getOrNull(1)?.let { Numbers.parse(it, 2) }
                 val name = unescape(parts[0]).trim()
                 if (parts.size != 2 || gr == null || name.isEmpty()) throw Problem("nieczytelna pozycja „$item”")
-                ServiceItem(name, gr)
+                ExpenseItem(0, gr, name)
             }
-        } ?: listOf(ServiceItem(line["opis"] ?: "Serwis", amount ?: throw Problem("brakuje kwoty")))
+        } ?: listOf(ExpenseItem(0, amount ?: throw Problem("brakuje kwoty"), line["opis"]))
         val total = items.sumOf { it.amountGr }
         if (amount != null && amount != total) {
             throw Problem("pozycje dają razem ${Numbers.money(total)} zł, a kwota to ${Numbers.money(amount)} zł")
         }
-        return Service(0, CAR_ID, date, odometer, line["warsztat"], items)
+        return items
     }
 
     private fun date(text: String, today: LocalDate): LocalDate {
@@ -171,6 +214,8 @@ object CsvFormat {
         else -> throw Problem("w kolumnie $column może być tylko „tak” albo „nie”")
     }
 
+    private fun money(gr: Long) = decimal(gr * 10)
+
     private fun yesNo(value: Boolean) = if (value) "tak" else "nie"
 
     /** Bez odstępów w tysiącach, bo Excel uznałby taką liczbę za tekst. Trzecie miejsce tylko wtedy, gdy coś znaczy. */
@@ -181,7 +226,6 @@ object CsvFormat {
 
     private fun quote(value: String) = if (value.any { it in ";\"\r\n" }) "\"${value.replace("\"", "\"\"")}\"" else value
 
-    private fun escape(name: String) = name.replace("\\", "\\\\").replace("|", "\\|").replace("=", "\\=")
 
     private fun unescape(text: String) = text.replace(Regex("""\\(.)"""), "$1")
 

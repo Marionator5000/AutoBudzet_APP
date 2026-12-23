@@ -2,6 +2,16 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.009
+
+- Koło z plusem otwiera dymek: Myjnia, Tankowanie i Pozostałe.
+- Osiem nowych kategorii z podkategoriami i „Inne”. Serwis jest teraz jedną z nich, a nie osobnym rodzajem wpisu.
+- Podpowiedzi kategorii: wpisz np. „klocki” albo „winieta”. Aplikacja uczy się też z Twoich wpisów.
+- Wydatek może mieć kilka pozycji w różnych kategoriach, np. olej i wymiana opon z jednej faktury.
+- Dotychczasowe wpisy dostają nowe kategorie, a dokładniejsze propozycje zatwierdzasz na ekranie „Nowe kategorie”.
+- Statystyki: podkategorie po dotknięciu, osobny koszt kilometra z zakupem auta.
+- W pliku CSV każda pozycja ma własny wiersz z kategorią i podkategorią.
+
 ## 0.008
 
 - Godzina wpisu: nowy wpis z dzisiejszą datą zapamiętuje ją sam, a plik CSV ma kolumnę „godzina”.

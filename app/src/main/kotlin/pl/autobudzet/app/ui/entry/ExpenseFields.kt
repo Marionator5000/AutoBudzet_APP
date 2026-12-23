@@ -1,51 +1,124 @@
 package pl.autobudzet.app.ui.entry
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
-import pl.autobudzet.app.ui.theme.NameQuestion
+import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.ValueBox
+import pl.autobudzet.core.Category
+import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Suggestion
 import java.time.LocalDate
 
+/** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji. */
 @Composable
-fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput) {
+fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onList: () -> Unit) {
     val form = state.form
-    var naming by rememberSaveable { mutableStateOf(false) }
     FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, placeholder = "opcjonalnie", big = true)
     OdometerNote(state.odometerHint, state.odometerNotice)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        FieldBox("Kwota, zł", form.amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal)
-    }
-    SectionTitle("Kategoria")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.categories.forEach { category ->
-            val picked = category.id == form.categoryId
-            Chip(category.name, picked, Modifier.semantics { selected = picked }) { on.setCategory(category.id) }
+        if (form.single) {
+            FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal)
+        } else {
+            ValueBox("Razem, zł", state.total, Modifier.weight(1f))
         }
-        Chip("+ Własna", selected = false) { naming = true }
     }
-    FieldNote(hint = null, warning = state.categoryProblem)
-    FieldBox("Opis", form.description, on::setDescription, placeholder = "opcjonalnie", last = true)
-    Suggestions(state.descriptions.filter { it != form.description }.take(4), form.description, on::setDescription)
-    if (naming) {
-        NameQuestion("Nowa kategoria", "Nazwa kategorii", "", "Dodaj", onDone = { on.addCategory(it); naming = false }) { naming = false }
+    form.items.forEachIndexed { i, item ->
+        if (i == form.open) OpenItem(item, state, on, onList) else ItemRow(item, state.categories, { on.openItem(i) }) { on.removeItem(i) }
+    }
+    PillButton("Dodaj pozycję", on::addItem, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+    FieldBox("Gdzie", form.place, on::setPlace, placeholder = "opcjonalnie, np. warsztat", last = true)
+}
+
+@Composable
+private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
+    val category = state.categories.find { it.id == item.categoryId }
+    if (category != null) CategoryCard(category.name, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (category == null) {
+            FieldBox("Co to było?", item.text, on::setText, Modifier.weight(1.6f), placeholder = "np. klocki, myjnia")
+        } else {
+            FieldBox("Opis", item.text, on::setText, Modifier.weight(1.6f), placeholder = "opcjonalnie")
+        }
+        if (!state.form.single) {
+            FieldBox(
+                "Kwota, zł", item.amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal, error = item.amount.isNotBlank() && item.amountGr == null,
+            )
+            IconButton({ on.removeItem(state.form.open) }) { Icon(AppIcons.Close, "Usuń pozycję", tint = App.colors.secondary) }
+        }
+    }
+    if (category != null) return
+    if (state.suggestions.isNotEmpty()) SectionTitle(if (state.suggestions.size > 1) "Które z nich?" else "Pasuje do")
+    state.suggestions.forEach { SuggestionCard(it) { on.pick(it) } }
+    PillButton("Wybierz z listy", onList, primary = false, minHeight = 48.dp)
+}
+
+@Composable
+fun SuggestionCard(suggestion: Suggestion, onPick: () -> Unit) {
+    val main = suggestion.main.name.takeIf { suggestion.main.id != suggestion.category.id }
+    // Dawny opis zastąpi wpisany tekst, więc widać go przed wyborem
+    val before = suggestion.description?.takeIf { suggestion.remembered }?.let { "Opis: $it" }
+    CategoryCard(suggestion.category.name, listOfNotNull(main, suggestion.hint, before).joinToString("\n").ifEmpty { null }, action = null, picked = false, onPick)
+}
+
+@Composable
+private fun CategoryCard(title: String, text: String?, action: String?, picked: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val ink = if (picked) App.colors.background else App.colors.ink
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (picked) App.colors.ink else App.colors.surface).clickable(onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(title, color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+            if (text != null) Text(text, color = if (picked) App.colors.background else App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+        if (action != null) Text(action, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Zwinięta pozycja; dotknięcie otwiera ją do poprawy. */
+@Composable
+private fun ItemRow(item: ItemForm, categories: List<Category>, onOpen: () -> Unit, onRemove: () -> Unit) {
+    val category = categories.find { it.id == item.categoryId }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Popraw pozycję", onClick = onOpen).heightIn(min = 64.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                Text(itemName(item, categories) ?: "Pusta pozycja", color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                val main = categories.find { it.id == category?.parentId } ?: category
+                Text(main?.name ?: "bez kategorii", color = if (main == null) App.colors.accentInk else App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+            }
+            Text(item.amountGr?.let(Numbers::money) ?: "–", color = App.colors.ink, fontSize = 24.sp, letterSpacing = (-0.02).em)
+            IconButton(onRemove) { Icon(AppIcons.Close, "Usuń: ${itemName(item, categories) ?: "pusta pozycja"}", tint = App.colors.secondary) }
+        }
+        HorizontalDivider(color = App.colors.line)
     }
 }
 

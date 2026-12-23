@@ -10,12 +10,11 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
-import pl.autobudzet.core.Service
-import pl.autobudzet.core.ServiceItem
 import pl.autobudzet.core.withTime
 import java.time.LocalDate
 import java.time.LocalTime
@@ -35,16 +34,15 @@ data class CarRow(
 )
 
 @Entity(tableName = "categories")
-data class CategoryRow(@PrimaryKey(autoGenerate = true) val id: Long, val name: String, val builtIn: Boolean)
+data class CategoryRow(@PrimaryKey(autoGenerate = true) val id: Long, val name: String, val builtIn: Boolean, val parentId: Long? = null)
 
 /** Wszystkie rodzaje wpisów w jednej tabeli, żeby numer wpisu był jednoznaczny. Pola nieużywane przez rodzaj są puste. */
 @Entity(
     tableName = "entries",
     foreignKeys = [
         ForeignKey(CarRow::class, ["id"], ["carId"]),
-        ForeignKey(CategoryRow::class, ["id"], ["categoryId"]),
     ],
-    indices = [Index("carId"), Index("categoryId"), Index("date")],
+    indices = [Index("carId"), Index("date")],
 )
 data class EntryRow(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -60,19 +58,21 @@ data class EntryRow(
     val station: String? = null,
     val full: Boolean? = null,
     val missedPrevious: Boolean? = null,
-    val categoryId: Long? = null,
-    val description: String? = null,
-    val workshop: String? = null,
+    val place: String? = null,
     /** GG:MM */
     val time: String? = null,
 )
 
 @Entity(
-    tableName = "service_items",
+    tableName = "expense_items",
     primaryKeys = ["entryId", "position"],
-    foreignKeys = [ForeignKey(EntryRow::class, ["id"], ["entryId"], onDelete = ForeignKey.CASCADE)],
+    foreignKeys = [
+        ForeignKey(EntryRow::class, ["id"], ["entryId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CategoryRow::class, ["id"], ["categoryId"]),
+    ],
+    indices = [Index("categoryId")],
 )
-data class ServiceItemRow(val entryId: Long, val position: Int, val name: String, val amountGr: Long)
+data class ExpenseItemRow(val entryId: Long, val position: Int, val categoryId: Long, val amountGr: Long, val description: String?)
 
 @Entity(tableName = "reminders", foreignKeys = [ForeignKey(CarRow::class, ["id"], ["carId"])], indices = [Index("carId")])
 data class ReminderRow(
@@ -89,20 +89,19 @@ data class ReminderRow(
 
 data class EntryWithItems(
     @Embedded val entry: EntryRow,
-    @Relation(parentColumn = "id", entityColumn = "entryId") val items: List<ServiceItemRow>,
+    @Relation(parentColumn = "id", entityColumn = "entryId") val items: List<ExpenseItemRow>,
 )
 
 private const val REFUEL = "TANKOWANIE"
 private const val EXPENSE = "WYDATEK"
-private const val SERVICE = "SERWIS"
 
 fun CarRow.toCar() = Car(id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl)
 
 fun Car.toRow() = CarRow(id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl)
 
-fun CategoryRow.toCategory() = Category(id, name, builtIn)
+fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)
 
-fun Category.toRow() = CategoryRow(id, name, builtIn)
+fun Category.toRow() = CategoryRow(id, name, builtIn, parentId)
 
 fun ReminderRow.toReminder() =
     Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, ReminderStage.valueOf(notified))
@@ -115,8 +114,7 @@ fun EntryWithItems.toEntry(): Entry = with(entry) {
         REFUEL -> Refuel(
             id, carId, day, odometerKm!!, amountGr, priceMilli!!, volumeMl!!, FuelType.valueOf(fuel!!), station, full!!, missedPrevious!!,
         )
-        EXPENSE -> Expense(id, carId, day, odometerKm, amountGr, categoryId!!, description)
-        SERVICE -> Service(id, carId, day, odometerKm!!, workshop, items.sortedBy { it.position }.map { ServiceItem(it.name, it.amountGr) })
+        EXPENSE -> Expense(id, carId, day, odometerKm, items.sortedBy { it.position }.map { ExpenseItem(it.categoryId, it.amountGr, it.description) }, place)
         else -> error("Nieznany rodzaj wpisu: $kind")
     }.withTime(time?.let(LocalTime::parse))
 }
@@ -126,9 +124,8 @@ fun Entry.toRow(): EntryRow = when (this) {
         id, carId, REFUEL, date.toString(), odometerKm, amountGr, priceMilli = priceMilli, volumeMl = volumeMl,
         fuel = fuel.name, station = station, full = full, missedPrevious = missedPrevious,
     )
-    is Expense -> EntryRow(id, carId, EXPENSE, date.toString(), odometerKm, amountGr, categoryId = categoryId, description = description)
-    is Service -> EntryRow(id, carId, SERVICE, date.toString(), odometerKm, amountGr, workshop = workshop)
+    is Expense -> EntryRow(id, carId, EXPENSE, date.toString(), odometerKm, amountGr, place = place)
 }.copy(time = time?.toString())
 
-fun Entry.itemRows(entryId: Long): List<ServiceItemRow> =
-    if (this is Service) items.mapIndexed { i, item -> ServiceItemRow(entryId, i, item.name, item.amountGr) } else emptyList()
+fun Entry.itemRows(entryId: Long): List<ExpenseItemRow> =
+    if (this is Expense) items.mapIndexed { i, item -> ExpenseItemRow(entryId, i, item.categoryId, item.amountGr, item.description) } else emptyList()

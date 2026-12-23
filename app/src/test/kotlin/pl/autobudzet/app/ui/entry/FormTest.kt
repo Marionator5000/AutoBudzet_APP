@@ -28,11 +28,11 @@ import pl.autobudzet.core.FuelType
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** Wspólna baza testów formularzy: prawdziwa baza w pamięci z wpisami z makiet, bez ostatniego tankowania. */
-@OptIn(ExperimentalCoroutinesApi::class)
 /** Godzina, którą dostają nowe wpisy z dnia [today]. */
 val NOW: LocalTime = LocalTime.of(14, 18)
 
+/** Wspólna baza testów formularzy: prawdziwa baza w pamięci z wpisami z makiet, bez ostatniego tankowania. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 abstract class FormTest {

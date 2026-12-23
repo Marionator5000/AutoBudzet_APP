@@ -5,56 +5,94 @@ import org.junit.Test
 import java.time.LocalTime
 
 class ImportPlanTest {
-    private val categories = listOf(Category(2, "Parking", true), Category(3, "Myjnia", true))
-    private val wash = CsvRow(expense(0, "11-17", 2200), "Myjnia")
-    private val fuel = CsvRow(refuel(0, "11-08", 83056), null)
+    private val categories = BuiltInCategories.all + Category(9001, "Dywaniki", false, parentId = 9000)
+    private val washPath = CategoryPath("Eksploatacja i czystość", "Myjnia")
 
+    private fun row(entry: Expense, vararg paths: CategoryPath) = CsvRow(entry.copy(items = entry.items.map { it.copy(categoryId = 0) }), paths.toList())
+    private fun wash(time: LocalTime? = null, path: CategoryPath = washPath) = row(expense(0, "11-17", 2200).copy(time = time), path)
+    private fun known(id: Long, time: LocalTime? = null, category: Long = BuiltInCategories.CAR_WASH) = expense(id, "11-17", 2200, category = category).copy(time = time)
     private fun plan(rows: List<CsvRow>, vararg existing: Entry) = planImport(rows, existing.toList(), categories)
+    private fun ImportPlan.counts() = Triple(add.size, skipped.size, similar.size)
 
     @Test
-    fun `pomija wpis o tym samym rodzaju, dacie, kwocie, przebiegu i kategorii`() {
-        val plan = plan(listOf(fuel, wash.copy(categoryName = "MYJNIA")), refuel(7, "11-08", 83056), expense(8, "11-17", 2200, category = 3, description = "inny opis"))
-        assertEquals(ImportPlan(emptyList(), listOf(fuel, wash.copy(categoryName = "MYJNIA")), emptyList()), plan)
+    fun `pomija wpis o tym samym rodzaju, dacie, kwocie i przebiegu`() {
+        val fuel = CsvRow(refuel(0, "11-08", 83056))
+        val plan = plan(listOf(fuel, wash(path = CategoryPath("EKSPLOATACJA I CZYSTOŚĆ", "myjnia"))), refuel(7, "11-08", 83056), known(8))
+        assertEquals(Triple(0, 2, 0), plan.counts())
+        assertEquals(BuiltInCategories.CAR_WASH, (plan.skipped[1] as Expense).items.single().categoryId)
     }
 
     @Test
     fun `dwa jednakowe wiersze w pliku to dwa wpisy, dopóki aplikacja ich nie ma`() {
-        val rows = listOf(wash, wash)
-        fun known(id: Long) = expense(id, "11-17", 2200, category = 3)
-        assertEquals(2 to 0, plan(rows).run { add.size to skipped.size })
-        assertEquals(ImportPlan(listOf(wash), listOf(wash), emptyList()), plan(rows, known(1)))
-        assertEquals(0 to 2, plan(rows, known(1), known(2)).run { add.size to skipped.size })
+        val rows = listOf(wash(), wash())
+        assertEquals(Triple(2, 0, 0), plan(rows).counts())
+        assertEquals(Triple(1, 1, 0), plan(rows, known(1)).counts())
+        assertEquals(Triple(0, 2, 0), plan(rows, known(1), known(2)).counts())
     }
 
     @Test
-    fun `ta sama kwota i dzień, ale inny przebieg lub kategoria, to wpis do sprawdzenia`() {
-        val withKm = CsvRow(expense(0, "11-17", 2200, km = 83100), "Myjnia")
-        assertEquals(ImportPlan(listOf(withKm), emptyList(), listOf(withKm)), plan(listOf(withKm), expense(8, "11-17", 2200, category = 3)))
-        assertEquals(ImportPlan(listOf(wash), emptyList(), listOf(wash)), plan(listOf(wash), expense(8, "11-17", 2200, category = 2)))
+    fun `ta sama kwota i dzień, ale inny przebieg lub wyraźnie inna kategoria, to wpis do sprawdzenia`() {
+        assertEquals(Triple(1, 0, 1), plan(listOf(row(expense(0, "11-17", 2200, km = 83100), washPath)), known(8)).counts())
+        assertEquals(Triple(1, 0, 1), plan(listOf(wash()), known(8, category = BuiltInCategories.PARKING)).counts())
+    }
+
+    @Test
+    fun `dokładniejsza kategoria wybrana po imporcie nie powoduje powtórzenia`() {
+        fun again(path: CategoryPath, now: Long) = plan(listOf(wash(path = path)), known(8, category = now)).counts()
+        assertEquals("Opony → Zakup opon", Triple(0, 1, 0), again(CategoryPath("Opony", null), 5001))
+        assertEquals("Inne → Tablice", Triple(0, 1, 0), again(CategoryPath("Inne", null), 3008))
+        assertEquals("własna Dywaniki → wbudowana", Triple(0, 1, 0), again(CategoryPath("Dywaniki", null), 8001))
+        assertEquals("serwis → Wymiana sezonowa", Triple(0, 1, 0), again(CategoryPath("Serwis i naprawy", null), 5003))
+    }
+
+    @Test
+    fun `dwa różne wydatki o tej samej kwocie nie zamieniają się miejscami`() {
+        fun file(name: String, description: String) = row(expense(0, "11-17", 1000, description = description), CategoryPath(name, null))
+        val coffee = expense(8, "11-17", 1000, category = BuiltInCategories.OTHER, description = "Kawa")
+        val both = plan(listOf(file("Parking", "Lotnisko"), file("Inne", "Kawa")), coffee)
+        assertEquals(listOf("Lotnisko") to listOf("Kawa"), both.add.map { (it as Expense).items.single().description } to both.skipped.map { (it as Expense).items.single().description })
+        assertEquals("inny opis to inny wydatek, ale do sprawdzenia", Triple(1, 0, 1), plan(listOf(file("Parking", "Lotnisko")), coffee).counts())
+        assertEquals("opis rozszerzony o dawną kategorię to ten sam", Triple(0, 1, 0), plan(listOf(file("Inne", "Kawa")), expense(8, "11-17", 1000, category = 8000, description = "Termos, kawa")).counts())
+    }
+
+    @Test
+    fun `dawne nazwy trafiają do nowych kategorii, a nieznane do nowej podkategorii w Inne`() {
+        val names = listOf("OC/AC", "Parking", "Myjnia", "Autostrady", "Mandaty", "Opony", "Przegląd", "Inne", "dywaniki", "Narty", "narty")
+        val plan = plan(names.mapIndexed { i, name -> row(expense(0, "11-0${i % 9 + 1}", 100L + i), CategoryPath(name, null)) })
+        val ids = plan.add.map { (it as Expense).items.single().categoryId }
+        assertEquals("wbudowane „Dywaniki” są przed własnymi", listOf(3001L, 7001L, 6005L, 7003L, 7006L, 5000L, 3006L, 9000L, 8001L), ids.take(9))
+        assertEquals(listOf(Category(-1, "Narty", false, parentId = 9000)), plan.newCategories)
+        assertEquals(listOf(-1L, -1L), ids.takeLast(2))
+    }
+
+    @Test
+    fun `własna podkategoria powstaje w swojej kategorii`() {
+        val plan = plan(listOf(wash(path = CategoryPath("Akcesoria i wyposażenie", "Narty"))))
+        assertEquals(listOf(Category(-1, "Narty", false, parentId = 8000)), plan.newCategories)
+        assertEquals("pominięty wiersz nie zakłada kategorii", emptyList<Category>(), plan(listOf(wash(path = CategoryPath("Narty", null))), known(8)).newCategories)
     }
 
     @Test
     fun `inny dzień, kwota albo rodzaj to zwykły nowy wpis`() {
-        val service = CsvRow(service(0, "11-17", 83100, "Olej" to 2200L), null)
-        val rows = listOf(wash, service)
-        assertEquals(ImportPlan(rows, emptyList(), emptyList()), plan(rows, expense(8, "11-18", 2200, category = 3), expense(9, "11-17", 2201, category = 3)))
+        val rows = listOf(wash(), CsvRow(refuel(0, "11-19", 83100, amount = 2200)))
+        assertEquals(Triple(2, 0, 0), plan(rows, expense(8, "11-18", 2200), expense(9, "11-17", 2201), expense(10, "11-19", 2200)).counts())
     }
 
     private val six = LocalTime.of(18, 0)
     private val eight = LocalTime.of(20, 0)
-    private fun at(time: LocalTime?) = CsvRow(expense(0, "11-17", 2200).copy(time = time), "Myjnia")
-    private fun known(id: Long, time: LocalTime?) = expense(id, "11-17", 2200, category = 3).copy(time = time)
 
     @Test
     fun `wpis bez godziny dostaje ją z pliku, zamiast się powtórzyć`() {
-        assertEquals(ImportPlan(emptyList(), listOf(at(six)), emptyList(), mapOf(8L to six)), plan(listOf(at(six)), known(8, null)))
-        assertEquals("własnej godziny nie nadpisuje", emptyMap<Long, LocalTime>(), plan(listOf(at(null)), known(8, six)).times)
-        assertEquals(emptyMap<Long, LocalTime>(), plan(listOf(at(six)), known(8, six)).times)
+        assertEquals(mapOf(8L to six), plan(listOf(wash(six)), known(8)).times)
+        assertEquals(Triple(0, 1, 0), plan(listOf(wash(six)), known(8)).counts())
+        assertEquals("własnej godziny nie nadpisuje", emptyMap<Long, LocalTime>(), plan(listOf(wash()), known(8, six)).times)
+        assertEquals(emptyMap<Long, LocalTime>(), plan(listOf(wash(six)), known(8, six)).times)
     }
 
     @Test
     fun `ta sama kwota o innej godzinie to drugi wpis`() {
-        assertEquals(ImportPlan(listOf(at(eight)), listOf(at(six)), emptyList()), plan(listOf(at(eight), at(six)), known(8, six)))
-        assertEquals("dokładna godzina ma pierwszeństwo", ImportPlan(emptyList(), listOf(at(six), at(eight)), emptyList(), mapOf(7L to eight)), plan(listOf(at(six), at(eight)), known(7, null), known(8, six)))
+        val plan = plan(listOf(wash(eight), wash(six)), known(8, six))
+        assertEquals(listOf(eight) to listOf(six), plan.add.map { it.time } to plan.skipped.map { it.time })
+        assertEquals("dokładna godzina ma pierwszeństwo", mapOf(7L to eight), plan(listOf(wash(six), wash(eight)), known(7), known(8, six)).times)
     }
 }

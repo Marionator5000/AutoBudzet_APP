@@ -21,7 +21,9 @@ import java.time.YearMonth
 
 enum class StatsMode(val label: String) { MONTH("Miesiąc"), YEAR("Rok"), RANGE("Zakres") }
 
-data class StatsUiState(val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats)
+data class StatsUiState(
+    val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats, val withPurchase: Boolean = false,
+)
 
 /** Wybrany okres przeżywa zamknięcie aplikacji przez system. */
 class StatsViewModel(
@@ -30,13 +32,14 @@ class StatsViewModel(
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
     /** Bez [range] zakres obejmuje wszystko od pierwszego wpisu. */
-    private data class Selection(val mode: StatsMode, val month: YearMonth, val range: Period?)
+    private data class Selection(val mode: StatsMode, val month: YearMonth, val range: Period?, val withPurchase: Boolean)
 
     private val selection = MutableStateFlow(
         Selection(
             mode = saved.get<String>(MODE)?.let(StatsMode::valueOf) ?: StatsMode.YEAR,
             month = saved.get<String>(MONTH)?.let(YearMonth::parse) ?: YearMonth.from(today()),
             range = saved.get<String>(FROM)?.let { Period(LocalDate.parse(it), LocalDate.parse(saved.get<String>(TO))) },
+            withPurchase = saved.get<Boolean>(PURCHASE) ?: false,
         ),
     )
 
@@ -52,11 +55,15 @@ class StatsViewModel(
             },
             period = period,
             hasNext = selection.next() != selection,
-            stats = Statistics.build(entries, categories, period, today()),
+            stats = Statistics.build(entries, categories, period, today(), selection.withPurchase),
+            withPurchase = selection.withPurchase,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setMode(mode: StatsMode) = select { copy(mode = mode) }
+
+    /** Czy doliczać kategorię „Zakup i finansowanie”. */
+    fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
 
     fun previous() = select {
         when (mode) {
@@ -96,6 +103,7 @@ class StatsViewModel(
         saved[MONTH] = new.month.toString()
         saved[FROM] = new.range?.from?.toString()
         saved[TO] = new.range?.to?.toString()
+        saved[PURCHASE] = new.withPurchase
         selection.value = new
     }
 
@@ -104,5 +112,6 @@ class StatsViewModel(
         const val MONTH = "month"
         const val FROM = "from"
         const val TO = "to"
+        const val PURCHASE = "purchase"
     }
 }

@@ -46,7 +46,7 @@ class DailyCheck(
         val mileage = estimateMileage(repository.entries.first(), today)
         repository.reminders.first().map { it.status(mileage, today) }.filter { it.stage > it.reminder.notified }.forEach { status ->
             val reminder = status.reminder
-            val shown = notify(Notice("termin", reminder.id.toInt(), status.headline(), reminder.whenText(), Notifications.REMINDERS))
+            val shown = notify(Notice(Notifications.REMINDER_TAG, reminder.id.toInt(), status.headline(), reminder.whenText(), Notifications.REMINDERS))
             if (shown) repository.markNotified(reminder.id, status.stage)
         }
         settings.lastDailyCheck = today

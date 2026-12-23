@@ -12,6 +12,8 @@ import java.time.LocalTime
 
 data class BackupContent(
     val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant, val reminders: List<Reminder> = emptyList(),
+    /** Kopia sprzed podziału na dwa poziomy; kategorie zostały przypisane ogólnie i można je doprecyzować. */
+    val oldCategories: Boolean = false,
 )
 
 sealed interface ReadResult {
@@ -25,7 +27,8 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 3
+    const val VERSION = 4
+    private const val TWO_LEVELS = 4
 
     private val json = Json {
         prettyPrint = true
@@ -39,7 +42,7 @@ object BackupFormat {
         val file = FileDto(
             VERSION, appVersion, at.toString(),
             car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl) },
-            categories.map { CategoryDto(it.id, it.name, it.builtIn) },
+            categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
             reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
         )
@@ -69,31 +72,42 @@ object BackupFormat {
         )
         is Expense -> EntryDto(
             entry.id, entry.carId, "wydatek", entry.date.toString(), entry.odometerKm, entry.amountGr,
-            categoryId = entry.categoryId, description = entry.description, time = entry.time?.toString(),
-        )
-        is Service -> EntryDto(
-            entry.id, entry.carId, "serwis", entry.date.toString(), entry.odometerKm, entry.amountGr,
-            workshop = entry.workshop, items = entry.items.map { ItemDto(it.name, it.amountGr) }, time = entry.time?.toString(),
+            place = entry.place, items = entry.items.map { ItemDto(it.amountGr, categoryId = it.categoryId, description = it.description) },
+            time = entry.time?.toString(),
         )
     }
 
     private fun FileDto.toContent() = BackupContent(
         car.run { Car(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl) },
-        categories.map { Category(it.id, it.name, it.builtIn) },
-        entries.map { it.toEntry() },
+        BuiltInCategories.all + categories.map { Category(it.id, it.name, it.builtIn, it.parentId) }.let { saved ->
+            if (formatVersion < TWO_LEVELS) LegacyCategories.own(saved) else saved.filterNot { it.builtIn }
+        },
+        entries.map { it.toEntry(formatVersion) },
         Instant.parse(createdAt),
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
+        oldCategories = formatVersion < TWO_LEVELS,
     )
 
-    private fun EntryDto.toEntry(): Entry {
+    private fun EntryDto.toEntry(version: Int): Entry {
         val day = LocalDate.parse(date)
         return when (kind) {
             "tankowanie" -> Refuel(
                 id, carId, day, requireNotNull(odometerKm), amountGr, requireNotNull(priceMilli), requireNotNull(volumeMl),
                 requireNotNull(fuel), station, requireNotNull(full), requireNotNull(missedPrevious),
             )
-            "wydatek" -> Expense(id, carId, day, odometerKm, amountGr, requireNotNull(categoryId), description)
-            "serwis" -> Service(id, carId, day, requireNotNull(odometerKm), workshop, requireNotNull(items).map { ServiceItem(it.name, it.amountGr) })
+            "wydatek" -> Expense(
+                id, carId, day, odometerKm, place = place,
+                items = if (version < TWO_LEVELS) {
+                    listOf(ExpenseItem(LegacyCategories.newId(requireNotNull(categoryId)), amountGr, description))
+                } else {
+                    requireNotNull(items).map { ExpenseItem(requireNotNull(it.categoryId), it.amountGr, it.description) }
+                },
+            )
+            // Tylko w kopiach sprzed wersji 4
+            "serwis" -> Expense(
+                id, carId, day, odometerKm, place = workshop,
+                items = requireNotNull(items).map { ExpenseItem(BuiltInCategories.SERVICE, it.amountGr, it.name) },
+            )
             else -> throw IllegalArgumentException("Nieznany rodzaj wpisu: $kind")
         }.withTime(time?.let(LocalTime::parse))
     }
@@ -113,7 +127,7 @@ object BackupFormat {
     )
 
     @Serializable
-    private class CategoryDto(val id: Long, val name: String, val builtIn: Boolean)
+    private class CategoryDto(val id: Long, val name: String, val builtIn: Boolean, val parentId: Long? = null)
 
     @Serializable
     private class ReminderDto(
@@ -122,14 +136,19 @@ object BackupFormat {
     )
 
     @Serializable
-    private class ItemDto(val name: String, val amountGr: Long)
+    private class ItemDto(
+        val amountGr: Long, val categoryId: Long? = null, val description: String? = null,
+        /** Do wersji 3. */
+        val name: String? = null,
+    )
 
     @Serializable
     private class EntryDto(
         val id: Long, val carId: Long, val kind: String, val date: String, val odometerKm: Int?, val amountGr: Long,
         val priceMilli: Long? = null, val volumeMl: Long? = null, val fuel: FuelType? = null, val station: String? = null,
-        val full: Boolean? = null, val missedPrevious: Boolean? = null, val categoryId: Long? = null, val description: String? = null,
-        val workshop: String? = null, val items: List<ItemDto>? = null,
+        val full: Boolean? = null, val missedPrevious: Boolean? = null, val place: String? = null, val items: List<ItemDto>? = null,
+        /** Trzy pola do wersji 3. */
+        val categoryId: Long? = null, val description: String? = null, val workshop: String? = null,
         /** GG:MM, od wersji 3. */
         val time: String? = null,
     )

@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import pl.autobudzet.app.ui.AddMenu
+import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.App
@@ -44,23 +44,33 @@ import pl.autobudzet.core.HistoryMonth
 import pl.autobudzet.core.HistoryRow
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.plural
 
 /** [banner] to miejsce na pasek nowej wersji i ostrzeżenia. */
 @Composable
 fun HistoryScreen(
     state: HistoryState?,
-    add: AddMenu,
+    onAdd: (QuickAdd) -> Unit,
     onOpen: (Entry) -> Unit,
     onTab: (AppTab) -> Unit = {},
+    onReview: () -> Unit = {},
     deleted: Entry? = null,
     onUndo: () -> Unit = {},
     onUndoExpired: (Entry) -> Unit = {},
     banner: @Composable () -> Unit = {},
 ) {
-    TabScaffold(AppTab.HISTORY, onTab, add, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
+    TabScaffold(AppTab.HISTORY, onTab, onAdd, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
         if (state != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
                 item { Box(Modifier.padding(top = 12.dp)) { banner() } }
+                if (state.toReview > 0) {
+                    item {
+                        val count = plural(state.toReview, "wpisu", "wpisów", "wpisów")
+                        Banner("Nowe kategorie", "Mam propozycje dokładniejszych kategorii dla $count.", Modifier.padding(bottom = 12.dp)) {
+                            PillButton("Sprawdź propozycje", onReview, Modifier.fillMaxWidth(), minHeight = 52.dp)
+                        }
+                    }
+                }
                 if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { onTab(AppTab.MORE) } }
                 item {
                     Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
@@ -97,7 +107,7 @@ private fun EntryRow(row: HistoryRow, onClick: () -> Unit) {
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(46.dp).background(App.colors.surface, CircleShape), Alignment.Center) {
-            Icon(AppIcons.of(row.entry), contentDescription = null, Modifier.size(25.dp), App.colors.accentInk)
+            Icon(AppIcons.of(row.categoryId, row.mainId), contentDescription = null, Modifier.size(25.dp), App.colors.accentInk)
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(row.title, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
