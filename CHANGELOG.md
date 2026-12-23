@@ -1,3 +1,11 @@
 # Lista zmian
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
+
+## 0.001
+
+Wersja próbna. Sprawdza tylko, czy kopia na Dysku Google będzie działać.
+
+- Połączenie z Dyskiem Google.
+- Wysłanie próbnego pliku do folderu „AutoBudżet”.
+- Codzienne sprawdzanie połączenia w tle i dziennik wyników.
