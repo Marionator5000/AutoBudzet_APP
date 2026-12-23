@@ -1,6 +1,6 @@
 # Kilka aut, zakup przy dodawaniu i osobne kopie (uwagi 22–24)
 
-Stan: **czeka na zatwierdzenie właściciela.** Makiety: strona „Kilka aut” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`AutaWybor`, `AutaKrok1`–`3`, `AutaRata`, `AutaZakup`, `AutaStat`, `AutaKopie`).
+Stan: **zatwierdzony przez właściciela.** Makiety: strona „Kilka aut” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`AutaWybor`, `AutaKrok1`–`3`, `AutaRata`, `AutaZakup`, `AutaStat`, `AutaKopie`).
 
 ## Po co
 
@@ -17,7 +17,7 @@ Właściciel chce prowadzić kilka aut, każde z osobną historią i kopią, a k
 
 | Sposób | Za i przeciw | |
 |---|---|---|
-| Osobny plik dla każdego auta | Cofnięcie i uszkodzenie dotyczy jednego auta; na nowym telefonie trzeba zebrać kilka plików | **Propozycja** |
+| Osobny plik dla każdego auta | Cofnięcie i uszkodzenie dotyczy jednego auta; na nowym telefonie trzeba zebrać kilka plików | **Wybrane** |
 | Jeden plik ze wszystkimi | Prostszy, ale cofnięcie jednego auta cofa wszystkie | |
 
 - W folderze `AutoBudżet_APP` każde auto ma podfolder ze swoją nazwą. Aplikacja poznaje go po stałym numerze auta, a nie po nazwie, więc zmiana nazwy niczego nie psuje.
