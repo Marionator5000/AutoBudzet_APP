@@ -124,22 +124,36 @@ private fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextF
 }
 
 /** Data wybierana z kalendarza; przyszłych dni nie da się zaznaczyć. */
+@Composable
+fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) =
+    DatePick(label, date, date, { it <= today }, { onChange(it!!) }, clearable = false, modifier)
+
+/** Data, która dopiero nadejdzie; może też zostać pusta. */
+@Composable
+fun FutureDateField(label: String, date: LocalDate?, today: LocalDate, onChange: (LocalDate?) -> Unit, modifier: Modifier = Modifier) =
+    DatePick(label, date, date ?: today, { true }, onChange, clearable = date != null, modifier)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+private fun DatePick(
+    label: String, date: LocalDate?, shown: LocalDate, allowed: (LocalDate) -> Boolean, onChange: (LocalDate?) -> Unit, clearable: Boolean, modifier: Modifier,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
+    val text = date?.let(Dates::full)
     Box(
         modifier.clip(fieldShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }
-            .semantics { contentDescription = label; stateDescription = Dates.full(date) },
+            .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
     ) {
-        FieldFrame(label, big = false, error = false) { Text(Dates.full(date), style = fieldText(false)) }
+        FieldFrame(label, big = false, error = false) {
+            Text(text ?: "wybierz", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
+        }
     }
     if (open) {
         val picker = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+            initialSelectedDateMillis = date?.utcMillis(), initialDisplayedMonthMillis = shown.utcMillis(),
             selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = day(utcTimeMillis) <= today
-                override fun isSelectableYear(year: Int) = year <= today.year
+                override fun isSelectableDate(utcTimeMillis: Long) = allowed(day(utcTimeMillis))
+                override fun isSelectableYear(year: Int) = allowed(LocalDate.of(year, 1, 1))
             },
         )
         DatePickerDialog(
@@ -150,7 +164,10 @@ fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (Local
                     open = false
                 }) { Text("Wybierz", color = App.colors.accentInk) }
             },
-            dismissButton = { TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) } },
+            dismissButton = {
+                if (clearable) TextButton({ onChange(null); open = false }) { Text("Usuń datę", color = App.colors.ink) }
+                TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) }
+            },
         ) { DatePicker(picker, showModeToggle = false) }
     }
 }
@@ -162,6 +179,8 @@ fun ValueBox(label: String, value: String, modifier: Modifier = Modifier) {
         FieldFrame(label, big = false, error = false) { Text(value, style = fieldText(false), maxLines = 1) }
     }
 }
+
+private fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 
 private fun day(utcMillis: Long): LocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
 

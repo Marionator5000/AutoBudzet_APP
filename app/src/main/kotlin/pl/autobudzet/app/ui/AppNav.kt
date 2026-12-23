@@ -41,6 +41,10 @@ import pl.autobudzet.app.ui.more.writeCsv
 import pl.autobudzet.app.ui.more.UpdateBanner
 import pl.autobudzet.app.ui.start.DriveProbeScreen
 import pl.autobudzet.app.ui.start.StartScreen
+import pl.autobudzet.app.ui.reminders.ReminderScreen
+import pl.autobudzet.app.ui.reminders.ReminderViewModel
+import pl.autobudzet.app.ui.reminders.RemindersScreen
+import pl.autobudzet.app.ui.reminders.RemindersViewModel
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsViewModel
 import pl.autobudzet.app.ui.theme.AppTab
@@ -70,7 +74,12 @@ import java.time.LocalDate
 @Serializable internal object DriveRoute
 
 /** [id] równe 0 to nowy wpis. */
-@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null)
+@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val item: String? = null)
+
+@Serializable internal object RemindersRoute
+
+/** [id] równe 0 to nowy termin. */
+@Serializable internal data class ReminderRoute(val id: Long)
 
 @Composable
 fun AppNav(app: AutoBudzetApp) {
@@ -84,7 +93,7 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() }
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -115,7 +124,7 @@ fun AppNav(app: AutoBudzetApp) {
                     when (kind) {
                         EntryKind.REFUEL -> viewModel(key = kind.name) { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
                         EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId) }
-                        EntryKind.SERVICE -> viewModel(key = kind.name) { ServiceViewModel(createSavedStateHandle(), app.repository, id) }
+                        EntryKind.SERVICE -> viewModel(key = kind.name) { ServiceViewModel(createSavedStateHandle(), app.repository, id, route.item) }
                     }
                 },
                 onLeave = { nav.popBackStack() },
@@ -126,6 +135,17 @@ fun AppNav(app: AutoBudzetApp) {
             val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository) }
             val state by model.state.collectAsStateWithLifecycle()
             StatsScreen(state, LocalDate.now(), model, onTab = { nav.openTab(it) }, add = add)
+        }
+        composable<RemindersRoute> {
+            val state by viewModel { RemindersViewModel(app.repository) }.state.collectAsStateWithLifecycle()
+            RemindersScreen(state, add, onTab = { nav.openTab(it) }) { nav.navigate(ReminderRoute(it ?: 0)) { launchSingleTop = true } }
+        }
+        composable<ReminderRoute> { entry ->
+            val id = entry.toRoute<ReminderRoute>().id.takeIf { it != 0L }
+            ReminderScreen(
+                viewModel { ReminderViewModel(createSavedStateHandle(), app.repository, id) }, isNew = id == null, onLeave = { nav.popBackStack() },
+                onAddEntry = { nav.navigate(EntryRoute(it.kind, 0, it.categoryId, it.item)) { popUpTo<ReminderRoute> { inclusive = true } } },
+            )
         }
         composable<MoreRoute> {
             MoreScreen(
@@ -161,6 +181,7 @@ private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.i
 private fun NavController.openTab(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> navigate(HistoryRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
     AppTab.STATS -> navigate(StatsRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
+    AppTab.REMINDERS -> navigate(RemindersRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
     AppTab.MORE -> navigate(MoreRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
 }
 

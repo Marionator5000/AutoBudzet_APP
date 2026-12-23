@@ -58,6 +58,8 @@ class ServiceViewModel(
     saved: SavedStateHandle,
     private val repository: EntryRepository,
     private val entryId: Long?,
+    /** Pozycja, od której zaczyna się nowy wpis, na przykład z terminu. */
+    private val presetItem: String? = null,
     private val today: () -> LocalDate = LocalDate::now,
 ) : FormViewModel<ServiceForm>(saved, ServiceForm.serializer()), ServiceInput {
     val state: StateFlow<ServiceUiState> = combine(form, repository.entries, repository.car, saving) { form, entries, car, saving ->
@@ -77,7 +79,7 @@ class ServiceViewModel(
             val service = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Service
             service?.run {
                 ServiceForm(date.toString(), odometerKm.toString(), workshop.orEmpty(), items.map { ItemForm(it.name, Numbers.money(it.amountGr)) })
-            } ?: ServiceForm(today().toString())
+            } ?: ServiceForm(today().toString(), items = listOf(ItemForm(presetItem.orEmpty())))
         }
     }
 

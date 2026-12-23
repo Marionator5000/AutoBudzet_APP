@@ -84,12 +84,12 @@ class HistoryScreenTest {
         assertEquals(7L, opened!!.id)
     }
 
-    @Test fun `są tylko zakładki, które działają`() {
+    @Test fun `cztery zakładki`() {
         open()
         rule.onNodeWithText("Historia").assertIsDisplayed()
         rule.onNodeWithText("Więcej").assertIsDisplayed()
         rule.onNodeWithText("Statystyki").assertIsDisplayed()
-        rule.onAllNodesWithText("Terminy").assertCountEquals(0)
+        rule.onNodeWithText("Terminy").assertIsDisplayed()
     }
 
     @Test fun `tryb ciemny`() {

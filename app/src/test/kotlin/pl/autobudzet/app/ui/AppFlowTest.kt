@@ -25,6 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.MainActivity
 import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Dates
 import pl.autobudzet.core.FuelType
 import java.io.File
 import java.time.Instant
@@ -423,5 +424,30 @@ class AppFlowTest {
         waitFor("Zrób kopię teraz")
         waitFor("Codziennie w folderze AutoBudżet_APP, gdy coś się zmieni.")
         assertEquals(0, rule.countText("Kopia gotowa."))
+    }
+
+    @Test fun `termin od dodania do zrobienia i wpisu w historii`() {
+        setUpCar()
+        tap("Terminy")
+        waitFor("Dodaj termin")
+        tap("Dodaj termin")
+        waitFor("Nowy termin")
+        tap("Olej i filtr")
+        type("Przebieg, km", "95000")
+        waitGone("Wpisz datę albo przebieg")
+        rule.photo("nowy-termin")
+        tap("Zapisz")
+        waitFor("95 000 km")
+        tap("Olej i filtr")
+        waitFor("Zrobione")
+        tap("Zrobione")
+        waitFor("Dodać wpis do historii?")
+        rule.photo("termin-zrobiony")
+        tap("Dodaj wpis")
+        waitFor("Nowy wpis")
+        rule.waitUntil(5_000) { rule.countText("Olej i filtr") > 0 }
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Dodaj termin")
+        assertEquals("następny termin: od planowanego przebiegu", 1, rule.countText("${LocalDate.now().plusMonths(12).let(Dates::full)} lub 110 000 km"))
     }
 }
