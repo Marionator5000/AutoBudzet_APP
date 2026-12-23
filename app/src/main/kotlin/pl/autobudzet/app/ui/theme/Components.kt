@@ -2,15 +2,20 @@ package pl.autobudzet.app.ui.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -39,10 +44,15 @@ fun PillButton(
     enabled: Boolean = true,
     minHeight: Dp = 64.dp,
     color: Color = App.colors.accent,
+    icon: ImageVector? = null,
 ) {
     val size = modifier.heightIn(min = minHeight)
     val padding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
     val label = @Composable {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, Modifier.size(24.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(text, fontSize = if (minHeight >= 60.dp) 19.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     if (primary) {

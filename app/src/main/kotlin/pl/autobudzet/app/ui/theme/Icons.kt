@@ -1,0 +1,47 @@
+package pl.autobudzet.app.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Service
+
+/** Ikony z makiet, rysowane jedną kreską. */
+object AppIcons {
+    val Pump = icon("M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M7.5 8h4M14 11h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V9l-3-3")
+    val Wrench = icon("M20 7.5a4.5 4.5 0 0 1-6 5L7.5 19a2 2 0 0 1-3-3L11 9.5a4.5 4.5 0 0 1 5-6L13.5 6 15 9l3 .5z")
+    val Drop = icon("M12 4c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0C7 10.5 9 8 12 4z")
+    val Parking = icon("M8.5 20V4H13a4.5 4.5 0 0 1 0 9H8.5")
+    val Shield = icon("M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z")
+    val Road = icon("M8 4L4 20M16 4l4 16M12 4v3M12 10.5v3M12 17v3")
+    val Alert = icon("M12 4L3 19.5h18zM12 10v4.5M12 17v.1")
+    val Tyre = icon("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7")
+    val Check = icon("M5 12.5l4.5 4.5L19 7.5")
+    val Tag = icon("M4 5v6.5l8.5 8.5 7-7L11 4.5 4.5 4.5zM8 8.5v.1")
+    val Plus = icon("M12 4v16M4 12h16", 3f)
+    val Back = icon("M15 4l-8 8 8 8", 2.5f)
+    val Forward = icon("M9 5l7 7-7 7", 2.2f)
+    val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
+
+    fun of(entry: Entry): ImageVector = when (entry) {
+        is Refuel -> Pump
+        is Service -> Wrench
+        is Expense -> byCategory[entry.categoryId] ?: Tag
+    }
+
+    /** Wbudowane kategorie mają stałe numery; własne dostają zwykłą etykietę. */
+    private val byCategory get() = mapOf(1L to Shield, 2L to Parking, 3L to Drop, 4L to Road, 5L to Alert, 6L to Tyre, 7L to Check)
+
+    private fun icon(path: String, width: Float = 2f): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = width,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            ).build()
+}

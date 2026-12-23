@@ -1,0 +1,49 @@
+package pl.autobudzet.app.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Zakładki u góry. Statystyki i Terminy dojdą, gdy będą działać. */
+enum class AppTab(val label: String) { HISTORY("Historia"), MORE("Więcej") }
+
+@Composable
+fun AppTabs(selected: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) =
+    Pills(AppTab.entries, selected, AppTab::label, onSelect, modifier)
+
+/** Rząd przycisków, z których jeden jest wybrany. */
+@Composable
+fun <T> Pills(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.selectableGroup(), Arrangement.spacedBy(4.dp)) {
+        items.forEach { item ->
+            val on = item == selected
+            Box(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(if (on) App.colors.ink else App.colors.background)
+                    .selectable(on, role = Role.Tab) { onSelect(item) }
+                    .heightIn(min = 48.dp).padding(horizontal = 18.dp),
+                Alignment.Center,
+            ) {
+                Text(
+                    label(item), color = if (on) App.colors.background else App.colors.ink, fontSize = 15.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
