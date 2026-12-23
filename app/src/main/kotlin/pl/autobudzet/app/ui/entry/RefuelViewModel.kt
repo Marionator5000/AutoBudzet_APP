@@ -2,6 +2,9 @@ package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -21,12 +24,14 @@ import pl.autobudzet.core.RefuelField.AMOUNT
 import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
 import pl.autobudzet.core.RefuelValues
-import java.time.LocalDate
 
 /** Tylko to, co wpisał użytkownik. Wartość policzona przez aplikację nigdy tu nie trafia. */
 @Serializable
 data class RefuelForm(
     val date: String,
+    val time: String = "",
+    /** Godzina podpowiedziana przy otwarciu nowego wpisu; w poprawianym jest pusta. */
+    val suggestedTime: String = "",
     val odometer: String = "",
     val price: String = "",
     val amount: String = "",
@@ -83,7 +88,7 @@ class RefuelViewModel(
     saved: SavedStateHandle,
     private val repository: EntryRepository,
     private val entryId: Long?,
-    private val today: () -> LocalDate = LocalDate::now,
+    private val now: () -> LocalDateTime = LocalDateTime::now,
 ) : FormViewModel<RefuelForm>(saved, RefuelForm.serializer()), RefuelInput {
     private var car: Car? = null
 
@@ -91,17 +96,20 @@ class RefuelViewModel(
         form, repository.entries, repository.car, flow { emit(repository.stations()) }, saving,
     ) { form, entries, car, stations, saving ->
         this.car = car
-        if (form == null || car == null) RefuelUiState(RefuelForm(today().toString())) else describe(form, entries, car, stations, saving)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RefuelUiState(RefuelForm(today().toString())))
+        if (form == null || car == null) RefuelUiState(RefuelForm(now().toLocalDate().toString())) else describe(form, entries, car, stations, saving)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, RefuelUiState(RefuelForm(now().toLocalDate().toString())))
 
     init {
         start {
             val entry = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Refuel
-            entry?.toForm() ?: RefuelForm(today().toString())
+            entry?.toForm() ?: EntryTime.suggested(now()).let { RefuelForm(now().toLocalDate().toString(), it, it) }
         }
     }
 
-    override fun setDate(date: LocalDate) = edit { it.copy(date = date.toString()) }
+    override fun setDate(date: LocalDate) =
+        edit { it.copy(date = date.toString(), time = EntryTime.after(date, now().toLocalDate(), it.time, it.suggestedTime)) }
+
+    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty()) }
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
@@ -165,11 +173,12 @@ class RefuelViewModel(
             id = id, carId = car.id, date = LocalDate.parse(date), odometerKm = OdometerInput.parse(odometer)!!,
             amountGr = amount!!, priceMilli = price!!, volumeMl = volume!!,
             fuel = car.fuel, station = station.trim().ifEmpty { null }, full = full, missedPrevious = missedPrevious,
+            time = time.ifEmpty { null }?.let(LocalTime::parse),
         )
     }
 
     private fun Refuel.toForm() = RefuelForm(
-        date = date.toString(), odometer = odometerKm.toString(), price = exact(priceMilli), amount = Numbers.money(amountGr),
+        date = date.toString(), time = time?.toString().orEmpty(), odometer = odometerKm.toString(), price = exact(priceMilli), amount = Numbers.money(amountGr),
         volume = exact(volumeMl), station = station.orEmpty(), full = full, missedPrevious = missedPrevious,
     )
 

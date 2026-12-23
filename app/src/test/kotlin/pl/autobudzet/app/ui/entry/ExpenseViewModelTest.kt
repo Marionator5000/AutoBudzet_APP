@@ -1,6 +1,8 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,11 +13,10 @@ import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
-import java.time.LocalDate
 
 class ExpenseViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null, category: Long? = null, text: String? = null) =
-        ExpenseViewModel(saved, repo, id, category, text) { today }.also { it.state.await { state -> state.ready } }
+        ExpenseViewModel(saved, repo, id, category, text) { today.atTime(NOW) }.also { it.state.await { state -> state.ready } }
 
     private fun ExpenseViewModel.now() = state.await { it.ready && it.form == currentForm }
     private fun ExpenseViewModel.saved(): Expense {
@@ -97,9 +98,9 @@ class ExpenseViewModelTest : FormTest() {
         assertEquals(1 to listOf("50", ""), model.currentForm!!.run { open to items.map { it.amount } })
         model.openItem(0)
         model.removeItem(1)
-        assertEquals(ExpenseForm(today.toString(), items = listOf(ItemForm(amount = "50"))), model.currentForm)
+        assertEquals(ExpenseForm(today.toString(), "14:18", "14:18", items = listOf(ItemForm(amount = "50"))), model.currentForm)
         model.removeItem(0)
-        assertEquals(ExpenseForm(today.toString()), model.currentForm)
+        assertEquals(ExpenseForm(today.toString(), "14:18", "14:18"), model.currentForm)
     }
 
     @Test fun `własna podkategoria jest od razu wybrana, a powtórzona wybiera istniejącą`() {
@@ -120,6 +121,35 @@ class ExpenseViewModelTest : FormTest() {
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
         assertEquals(before, entries().single { it.id == 30L })
+    }
+
+    @Test fun `godzina podpowiada się dziś, znika przy innym dniu i daje się ustawić`() {
+        val model = model(category = BuiltInCategories.CAR_WASH)
+        assertEquals("14:18", model.currentForm!!.time)
+        assertFalse(model.now().changed)
+        model.setDate(today.minusDays(2))
+        assertEquals("", model.currentForm!!.time)
+        model.setDate(today)
+        assertEquals("14:18", model.currentForm!!.time)
+        model.setTime(LocalTime.of(9, 5))
+        model.setDate(today.minusDays(2))
+        assertEquals("wpisana godzina zostaje", "09:05", model.currentForm!!.time)
+        model.setAmount("35")
+        assertEquals(today.minusDays(2) to LocalTime.of(9, 5), model.saved().run { date to time })
+    }
+
+    @Test fun `w poprawianym wpisie można godzinę dodać i usunąć`() {
+        fun edit(time: LocalTime?): LocalTime? {
+            val model = model(id = 7).apply { now(); setTime(time) }
+            model.now()
+            model.save()
+            model.state.await { it.save == EntrySaveState.Saved }
+            return entries().single { it.id == 7L }.time
+        }
+        assertEquals("nieznana godzina nie jest zgadywana", "", model(id = 7).currentForm!!.time)
+        assertEquals(LocalTime.of(18, 0), edit(LocalTime.of(18, 0)))
+        assertEquals("18:00", model(id = 7).currentForm!!.time)
+        assertNull(edit(null))
     }
 
     @Test fun `kategoria i tekst na start nie liczą się jako zmiana`() {

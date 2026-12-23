@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,11 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.autobudzet.app.BuildConfig
+import pl.autobudzet.app.data.Look
+import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.ui.QuickAdd
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppTab
+import pl.autobudzet.app.ui.theme.Segments
 import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
 
@@ -45,6 +49,7 @@ fun MoreScreen(
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
+    settings: SettingsStore,
     export: ExportViewModel,
     onImport: () -> Unit,
 ) {
@@ -61,6 +66,12 @@ fun MoreScreen(
             MoreRow("Zapisz do pliku CSV", exported ?: "Wszystkie wpisy, do otwarcia w Excelu") { saveTo.launch(export.fileName()) }
             MoreRow("Wczytaj z pliku CSV", "Dodaje wpisy z pliku do obecnych", onImport)
             MoreRow("Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
+            Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+                val changes by settings.changes.collectAsStateWithLifecycle()
+                Text("Wygląd", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Segments(Look.entries, remember(changes) { settings.look }, Look::label, { settings.look = it })
+            }
+            HorizontalDivider(color = App.colors.line)
             MoreRow("Aktualizacja", updateText(update), updates::checkNow)
         }
     }

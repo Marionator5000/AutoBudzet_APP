@@ -1,6 +1,7 @@
 package pl.autobudzet.core
 
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,6 +24,15 @@ class HistoryTest {
         assertEquals(listOf(YearMonth.of(2026, 12), YearMonth.of(2026, 11)), months.map { it.month })
         assertEquals(listOf(61243L, 26156L), months.map { it.totalGr })
         assertEquals(listOf(2L, 4L, 3L), months[0].rows.map { it.entry.id })
+    }
+
+    @Test
+    fun `w jednym dniu decydują godziny, a gdy którejś brakuje, przebieg`() {
+        val refuel = refuel(1, "12-21", 84320).copy(time = LocalTime.of(9, 0))
+        val wash = expense(2, "12-21").copy(time = LocalTime.of(18, 0))
+        fun ids(vararg entries: Entry) = History.build(entries.toList(), categories).single().rows.map { it.entry.id }
+        assertEquals(listOf(2L, 1L), ids(refuel, wash))
+        assertEquals(listOf(1L, 2L), ids(refuel, wash.copy(time = null)))
     }
 
     @Test

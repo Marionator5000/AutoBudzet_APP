@@ -19,6 +19,11 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 11 | Podpowiedzi, do jakiej kategorii coś należy | Wpisujesz np. „klocki”, a aplikacja proponuje „Serwis i naprawy → Klocki hamulcowe”. Uczy się też z wcześniejszych wpisów. Szczegóły w części „Uwaga 11” poniżej | razem z 10 | ✅ 0.009 |
 | 12 | Dodawanie podobne do Drivvo: dymek nad kołem i trzy przyciski | Myjnia, Tankowanie i Pozostałe; koło zmienia się w „×”. „Pozostałe” otwiera listę wszystkich kategorii, z której wybiera się podkategorię. Zastępuje listę najczęstszych z uwagi 1 | razem z 10 | ✅ 0.009 |
 | 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | ✅ 0.010 |
+| 14 | Nie da się zmienić kolorów na jasne | „Więcej” → „Wygląd”: Jasny, Ciemny albo jak telefon | od razu | ✅ 0.011 |
+| 15 | Nie widać godziny wpisu | Pole „Godzina” w każdym formularzu i godzina w historii. Dziś podpowiada się bieżąca, przy innym dniu zostaje pusta | od razu | ✅ 0.011 |
+| 16 | Na górze „Tankowanie” i ikona aparatu zamiast „Nowy wpis” | Tytuł mówi, co się dodaje, a zakładki do przełączania znikają. Aparat dojdzie razem ze skanowaniem | od razu, aparat w etapie 4 | 🔨 |
+| 17 | Skanowanie jednym ciągiem | Najpierw licznik, zatwierdzenie, od razu paragon, zatwierdzenie i pola się wypełniają. Zdjęcia się nie zapisują | 4 | ⬜ |
+| 18 | Wygląd nie do końca się podoba | 9 odmian obecnego stylu do wyboru na planszy z makietami | przed etapem 4 | 🔨 |
 
 ## Uwaga 10: kategorie
 

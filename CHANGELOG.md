@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.011
+
+- Wygląd jasny, ciemny albo taki jak w telefonie, do wyboru w „Więcej”.
+- Godzina wpisu: pole w każdym formularzu i w historii.
+- Na górze formularza jest od razu „Tankowanie” albo „Wydatek”, bez zakładek.
+
 ## 0.010
 
 - Raty: podajesz kwotę, datę pierwszej i liczbę, a aplikacja dodaje je sama co miesiąc. W dniu raty powiadomienie pyta o przebieg.

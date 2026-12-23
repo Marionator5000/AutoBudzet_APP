@@ -29,7 +29,7 @@ class RefuelFieldsTest : FormTest() {
     private var left = 0
 
     private fun open(dark: Boolean = false, fontScale: Float = 1f): RefuelViewModel {
-        val model = RefuelViewModel(SavedStateHandle(), repo, null) { today }
+        val model = RefuelViewModel(SavedStateHandle(), repo, null) { today.atTime(NOW) }
         model.state.await { it.ready }
         rule.show(dark, fontScale) {
             val state by model.state.collectAsState()
@@ -72,6 +72,18 @@ class RefuelFieldsTest : FormTest() {
         assertEquals(0, left)
         rule.onNodeWithText("Odrzuć").performClick()
         assertEquals(1, left)
+    }
+
+    @Test fun `godzina otwiera zegar, a „Usuń godzinę” ją czyści`() {
+        val model = open()
+        rule.onNodeWithText("14:18").performClick()
+        rule.onNodeWithText("Godzina wpisu").assertIsDisplayed()
+        rule.onNodeWithText("Wybierz").performClick()
+        assertEquals("14:18", model.currentForm!!.time)
+        rule.onNodeWithText("14:18").performClick()
+        rule.onNodeWithText("Usuń godzinę").performClick()
+        assertEquals("", model.currentForm!!.time)
+        rule.waitUntil(5_000) { rule.countText("14:18") == 0 }
     }
 
     @Test fun `powrót bez zmian nie pyta`() {

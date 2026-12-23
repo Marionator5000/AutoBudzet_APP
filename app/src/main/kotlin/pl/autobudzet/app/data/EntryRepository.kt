@@ -2,10 +2,6 @@ package pl.autobudzet.app.data
 
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -17,7 +13,6 @@ import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
-import pl.autobudzet.core.withTime
 
 /** Wszystko, co trafia do kopii. */
 data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>, val reminders: List<Reminder> = emptyList(), val loan: Loan? = null)
@@ -35,14 +30,7 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     suspend fun saveCar(car: Car) = changing { dao.save(car.toRow()) }
 
-    /** Godziny nie ma w formularzach: nowy wpis z dziś dostaje bieżącą, a poprawiany zachowuje swoją. */
-    suspend fun save(entry: Entry): Long = changing { dao.save(if (entry.time == null) entry.withTime(knownTime(entry)) else entry) }
-
-    private suspend fun knownTime(entry: Entry): LocalTime? {
-        if (entry.id != 0L) return dao.entry(entry.id)?.toEntry()?.time
-        val now = LocalDateTime.ofInstant(now(), ZoneId.systemDefault())
-        return now.toLocalTime().truncatedTo(ChronoUnit.MINUTES).takeIf { entry.date == now.toLocalDate() }
-    }
+    suspend fun save(entry: Entry): Long = changing { dao.save(entry) }
 
     /** Zwraca usunięty wpis, żeby można go było przywrócić przez [save]. */
     suspend fun delete(id: Long): Entry? {

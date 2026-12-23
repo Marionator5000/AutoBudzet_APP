@@ -2,6 +2,7 @@ package pl.autobudzet.core
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -27,6 +28,9 @@ object Dates {
     fun monthShort(month: YearMonth): String = months[month.monthValue - 1].take(3).lowercase()
 
     fun short(date: LocalDate): String = date.format(short)
+
+    /** „7:40” */
+    fun time(time: LocalTime): String = time.format(this.time)
 
     fun full(date: LocalDate): String = date.format(full)
 

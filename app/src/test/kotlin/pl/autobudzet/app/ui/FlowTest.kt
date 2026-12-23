@@ -50,7 +50,7 @@ abstract class FlowTest {
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
         waitFor("Pozostałe")
         rule.onAllNodesWithText(what).onLast().performClick()
-        waitFor(if (what == "Pozostałe") "Wybierz kategorię" else "Nowy wpis")
+        waitFor(if (what == "Pozostałe") "Wybierz kategorię" else "Zapisz")
     }
 
     protected fun addRefuel(km: String, amount: String) {

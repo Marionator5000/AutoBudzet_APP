@@ -1,7 +1,6 @@
 package pl.autobudzet.app.ui.theme
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,28 +37,6 @@ fun AppTabs(selected: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = M
                 Text(
                     tab.label, color = if (on) App.colors.background else App.colors.ink, autoSize = TextAutoSize.StepBased(10.sp, 15.sp, 0.5.sp),
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
-                )
-            }
-        }
-    }
-}
-
-/** Rząd przycisków, z których jeden jest wybrany. */
-@Composable
-fun <T> Pills(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.selectableGroup(), Arrangement.spacedBy(4.dp)) {
-        items.forEach { item ->
-            val on = item == selected
-            Box(
-                Modifier.clip(RoundedCornerShape(50))
-                    .background(if (on) App.colors.ink else App.colors.background)
-                    .selectable(on, role = Role.Tab) { onSelect(item) }
-                    .heightIn(min = 48.dp).padding(horizontal = 18.dp),
-                Alignment.Center,
-            ) {
-                Text(
-                    label(item), color = if (on) App.colors.background else App.colors.ink, fontSize = 15.sp,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
         }

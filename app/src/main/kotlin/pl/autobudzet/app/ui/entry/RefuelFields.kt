@@ -12,12 +12,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.LocalTime
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.core.RefuelField
-import java.time.LocalDate
 
 /** Pola tankowania. Zmiany zgłasza przez [on]; niczego nie liczy sam. */
 @Composable
@@ -27,8 +29,9 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
     OdometerNote(state.odometerHint, state.odometerNotice)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        NumberField(state, RefuelField.AMOUNT, "Kwota, zł", on, Modifier.weight(1f))
+        TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
     }
+    NumberField(state, RefuelField.AMOUNT, "Kwota, zł", on, Modifier)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NumberField(state, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
         NumberField(state, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
@@ -48,6 +51,7 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
 
 interface RefuelInput {
     fun setDate(date: LocalDate)
+    fun setTime(time: LocalTime?)
     fun setOdometer(text: String)
     fun set(field: RefuelField, text: String)
     fun setStation(text: String)

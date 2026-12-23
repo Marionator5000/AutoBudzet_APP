@@ -1,6 +1,5 @@
 package pl.autobudzet.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -56,7 +55,7 @@ object App {
 }
 
 @Composable
-fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun AppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val colors = if (darkTheme) dark else light
     val scheme = if (darkTheme) darkColorScheme() else lightColorScheme()
     CompositionLocalProvider(LocalColors provides colors) {

@@ -46,7 +46,6 @@ fun FormScaffold(
     onBack: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    header: @Composable () -> Unit = {},
     scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -60,7 +59,6 @@ fun FormScaffold(
             Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
             if (onDelete != null) TextButton(onDelete) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
-        header()
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), content = content,

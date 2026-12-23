@@ -31,7 +31,7 @@ object History {
     fun build(entries: List<Entry>, categories: List<Category>): List<HistoryMonth> {
         val names = categories.associateBy { it.id }
         val consumption = FuelType.entries.flatMap { Consumption.segments(entries, it) }.associate { it.endEntryId to it.mlPer100Km }
-        val months = entries.sortedWith(entryOrder.reversed()).groupBy { YearMonth.from(it.date) }
+        val months = newestFirst(entries).groupBy { YearMonth.from(it.date) }
         return months.map { (month, inMonth) ->
             HistoryMonth(
                 month, inMonth.sumOf { it.amountGr }, inMonth.map { row(it, names, consumption[it.id]) },
@@ -39,6 +39,10 @@ object History {
             )
         }
     }
+
+    /** Dzień, w którym każdy wpis ma godzinę, układa się według godzin; inaczej nie da się ich porównać i decyduje przebieg. */
+    private fun newestFirst(entries: List<Entry>): List<Entry> =
+        entries.sortedWith(entryOrder.reversed()).groupBy { it.date }.values.flatMap { day -> if (day.all { it.time != null }) day.sortedByDescending { it.time } else day }
 
     /** Lata z wpisami, od najnowszego. */
     fun years(entries: List<Entry>): List<HistoryYear> {

@@ -151,12 +151,12 @@ private fun EntryRow(row: HistoryRow, line: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** „21.12, 6,9 l/100 km”, a gdy spalania nie ma, przebieg. */
+/** „21.12, 17:42, 6,9 l/100 km”, a gdy spalania nie ma, przebieg. */
 private fun details(row: HistoryRow): String {
     val consumption = row.mlPer100Km?.let { "${Numbers.consumption(it)} l/100 km" }
     val partial = "nie do pełna".takeIf { (row.entry as? Refuel)?.full == false }
     val odometer = row.entry.odometerKm?.let { "${Numbers.km(it)} km" }
-    return listOfNotNull(Dates.short(row.entry.date), consumption ?: partial ?: odometer).joinToString(", ")
+    return listOfNotNull(Dates.short(row.entry.date), row.entry.time?.let(Dates::time), consumption ?: partial ?: odometer).joinToString(", ")
 }
 
 @Composable

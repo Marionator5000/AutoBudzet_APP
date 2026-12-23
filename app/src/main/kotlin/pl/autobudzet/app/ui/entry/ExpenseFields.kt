@@ -22,16 +22,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
-import java.time.LocalDate
 
 /** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji. */
 @Composable
@@ -41,12 +42,9 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
     OdometerNote(state.odometerHint, state.odometerNotice)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        if (form.single) {
-            FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal)
-        } else {
-            ValueBox("Razem, zł", state.total, Modifier.weight(1f))
-        }
+        TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
     }
+    if (form.single) FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, keyboard = KeyboardType.Decimal) else ValueBox("Razem, zł", state.total)
     if (state.installment != null) {
         FieldNote("Kwotę można poprawić tylko w tej racie, na przykład przy nadpłacie. Pozostałe raty się nie zmienią.", warning = null)
         return

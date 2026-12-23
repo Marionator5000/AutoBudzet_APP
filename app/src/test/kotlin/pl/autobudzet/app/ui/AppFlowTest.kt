@@ -1,12 +1,18 @@
 package pl.autobudzet.app.ui
 
 import android.provider.Settings
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
@@ -14,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import pl.autobudzet.app.data.Look
+import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
@@ -41,18 +49,6 @@ class AppFlowTest : FlowTest() {
         waitFor("450,00 zł")
     }
 
-    @Test fun `przełączanie rodzaju wpisu nie gubi tego, co wpisano`() {
-        setUpCar()
-        add("Tankowanie")
-        type("Przebieg, km", "80100")
-        tap("Wydatek")
-        waitFor("Wybierz z listy")
-        rule.photo("wydatek")
-        tap("Tankowanie")
-        waitFor("Do pełna")
-        rule.onNodeWithContentDescription("Przebieg, km").assertTextContains("80100")
-    }
-
     @Test fun `pozostałe - z listy kategorii do podkategorii i własnej podkategorii`() {
         setUpCar()
         add("Pozostałe")
@@ -62,7 +58,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Wymiana sezonowa")
         rule.photo("lista-kategorii-otwarta")
         tap("Wymiana sezonowa")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         waitFor("Zmień")
         type("Kwota, zł", "160")
         waitGone("Wpisz kwotę")
@@ -78,7 +74,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Nowa podkategoria")
         type("Nazwa", "Narty")
         tap("Dodaj")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         type("Kwota, zł", "35")
         waitGone("Wpisz kwotę")
         tap("Zapisz")
@@ -93,7 +89,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Które z nich?")
         rule.photo("lista-podpowiedz")
         tap("Badanie techniczne")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         waitFor("Ubezpieczenie i formalności")
         rule.photo("wydatek-z-kategoria")
     }
@@ -104,7 +100,7 @@ class AppFlowTest : FlowTest() {
         type("Szukaj", "olej")
         waitFor("Wymiana oleju")
         tap("Wymiana oleju")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         type("Kwota, zł", "380")
         tap("Dodaj pozycję")
         waitFor("Razem, zł")
@@ -181,36 +177,6 @@ class AppFlowTest : FlowTest() {
         waitFor("0,00 zł")
     }
 
-    @Test fun `zapisanie wydatku nie gubi zaczętego tankowania`() {
-        setUpCar()
-        add("Tankowanie")
-        type("Przebieg, km", "80100")
-        tap("Wydatek")
-        type("Kwota, zł", "35")
-        type("Co to było?", "myjnia")
-        waitFor("Eksploatacja i czystość")
-        tap("Myjnia")
-        waitGone("Wybierz kategorię")
-        tap("Zapisz")
-        waitFor("Wydatek zapisany. Dokończ jeszcze tankowanie.")
-        waitFor("80100")
-        type("Cena za litr, zł", "6,00")
-        type("Kwota, zł", "240")
-        waitFor("Litry (policzone)")
-        tap("Zapisz")
-        waitFor("275,00 zł")
-    }
-
-    @Test fun `powrót z pustego wydatku pyta o zaczęte tankowanie`() {
-        setUpCar()
-        add("Tankowanie")
-        type("Przebieg, km", "80100")
-        tap("Wydatek")
-        waitFor("Wybierz z listy")
-        rule.onNodeWithContentDescription("Wróć").performClick()
-        waitFor("Odrzucić zmiany?")
-    }
-
     @Test fun `cofnięcie usunięcia znika po przejściu na inny ekran`() {
         setUpCar()
         addRefuel("80100", "240")
@@ -228,15 +194,37 @@ class AppFlowTest : FlowTest() {
         waitGone("Wpis usunięty")
     }
 
-    @Test fun `przebieg, data i kwota są w każdym formularzu w tym samym miejscu`() {
+    @Test fun `przebieg, data, godzina i kwota są w każdym formularzu w tym samym miejscu`() {
         setUpCar()
         add("Tankowanie")
         waitFor("Do pełna")
-        fun tops() = listOf("Przebieg, km", "Data", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
+        assertEquals("tytuł mówi, co się dodaje", 1, rule.countText("Tankowanie"))
+        fun tops() = listOf("Przebieg, km", "Data", "Godzina", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
         val refuel = tops()
-        tap("Wydatek")
-        waitFor("Wybierz z listy")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitForPlus()
+        add("Myjnia")
+        waitFor("Zmień")
+        rule.photo("wydatek")
         assertEquals(refuel, tops())
+        assertEquals(1, rule.countText("Wydatek"))
+    }
+
+    @Test fun `wygląd zmienia się od razu i zostaje zapamiętany`() {
+        setUpCar()
+        tap("Więcej")
+        waitFor("Wygląd")
+        rule.onNodeWithText("Jak telefon").performScrollTo().assertIsSelected()
+        fun background() = rule.onRoot().captureToImage().toPixelMap()[3, 400]
+        assertEquals(Color.White, background())
+        rule.onNodeWithText("Ciemny").performClick()
+        rule.waitUntil(5_000) { background() != Color.White }
+        rule.onNodeWithText("Ciemny").assertIsSelected()
+        assertEquals(Look.DARK, SettingsStore(app).look)
+        rule.photo("wyglad")
+        rule.onNodeWithText("Jasny").performClick()
+        rule.waitUntil(5_000) { background() == Color.White }
+        assertEquals(Look.LIGHT, SettingsStore(app).look)
     }
 
     @Test fun `myjnia z dymku - wystarczy kwota`() {
@@ -299,7 +287,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Dodać wpis do historii?")
         rule.photo("termin-zrobiony")
         tap("Dodaj wpis")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         waitFor("Wymiana oleju")
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Dodaj termin")
@@ -323,7 +311,7 @@ class AppFlowTest : FlowTest() {
         val intent = shadowOf(notification.contentIntent).savedIntent
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent) }
         rule.waitForIdle()
-        assertEquals("formularz zostaje", 1, rule.countText("Nowy wpis"))
+        assertEquals("formularz zostaje", 1, rule.countText("Zapisz"))
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Odrzucić zmiany?")
         tap("Odrzuć")

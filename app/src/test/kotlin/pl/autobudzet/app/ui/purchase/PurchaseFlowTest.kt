@@ -42,7 +42,7 @@ class PurchaseFlowTest : FlowTest() {
         tap("Dodaj wpłatę")
         waitFor("Wpłata własna")
         tap("Wpłata własna")
-        waitFor("Nowy wpis")
+        waitFor("Zapisz")
         type("Kwota, zł", "25000")
         waitGone("Wpisz kwotę")
         tap("Zapisz")
@@ -116,7 +116,7 @@ class PurchaseFlowTest : FlowTest() {
         waitFor("Kategorie")
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent) }
         waitFor("0,00 zł")
-        assertEquals(0, rule.countText("Nowy wpis"))
+        assertEquals(0, rule.countText("Zapisz"))
         runBlocking { app.dailyCheck.run() }
         assertEquals("usunięta rata nie wraca", 0, entries().size)
     }

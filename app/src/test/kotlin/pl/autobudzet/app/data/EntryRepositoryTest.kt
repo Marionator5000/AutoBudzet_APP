@@ -7,10 +7,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
-import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -237,20 +235,14 @@ class EntryRepositoryTest {
         assertEquals("poprawienie auta nie kasuje rat", 5, repo.loan.first()!!.count)
     }
 
-    @Test fun `nowy wpis z dziś dostaje bieżącą godzinę, a poprawiany zachowuje swoją`() = runBlocking {
-        val today = LocalDate.of(2026, 12, 23)
-        val local = LocalDateTime.ofInstant(now, ZoneId.systemDefault()).toLocalTime()
-        val id = repo.save(expense.copy(date = today))
-        assertEquals(local, entries().single().time)
-        now = now.plusSeconds(3600)
-        repo.save(expense.copy(id = id, date = today).amount(4000))
-        assertEquals(expense.copy(id = id, date = today, time = local).amount(4000), entries().single())
+    @Test fun `zapisuje godzinę dokładnie taką, jaką dostało, także pustą`() = runBlocking {
+        val id = repo.save(expense.copy(time = LocalTime.of(17, 42)))
+        assertEquals(LocalTime.of(17, 42), entries().single().time)
         val deleted = repo.delete(id)!!
         repo.save(deleted)
         assertEquals("cofnięcie usunięcia", listOf(deleted), entries())
-        repo.delete(id)
-        repo.save(expense)
-        assertEquals("wpis wstecz nie zgaduje godziny", null, entries().single().time)
+        repo.save(expense.copy(id = id))
+        assertNull("usunięta godzina nie wraca", entries().single().time)
     }
 
     @Test fun `import uzupełnia godziny we wpisach, które już są`() = runBlocking {

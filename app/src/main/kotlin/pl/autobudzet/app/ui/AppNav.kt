@@ -169,11 +169,9 @@ fun AppNav(app: AutoBudzetApp) {
             LaunchedEffect(id) { if (id != null) Notifications(app).hideInstallment(id) }
             EntryScreen(
                 route.kind,
-                model = { kind ->
-                    when (kind) {
-                        EntryKind.REFUEL -> viewModel(key = kind.name) { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
-                        EntryKind.EXPENSE -> viewModel(key = kind.name) { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
-                    }
+                when (route.kind) {
+                    EntryKind.REFUEL -> viewModel { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
+                    EntryKind.EXPENSE -> viewModel { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
                 },
                 onLeave = { nav.popBackStack() },
                 onDelete = id?.let { { app.trash.delete(it); nav.popBackStack() } },
@@ -201,7 +199,7 @@ fun AppNav(app: AutoBudzetApp) {
                 onTab = { nav.openTab(it) }, onAdd = add, onCar = { nav.navigate(CarRoute(first = false)) },
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
-                export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
+                settings = app.settings, export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
         composable<CarRoute> { entry ->

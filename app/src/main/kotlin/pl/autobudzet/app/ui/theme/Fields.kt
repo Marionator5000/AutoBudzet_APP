@@ -27,7 +27,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,10 +57,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.core.Dates
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
+import pl.autobudzet.core.Dates
 
 private val fieldShape = RoundedCornerShape(16.dp)
 
@@ -169,6 +173,35 @@ private fun DatePick(
                 TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) }
             },
         ) { DatePicker(picker, showModeToggle = false) }
+    }
+}
+
+/** Godzina wybierana z tarczy zegara; [time] to GG:MM albo pusty tekst. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeField(label: String, time: String, onChange: (LocalTime?) -> Unit, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val known = time.ifEmpty { null }?.let(LocalTime::parse)
+    val text = known?.let(Dates::time)
+    Box(
+        modifier.clip(fieldShape).clickable(onClickLabel = "Zmień godzinę", role = Role.Button) { open = true }
+            .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
+    ) {
+        FieldFrame(label, big = false, error = false) {
+            Text(text ?: "opcjonalnie", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
+        }
+    }
+    if (open) {
+        val shown = known ?: LocalTime.now()
+        val picker = rememberTimePickerState(shown.hour, shown.minute, is24Hour = true)
+        TimePickerDialog(
+            onDismissRequest = { open = false }, title = { Text("Godzina wpisu", color = App.colors.secondary) },
+            confirmButton = { TextButton({ onChange(LocalTime.of(picker.hour, picker.minute)); open = false }) { Text("Wybierz", color = App.colors.accentInk) } },
+            dismissButton = {
+                if (known != null) TextButton({ onChange(null); open = false }) { Text("Usuń godzinę", color = App.colors.ink) }
+                TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) }
+            },
+        ) { TimePicker(picker) }
     }
 }
 

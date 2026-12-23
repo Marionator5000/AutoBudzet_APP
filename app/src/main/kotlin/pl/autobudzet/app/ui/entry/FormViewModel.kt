@@ -33,23 +33,10 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
     val unsaved: StateFlow<Boolean> = combine(_form, _saving) { form, saving ->
         form != null && isChanged(form) && saving != EntrySaveState.Saved
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    private var load: (suspend () -> F)? = null
 
     /** Wczytuje początkową treść, chyba że system właśnie odtworzył przerwany formularz. */
     protected fun start(load: suspend () -> F) {
-        this.load = load
         if (_form.value != null) return
-        loadForm(load)
-    }
-
-    /** Pusty formularz po zapisaniu, gdy użytkownik zostaje na ekranie wpisu. */
-    fun startAgain() {
-        _form.value = null
-        _saving.value = EntrySaveState.Editing
-        load?.let(::loadForm)
-    }
-
-    private fun loadForm(load: suspend () -> F) {
         viewModelScope.launch {
             val form = load()
             initial = form

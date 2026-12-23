@@ -3,6 +3,8 @@ package pl.autobudzet.app.ui.entry
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,6 +34,9 @@ data class ItemForm(val text: String = "", val amount: String = "", val category
 @Serializable
 data class ExpenseForm(
     val date: String,
+    val time: String = "",
+    /** Godzina podpowiedziana przy otwarciu nowego wpisu; w poprawianym jest pusta. */
+    val suggestedTime: String = "",
     val odometer: String = "",
     val place: String = "",
     val items: List<ItemForm> = listOf(ItemForm()),
@@ -63,6 +68,7 @@ data class ExpenseUiState(
 
 interface ExpenseInput {
     fun setDate(date: LocalDate)
+    fun setTime(time: LocalTime?)
     fun setOdometer(text: String)
     fun setPlace(text: String)
 
@@ -87,7 +93,7 @@ class ExpenseViewModel(
     private val presetCategory: Long? = null,
     /** Tekst, od którego zaczyna się nowy wpis, na przykład nazwa terminu. */
     private val presetText: String? = null,
-    private val today: () -> LocalDate = LocalDate::now,
+    private val now: () -> LocalDateTime = LocalDateTime::now,
 ) : FormViewModel<ExpenseForm>(saved, ExpenseForm.serializer()), ExpenseInput {
     private class Data(val categories: List<Category>, val suggester: CategorySuggester)
 
@@ -96,7 +102,7 @@ class ExpenseViewModel(
     }
 
     val state: StateFlow<ExpenseUiState> = combine(form, repository.entries, repository.car, data, saving) { form, entries, car, data, saving ->
-        if (form == null) return@combine ExpenseUiState(ExpenseForm(today().toString()))
+        if (form == null) return@combine ExpenseUiState(ExpenseForm(now().toLocalDate().toString()))
         val km = OdometerInput.parse(form.odometer)
         val date = LocalDate.parse(form.date)
         val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
@@ -111,21 +117,24 @@ class ExpenseViewModel(
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.items?.singleOrNull()?.installment(),
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(today().toString())))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))
 
     init {
         start {
             val expense = entryId?.let { id -> repository.entries.first().find { it.id == id } } as? Expense
             expense?.run {
                 ExpenseForm(
-                    date.toString(), odometerKm?.toString().orEmpty(), place.orEmpty(),
-                    items.map { ItemForm(it.description.orEmpty(), Numbers.money(it.amountGr), it.categoryId) }.ifEmpty { listOf(ItemForm()) },
+                    date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
+                    items = items.map { ItemForm(it.description.orEmpty(), Numbers.money(it.amountGr), it.categoryId) }.ifEmpty { listOf(ItemForm()) },
                 )
-            } ?: ExpenseForm(today().toString(), items = listOf(ItemForm(presetText.orEmpty(), categoryId = presetCategory)))
+            } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty(), categoryId = presetCategory)))
         }
     }
 
-    override fun setDate(date: LocalDate) = edit { it.copy(date = date.toString()) }
+    override fun setDate(date: LocalDate) =
+        edit { it.copy(date = date.toString(), time = EntryTime.after(date, now().toLocalDate(), it.time, it.suggestedTime)) }
+
+    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty()) }
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
@@ -164,6 +173,7 @@ class ExpenseViewModel(
         val expense = Expense(
             id = entryId ?: 0, carId = CAR_ID, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
             items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.text.orNull()) }, place = form.place.orNull(),
+            time = form.time.ifEmpty { null }?.let(LocalTime::parse),
         )
         submit { repository.save(expense) }
     }

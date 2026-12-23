@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +63,16 @@ class HistoryScreenTest {
         rule.onNodeWithText("Olej i filtr").assertIsDisplayed()
         rule.onNodeWithText("03.12, 83 790 km").assertIsDisplayed()
         rule.onNodeWithText("14.12").assertIsDisplayed()
+    }
+
+    @Test fun `znana godzina stoi po dacie, a wpisy z jednego dnia idą od najpóźniejszego`() {
+        val day = LocalDate.of(2026, 12, 22)
+        open(sampleEntries + refuel(30, day, 84400, 5000, 3040, 6080).copy(time = LocalTime.of(9, 5)) + expense(31, day, 3500, 6005).copy(time = LocalTime.of(17, 42)))
+        rule.onNodeWithText("22.12, 17:42").assertIsDisplayed()
+        rule.onNodeWithText("22.12, 9:05, 6,3 l/100 km").assertIsDisplayed()
+        val top = { text: String -> rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(true, top("22.12, 17:42") < top("22.12, 9:05, 6,3 l/100 km"))
+        rule.photo("historia-godziny")
     }
 
     @Test fun `miesiąc bez wpisów pokazuje zero, a starsze zostają pod nim`() {

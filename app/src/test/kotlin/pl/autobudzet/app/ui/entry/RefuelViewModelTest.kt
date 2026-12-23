@@ -15,7 +15,7 @@ import pl.autobudzet.core.RefuelField.VOLUME
 import java.time.LocalDate
 
 class RefuelViewModelTest : FormTest() {
-    private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null) = RefuelViewModel(saved, repo, id) { today }
+    private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null) = RefuelViewModel(saved, repo, id) { today.atTime(NOW) }
 
     private fun RefuelViewModel.fill(odometer: String = "84320", price: String = "6,08", amount: String = "268,13") {
         state.await { it.ready }
