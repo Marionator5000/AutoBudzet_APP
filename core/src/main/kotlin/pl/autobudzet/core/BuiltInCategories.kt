@@ -17,7 +17,10 @@ object BuiltInCategories {
 
     /** Jedyny rodzaj energii, którego nie da się wpisać jako tankowanie. */
     const val ELECTRICITY = 1004L
+    const val CAR_PRICE = 2001L
+    const val OWN_PAYMENT = 2002L
     const val INSTALLMENT = 2003L
+    const val INTEREST = 2006L
     const val OC_AC = 3001L
     const val INSPECTION = 3006L
     const val SERVICE_CHECK = 4001L
@@ -31,7 +34,7 @@ object BuiltInCategories {
 
     val all: List<Category> = listOf(
         main(FUEL, "Paliwo i ładowanie", "Benzyna", "Diesel", "LPG", "Prąd"),
-        main(PURCHASE, "Zakup i finansowanie", "Cena auta", "Wpłata własna", "Rata", "Prowizja", "PCC"),
+        main(PURCHASE, "Zakup i finansowanie", "Cena auta", "Wpłata własna", "Rata", "Prowizja", "PCC", "Odsetki"),
         main(INSURANCE, "Ubezpieczenie i formalności", "OC i AC", "OC", "AC", "Assistance", "NNW", "Badanie techniczne", "Rejestracja", "Tablice"),
         main(SERVICE, "Serwis i naprawy", "Przegląd serwisowy", "Wymiana oleju", "Filtry", "Klocki i hamulce", "Akumulator", "Rozrząd", "Naprawa", "Diagnostyka"),
         main(TYRES, "Opony i koła", "Zakup opon", "Felgi", "Wymiana sezonowa", "Wyważanie", "Przechowywanie", "Łatanie"),

@@ -60,7 +60,7 @@ object History {
 
     fun title(entry: Entry, categories: Map<Long, Category>): String = when (entry) {
         is Refuel -> "Tankowanie"
-        is Expense -> join(entry.items.map { name(it, categories) })
+        is Expense -> entry.installment() ?: join(entry.items.map { name(it, categories) })
     }
 
     /** Podkategoria, a gdy jej nie wybrano, opis: „Inne” albo „Serwis i naprawy” mówiłyby za mało. */
