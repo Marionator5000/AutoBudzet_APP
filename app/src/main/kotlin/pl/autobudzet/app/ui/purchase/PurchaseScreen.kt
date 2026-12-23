@@ -37,8 +37,10 @@ import pl.autobudzet.app.ui.reminders.NotificationsOff
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
@@ -82,7 +84,7 @@ fun PurchaseScreen(state: PurchaseUiState?, onBack: () -> Unit, onLoan: () -> Un
 @Composable
 private fun LoanCard(loan: Loan, onChange: () -> Unit, onFinish: () -> Unit) {
     val next = loan.nextDate
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(App.colors.surface, RoundedCornerShape(26.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
         Text(if (next == null) "Raty spłacone" else "Rata co miesiąc", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         BigNumber("${Numbers.money(loan.amountGr)} zł", size = 40)
         val whenText = if (next == null) "Ostatnia ${Dates.full(loan.lastDate)}" else "${loan.day}. dnia miesiąca, następna ${Dates.full(next)}"
@@ -103,8 +105,9 @@ private fun LoanCard(loan: Loan, onChange: () -> Unit, onFinish: () -> Unit) {
 private fun PaymentRow(title: String, text: String, amountGr: Long, onClick: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 72.dp).padding(vertical = 8.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
+        CategoryIcon(BuiltInCategories.PURCHASE, null)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
             Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)

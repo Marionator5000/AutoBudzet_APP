@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +42,8 @@ import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.more.ScreenTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.core.BuiltInCategories
@@ -79,16 +80,17 @@ fun CategoryPicker(
                 }
             }
             CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }, startOpen = current?.let { it.parentId ?: it.id } ?: startOpen) { main, parts ->
+                val color = CategoryLook.of(main.id).back
                 FlowRow(
                     Modifier.padding(top = 2.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
                 ) {
                     parts.forEach { part ->
                         val on = part.id == picked
-                        Chip(part.name, on, Modifier.semantics { selected = on }) { onPick(part.id, null) }
+                        Chip(part.name, on, Modifier.semantics { selected = on }, color) { onPick(part.id, null) }
                     }
                     val whole = main.id == picked
-                    Chip("Bez szczegółów", whole, Modifier.semantics { selected = whole }) { onPick(main.id, null) }
-                    Chip("+ Własna", selected = false) { naming = main.id }
+                    Chip("Bez szczegółów", whole, Modifier.semantics { selected = whole }, color) { onPick(main.id, null) }
+                    Chip("+ Własna", selected = false, color = color) { naming = main.id }
                 }
             }
         }
@@ -114,14 +116,14 @@ fun CategoryTree(categories: List<Category>, startOpen: Long? = null, content: @
     categories.filter { it.parentId == null }.forEach { main ->
         val on = main.id == open
         Row(
-            Modifier.fillMaxWidth().clickable { open = if (on) null else main.id }.heightIn(min = 58.dp)
+            Modifier.fillMaxWidth().clickable { open = if (on) null else main.id }.heightIn(min = 60.dp)
                 .semantics { stateDescription = if (on) "rozwinięta" else "zwinięta" },
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
+            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
+            CategoryIcon(main, 42.dp)
             Text(main.name, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
             Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp).rotate(if (on) 90f else 0f), App.colors.secondary)
         }
         if (on) content(main, categories.filter { it.parentId == main.id })
-        HorizontalDivider(color = App.colors.line)
     }
 }

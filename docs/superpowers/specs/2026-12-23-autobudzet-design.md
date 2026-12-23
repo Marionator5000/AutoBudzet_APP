@@ -38,10 +38,11 @@ AutoBudżet to prywatna aplikacja na Androida do zapisywania kosztów jednego au
 
 ## 3. Wygląd
 
-Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2): jasne tło, największe liczby, czerwony przycisk. Tryb jasny lub ciemny według ustawień telefonu. Cały interfejs po polsku.
+Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2): jasne tło, największe liczby, czerwony przycisk. Na razie tylko tryb jasny (uwaga 20). Cały interfejs po polsku.
 
 - Po otwarciu widać **historię**.
-- Zakładki u góry: Historia, Statystyki, Terminy, Więcej.
+- Na górze wąski pasek z nazwą auta i przebiegiem, na dole menu: Historia, Statystyki, plus, Terminy, Więcej (uwagi 18 i 19).
+- Każda kategoria główna ma swój kolor, ten sam na wszystkich ekranach.
 - Na dole duże koło z plusem; otwiera krótką listę najczęstszych wpisów (uwaga 1 z `docs/uwagi.md`).
 - Zakładki, które jeszcze nie działają, są ukryte do czasu ich zbudowania **(moja decyzja)**.
 - Makiety obejmują wszystkie główne ekrany: historię, statystyki, terminy, „Więcej”, tankowanie, wydatek, serwis, pierwsze uruchomienie i dane auta. Ekrany rat i zdjęć paragonów pokażę Ci przed etapami 3 i 4.

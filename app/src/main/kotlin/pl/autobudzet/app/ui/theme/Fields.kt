@@ -63,7 +63,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import pl.autobudzet.core.Dates
 
-private val fieldShape = RoundedCornerShape(16.dp)
+private val fieldShape = RoundedCornerShape(20.dp)
 
 /** Pole z opisem w środku. [big] jest dla najważniejszej liczby formularza. */
 @Composable

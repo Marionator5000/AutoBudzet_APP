@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
+import pl.autobudzet.app.ui.actions
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.sampleEntries
@@ -28,7 +30,6 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Period
-import java.time.LocalDate
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -40,9 +41,9 @@ class StatsScreenTest : FormTest() {
         return StatsViewModel(saved, repo) { today }.also { it.state.await { s -> s != null } }
     }
 
-    private fun open(model: StatsViewModel, dark: Boolean = false, fontScale: Float = 1f) = rule.show(dark, fontScale) {
+    private fun open(model: StatsViewModel, fontScale: Float = 1f) = rule.show(fontScale) {
         val state by model.state.collectAsState()
-        StatsScreen(state, today, model, {}, {})
+        StatsScreen(state, today, model, actions())
     }
 
     private fun StatsViewModel.await(what: (StatsUiState) -> Boolean) = state.await { it != null && what(it) }!!
@@ -102,7 +103,9 @@ class StatsScreenTest : FormTest() {
         }
         open(model())
         rule.onAllNodesWithText("Płyn do spryskiwaczy").assertCountEquals(0)
-        rule.onNodeWithText("Eksploatacja i czystość").performScrollTo().performClick()
+        // Ostatni wiersz przewinięty do końca nie chowa się pod kołem z plusem
+        rule.onNodeWithText("Parkingi i opłaty drogowe").performScrollTo()
+        rule.onNodeWithText("Eksploatacja i czystość").performClick()
         rule.onNodeWithText("Płyn do spryskiwaczy").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("71,00 zł").assertIsDisplayed()
         rule.onNodeWithText("Opony i koła").performScrollTo()
@@ -126,7 +129,7 @@ class StatsScreenTest : FormTest() {
         val model = model()
         repeat(2) { model.previous() }
         model.await { it.label == "2024" }
-        open(model, dark = true)
+        open(model)
         rule.onNodeWithText("0,00 zł").assertIsDisplayed()
         rule.onNodeWithText("Brak wpisów w tym okresie.").assertIsDisplayed()
         rule.onAllNodesWithText("–").assertCountEquals(3)
@@ -148,7 +151,7 @@ class StatsScreenTest : FormTest() {
     }
 
     @Test fun `powiększona czcionka`() {
-        open(model(), dark = true, fontScale = 1.3f)
+        open(model(), fontScale = 1.3f)
         rule.photo("statystyki-duza-czcionka")
     }
 }

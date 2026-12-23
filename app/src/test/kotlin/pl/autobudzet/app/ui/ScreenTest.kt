@@ -41,10 +41,13 @@ val sampleEntries: List<Entry> = listOf(
     refuel(8, LocalDate.of(2026, 12, 21), 84320, 44100, 26813, 6080),
 )
 
-fun ComposeContentTestRule.show(dark: Boolean = false, fontScale: Float = 1f, content: @Composable () -> Unit) {
+fun ComposeContentTestRule.show(fontScale: Float = 1f, content: @Composable () -> Unit) {
     RuntimeEnvironment.setFontScale(fontScale)
-    setContent { AppTheme(dark, content) }
+    setContent { AppTheme(content) }
 }
+
+/** Rama zakładek z autem z makiet. */
+fun actions(onCar: () -> Unit = {}, onTab: (AppTab) -> Unit = {}, onAdd: (QuickAdd) -> Unit = {}) = TabActions(CarLine("Moje auto", 84320), onCar, onTab, onAdd)
 
 fun ComposeContentTestRule.photo(name: String) = onRoot().captureRoboImage("build/zrzuty/$name.png")
 

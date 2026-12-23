@@ -15,16 +15,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,21 +36,27 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
-import pl.autobudzet.app.ui.QuickAdd
+import pl.autobudzet.app.ui.AppTab
+import pl.autobudzet.app.ui.PLUS_SPACE
+import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
-import pl.autobudzet.app.ui.theme.AppTab
+import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.CategorySuggester
 import pl.autobudzet.core.Mileage
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.ReminderStatus
 import pl.autobudzet.core.estimateMileage
+import pl.autobudzet.core.plural
 import pl.autobudzet.core.sortReminders
 import pl.autobudzet.core.status
 import pl.autobudzet.core.whenText
-import java.time.LocalDate
 
 data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus>)
 
@@ -58,73 +68,108 @@ class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = L
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-/** [onOpen] z null otwiera nowy termin. */
+/** [onOpen] z null otwiera nowy termin; [onDone] załatwia wskazany i proponuje wpis w historii. */
 @Composable
-fun RemindersScreen(state: RemindersUiState?, onAdd: (QuickAdd) -> Unit, onTab: (AppTab) -> Unit, onOpen: (Long?) -> Unit) {
-    TabScaffold(AppTab.REMINDERS, onTab, onAdd) {
+fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long?) -> Unit, onDone: (Long) -> Unit) {
+    var finishing by rememberSaveable { mutableStateOf<Long?>(null) }
+    TabScaffold(AppTab.REMINDERS, actions) {
         if (state != null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-                state.mileage?.let {
-                    val label = if (it.perDay == null) "Ostatni przebieg" else "Przewidywany przebieg"
-                    Text("$label: ${Numbers.km(it.km)} km", Modifier.padding(bottom = 14.dp), color = App.colors.secondary, fontSize = 16.sp)
-                }
-                if (state.list.isEmpty()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
+                val nearest = state.list.firstOrNull()
+                if (nearest == null) {
                     Text(
                         "Nie ma jeszcze terminów. Dodaj przegląd, ubezpieczenie albo wymianę oleju, a telefon przypomni o nich na czas.",
                         color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
                     )
+                } else {
+                    NotificationsOff(Modifier.padding(bottom = 14.dp))
+                    Nearest(nearest, { onOpen(nearest.reminder.id) }) { finishing = nearest.reminder.id }
+                    state.list.drop(1).forEach { ReminderRow(it) { onOpen(it.reminder.id) } }
                 }
-                if (state.list.isNotEmpty()) NotificationsOff(Modifier.padding(bottom = 14.dp))
-                state.list.forEach { ReminderRow(it) { onOpen(it.reminder.id) } }
-                PillButton("Dodaj termin", { onOpen(null) }, Modifier.padding(top = 20.dp), primary = false, minHeight = 52.dp, icon = AppIcons.Plus)
+                PillButton("Dodaj termin", { onOpen(null) }, Modifier.padding(top = 18.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+                state.mileage?.let {
+                    val label = if (it.perDay == null) "Ostatni przebieg" else "Przewidywany przebieg"
+                    Text("$label: ${Numbers.km(it.km)} km", Modifier.padding(top = 16.dp), color = App.colors.secondary, fontSize = 15.sp)
+                }
             }
         }
+    }
+    state?.list?.find { it.reminder.id == finishing }?.reminder?.let { reminder ->
+        val next = if (reminder.repeatMonths != null || reminder.repeatKm != null) "Termin przesunie się na następny." else "Ten termin się nie powtarza, więc zniknie z listy."
+        Question("${reminder.name}: zrobione?", next, "Zrobione", "Wróć", onYes = { finishing = null; onDone(reminder.id) }) { finishing = null }
+    }
+}
+
+/** Najbliższy termin: ile zostało, dużą liczbą, a pod spodem czego dotyczy. */
+@Composable
+private fun Nearest(status: ReminderStatus, onOpen: () -> Unit, onDone: () -> Unit) {
+    val near = status.stage != ReminderStage.NONE
+    Text("Najbliższy termin", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+    left(status)?.let { BigNumber(it, Modifier.padding(top = 6.dp), color = if (near) App.colors.accentInk else App.colors.ink) }
+    Column(
+        Modifier.padding(top = 14.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(App.colors.surface).clickable(onClick = onOpen).padding(18.dp),
+        Arrangement.spacedBy(14.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ReminderIcon(status.reminder.name)
+            NameAndDate(status, Modifier.weight(1f))
+        }
+        PillButton("Zrobione", onDone, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
     }
 }
 
 @Composable
 private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
     val near = status.stage != ReminderStage.NONE
-    val ink = if (near) Color.White else App.colors.ink
-    val shape = RoundedCornerShape(20.dp)
-    val frame = if (near) Modifier.padding(vertical = 4.dp).clip(shape).background(App.colors.accent) else Modifier
     Row(
-        frame.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = if (near) 16.dp else 0.dp, vertical = 12.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 78.dp).padding(vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-            Text(status.reminder.name, color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-            Text(details(status), color = if (near) Color.White else App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
-        }
-        val (number, unit) = left(status) ?: return@Row
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                number, Modifier.alignByBaseline(), color = ink, fontSize = if (near) 38.sp else 28.sp, letterSpacing = (-0.03).em, fontWeight = FontWeight.Light,
-            )
-            if (unit.isNotEmpty()) Text(unit, Modifier.alignByBaseline(), color = ink, fontSize = 14.sp)
+        ReminderIcon(status.reminder.name)
+        NameAndDate(status, Modifier.weight(1f))
+        left(status)?.let {
+            Text(it, color = if (near) App.colors.accentInk else App.colors.ink, fontSize = 17.sp, fontWeight = if (near) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
-    if (!near) HorizontalDivider(color = App.colors.line)
+    HorizontalDivider(color = App.colors.line)
+}
+
+@Composable
+private fun NameAndDate(status: ReminderStatus, modifier: Modifier) {
+    Column(modifier, Arrangement.spacedBy(3.dp)) {
+        Text(status.reminder.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+        Text(details(status), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+    }
+}
+
+private val suggester by lazy { CategorySuggester(BuiltInCategories.all, emptyList()) }
+
+/** Termin nie ma kategorii, więc ikonę dobiera z nazwy, tak jak podpowiedź przy wydatku. */
+@Composable
+private fun ReminderIcon(name: String) {
+    val category = remember(name) {
+        val id = ReminderTemplate.entries.find { it.label == name }?.categoryId
+        BuiltInCategories.all.find { it.id == id } ?: suggester.suggest(name).firstOrNull()?.category
+    }
+    CategoryIcon(category)
 }
 
 /** „3.12.2027 lub 98 790 km”, a dla samego przebiegu także „za 5 680 km”. */
 private fun details(status: ReminderStatus): String {
-    val left = status.kmLeft?.takeIf { it > 0 && status.reminder.date == null }
+    val left = status.kmLeft?.takeIf { it > 0 && status.reminder.date == null && status.daysLeft != null }
     return status.reminder.whenText() + left?.let { ", za ${Numbers.km(it)} km" }.orEmpty()
 }
 
-/** Duża liczba i jej jednostka; null, gdy nie ma żadnego odczytu licznika. */
-private fun left(status: ReminderStatus): Pair<String, String>? {
+/** „za 12 dni”, „dziś”, „3 dni po terminie”; null, gdy nie ma żadnego odczytu licznika. */
+private fun left(status: ReminderStatus): String? {
     val days = status.daysLeft
     val km = status.kmLeft
     return when {
-        days != null && days < 0 -> "${-days}" to "${dayWord(-days)} po terminie"
-        km != null && km < 0 -> Numbers.km(-km) to "km po terminie"
-        days == 0 -> "dziś" to ""
-        days != null -> (if (status.estimated) "ok. $days" else "$days") to dayWord(days)
-        km != null -> Numbers.km(km) to "km"
+        days != null && days < 0 -> "${plural(-days, "dzień", "dni", "dni")} po terminie"
+        km != null && km < 0 -> "${Numbers.km(-km)} km po terminie"
+        days == 0 -> "dziś"
+        days == 1 && !status.estimated -> "jutro"
+        days != null -> "za ${if (status.estimated) "ok. " else ""}${plural(days, "dzień", "dni", "dni")}"
+        km != null -> "za ${Numbers.km(km)} km"
         else -> null
     }
 }
-
-private fun dayWord(days: Int) = if (days == 1) "dzień" else "dni"

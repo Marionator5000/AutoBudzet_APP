@@ -7,9 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 import java.time.LocalDate
 
-/** Kolory aplikacji: stałe albo takie jak w całym telefonie. */
-enum class Look(val label: String) { LIGHT("Jasny"), DARK("Ciemny"), SYSTEM("Jak telefon") }
-
 /** Drobne informacje spoza bazy: co czeka na kopię i kiedy ostatnio coś sprawdzano. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("ustawienia", Context.MODE_PRIVATE)
@@ -38,11 +35,6 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(REVIEW, true)
         set(value) = write { putBoolean(REVIEW, value) }
 
-    /** Wybrany wygląd; [changes] mówi o jego zmianie. */
-    var look: Look
-        get() = Look.entries.find { it.name == prefs.getString(LOOK, null) } ?: Look.SYSTEM
-        set(value) = write { putString(LOOK, value.name) }
-
     /** Dzień ostatniego sprawdzenia terminów. */
     var lastDailyCheck: LocalDate?
         get() = prefs.getString(DAILY, null)?.let(LocalDate::parse)
@@ -69,7 +61,6 @@ class SettingsStore(context: Context) {
     }
 
     private companion object {
-        const val LOOK = "wyglad"
         const val DIRTY = "zmiany-od"
         const val BACKUP = "ostatnia-kopia"
         const val REVIEW = "nowe-kategorie"

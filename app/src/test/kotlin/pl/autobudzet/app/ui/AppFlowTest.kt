@@ -1,18 +1,13 @@
 package pl.autobudzet.app.ui
 
 import android.provider.Settings
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
@@ -20,8 +15,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
-import pl.autobudzet.app.data.Look
-import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
@@ -145,8 +138,8 @@ class AppFlowTest : FlowTest() {
         assertEquals("pusta dawna kategoria znika", 0, saved.categories.count { !it.builtIn })
 
         tap("Więcej")
-        waitFor("Odtwórz z kopii")
-        tap("Odtwórz z kopii")
+        waitFor("Odtwórz")
+        tap("Odtwórz")
         waitFor("3 wpisy, Stan z telefonu, sprzed odtworzenia lub importu")
         assertEquals(false, app.settings.reviewCategories)
     }
@@ -210,23 +203,6 @@ class AppFlowTest : FlowTest() {
         assertEquals(1, rule.countText("Wydatek"))
     }
 
-    @Test fun `wygląd zmienia się od razu i zostaje zapamiętany`() {
-        setUpCar()
-        tap("Więcej")
-        waitFor("Wygląd")
-        rule.onNodeWithText("Jak telefon").performScrollTo().assertIsSelected()
-        fun background() = rule.onRoot().captureToImage().toPixelMap()[3, 400]
-        assertEquals(Color.White, background())
-        rule.onNodeWithText("Ciemny").performClick()
-        rule.waitUntil(5_000) { background() != Color.White }
-        rule.onNodeWithText("Ciemny").assertIsSelected()
-        assertEquals(Look.DARK, SettingsStore(app).look)
-        rule.photo("wyglad")
-        rule.onNodeWithText("Jasny").performClick()
-        rule.waitUntil(5_000) { background() == Color.White }
-        assertEquals(Look.LIGHT, SettingsStore(app).look)
-    }
-
     @Test fun `myjnia z dymku - wystarczy kwota`() {
         setUpCar()
         add("Myjnia")
@@ -282,7 +258,7 @@ class AppFlowTest : FlowTest() {
         tap("Zapisz")
         waitFor("95 000 km")
         tap("Olej i filtr")
-        waitFor("Zrobione")
+        waitFor("Usuń")
         tap("Zrobione")
         waitFor("Dodać wpis do historii?")
         rule.photo("termin-zrobiony")
@@ -299,6 +275,21 @@ class AppFlowTest : FlowTest() {
     private fun addTomorrow() = runBlocking {
         app.repository.save(Reminder(0, 1, "Przegląd", LocalDate.now().plusDays(1), null, 12, null))
         app.dailyCheck.run()
+    }
+
+    @Test fun `„Zrobione” na liście przesuwa termin i proponuje wpis`() {
+        setUpCar()
+        addTomorrow()
+        tap("Terminy")
+        waitFor("jutro")
+        rule.photo("terminy-jutro")
+        tap("Zrobione")
+        waitFor("Przegląd: zrobione?")
+        rule.onAllNodesWithText("Zrobione").onLast().performClick()
+        waitFor("Dodać wpis do historii?")
+        tap("Nie teraz")
+        waitFor("Dodaj termin")
+        assertEquals(1, rule.countText(LocalDate.now().plusDays(1).plusYears(1).let(Dates::full)))
     }
 
     @Test fun `powiadomienie otwiera Terminy, ale nie zabiera niezapisanego wpisu`() {

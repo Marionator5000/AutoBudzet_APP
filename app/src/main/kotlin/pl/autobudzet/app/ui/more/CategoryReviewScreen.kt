@@ -46,6 +46,7 @@ import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.Category
@@ -160,7 +161,8 @@ private fun Changes(title: String, state: ReviewUiState, sure: Boolean, onOpen: 
         val after = state.categories.find { it.id == change.categoryId }
         val main = state.categories.find { it.id == after?.parentId }
         Column {
-            Row(Modifier.fillMaxWidth().clickable { onOpen(index) }.heightIn(min = 76.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { onOpen(index) }.heightIn(min = 76.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                CategoryIcon(after, 42.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     val what = listOfNotNull(before?.name, change.item.description).joinToString(": ")
                     Text("$what, ${Numbers.money(change.item.amountGr)} zł", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)

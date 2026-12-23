@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,29 +18,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/** Zakładki u góry. */
-enum class AppTab(val label: String) { HISTORY("Historia"), STATS("Statystyki"), REMINDERS("Terminy"), MORE("Więcej") }
-
-@Composable
-fun AppTabs(selected: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().selectableGroup()) {
-        AppTab.entries.forEach { tab ->
-            val on = tab == selected
-            Box(
-                // Szerokość według długości nazwy, żeby cztery zakładki mieściły się także przy powiększonej czcionce
-                Modifier.weight(tab.label.length + 3f).clip(RoundedCornerShape(50)).background(if (on) App.colors.ink else App.colors.background)
-                    .selectable(on, role = Role.Tab) { onSelect(tab) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
-                Alignment.Center,
-            ) {
-                Text(
-                    tab.label, color = if (on) App.colors.background else App.colors.ink, autoSize = TextAutoSize.StepBased(10.sp, 15.sp, 0.5.sp),
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
-                )
-            }
-        }
-    }
-}
 
 /** Przełącznik na całą szerokość ekranu. */
 @Composable

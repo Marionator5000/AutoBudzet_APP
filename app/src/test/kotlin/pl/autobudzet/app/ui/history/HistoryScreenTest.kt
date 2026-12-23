@@ -1,12 +1,15 @@
 package pl.autobudzet.app.ui.history
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -17,14 +20,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
+import pl.autobudzet.app.ui.AppTab
 import pl.autobudzet.app.ui.QuickAdd
+import pl.autobudzet.app.ui.actions
 import pl.autobudzet.app.ui.categories
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.refuel
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
-import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Entry
@@ -39,9 +43,9 @@ class HistoryScreenTest {
     private var opened: Entry? = null
     private var picked: QuickAdd? = null
 
-    private fun open(entries: List<Entry> = sampleEntries, day: LocalDate = today, dark: Boolean = false, fontScale: Float = 1f) =
-        rule.show(dark, fontScale) {
-            HistoryScreen(historyState(entries, categories, day), onAdd = { picked = it }, onOpen = { opened = it })
+    private fun open(entries: List<Entry> = sampleEntries, day: LocalDate = today, fontScale: Float = 1f) =
+        rule.show(fontScale) {
+            HistoryScreen(historyState(entries, categories, day), actions(onAdd = { picked = it }), onOpen = { opened = it })
         }
 
     @Test fun `na górze jest suma bieżącego miesiąca`() {
@@ -116,14 +120,22 @@ class HistoryScreenTest {
         rule.photo("historia-rok")
     }
 
-    @Test fun `karta roku w trybie ciemnym i z dużą czcionką`() {
-        open(twoYears, LocalDate.of(2026, 2, 3), dark = true, fontScale = 1.3f)
-        rule.photo("historia-rok-ciemna")
+    @Test fun `karta roku z dużą czcionką`() {
+        open(twoYears, LocalDate.of(2026, 2, 3), fontScale = 1.3f)
+        rule.photo("historia-rok-duza-czcionka")
     }
 
-    @Test fun `tryb ciemny`() {
-        open(dark = true)
-        rule.photo("historia-ciemna")
+    @Test fun `na górze jest auto z przebiegiem, a na dole menu z plusem, także na jego wystającej części`() {
+        var car = 0
+        rule.show { HistoryScreen(historyState(sampleEntries, categories, today), actions(onCar = { car++ }), onOpen = {}) }
+        rule.onNodeWithText("Moje auto").assertIsDisplayed()
+        rule.onNodeWithText("84 320 km").performClick()
+        assertEquals(1, car)
+        val plus = rule.onNodeWithContentDescription("Dodaj wpis")
+        val menu = rule.onNodeWithText("Statystyki").fetchSemanticsNode().boundsInRoot
+        assertEquals("koło wystaje nad menu", true, plus.fetchSemanticsNode().boundsInRoot.top < menu.top)
+        plus.performTouchInput { click(Offset(centerX, 6f)) }
+        rule.onNodeWithText("Pozostałe").assertIsDisplayed()
     }
 
     @Test fun `powiększona czcionka`() {
@@ -135,7 +147,7 @@ class HistoryScreenTest {
     @Test fun `przypomnienie o kopii prowadzi do Więcej`() {
         var tab: AppTab? = null
         val state = historyState(sampleEntries, categories, today)
-        rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), onAdd = {}, onOpen = {}, onTab = { tab = it }) }
+        rule.show { HistoryScreen(state.copy(notice = BackupNotice.STALE), actions(onTab = { tab = it }), onOpen = {}) }
         rule.onNodeWithText("Kopia czeka od kilku dni").assertIsDisplayed()
         rule.photo("historia-kopia")
         rule.onNodeWithText("Przejdź do kopii").performClick()
@@ -159,16 +171,10 @@ class HistoryScreenTest {
         rule.onAllNodesWithText("Pozostałe").assertCountEquals(0)
     }
 
-    @Test fun `dymek w trybie ciemnym`() {
-        open(dark = true)
-        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
-        rule.photo("dymek-ciemny")
-    }
-
     @Test fun `propozycje kategorii są na górze historii`() {
         var opened = false
         val state = historyState(sampleEntries, categories, today)
-        rule.show { HistoryScreen(state.copy(toReview = 5), onAdd = {}, onOpen = {}, onReview = { opened = true }) }
+        rule.show { HistoryScreen(state.copy(toReview = 5), actions(), onOpen = {}, onReview = { opened = true }) }
         rule.onNodeWithText("Mam propozycje dokładniejszych kategorii dla 5 wpisów.").assertIsDisplayed()
         rule.photo("historia-kategorie")
         rule.onNodeWithText("Sprawdź propozycje").performClick()

@@ -29,6 +29,14 @@ object AppIcons {
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
 
     val Wallet = icon("M4 8.5A2.500 2.500 0 0 1 6.500 6H18v3M4 8.500V17a2.500 2.500 0 0 0 2.500 2.500H20V9H4.500M16 14v.1")
+    val Car = icon("M4 17v-4.5l2-5.5h12l2 5.5V17zM4 17v2M20 17v2M7.5 13.5v.1M16.5 13.5v.1M5 11.5h14")
+    val Cloud = icon("M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.5 1.5A3.3 3.3 0 0 1 17 18z")
+    val File = icon("M7 3.5h7l4 4V20.500H7zM14 3.500v4h4")
+    val Up = icon("M12 19V6M6 11.5L12 5.5l6 6")
+    val Rows = icon("M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1", 2.2f)
+    val Chart = icon("M4 20h16M6.5 16v-5M12 16V6M17.5 16v-8", 2.2f)
+    val Clock = icon("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2", 2.2f)
+    val Dots = icon("M5 12v.1M12 12v.1M19 12v.1", 3.4f)
     val Box = icon("M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8")
 
     /** Ikona podkategorii, a gdy nie ma własnej, jej kategorii głównej [mainId]. */

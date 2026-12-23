@@ -23,11 +23,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.app.ui.QuickAdd
+import java.time.LocalDate
+import java.time.YearMonth
+import pl.autobudzet.app.ui.AppTab
+import pl.autobudzet.app.ui.PLUS_SPACE
+import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
-import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
@@ -37,15 +40,13 @@ import pl.autobudzet.app.ui.theme.Segments
 import pl.autobudzet.app.ui.theme.ShareBars
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Stats
-import java.time.LocalDate
-import java.time.YearMonth
 
 @Composable
-fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, onTab: (AppTab) -> Unit, onAdd: (QuickAdd) -> Unit) {
-    TabScaffold(AppTab.STATS, onTab, onAdd) {
+fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, actions: TabActions) {
+    TabScaffold(AppTab.STATS, actions) {
         if (state != null) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = PLUS_SPACE),
                 Arrangement.spacedBy(16.dp),
             ) {
                 Segments(StatsMode.entries, state.mode, StatsMode::label, model::setMode)

@@ -180,7 +180,7 @@ private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick:
         if (plan.times.isNotEmpty()) Message(hours)
         if (plan.newCategories.isNotEmpty()) Message("Nowe podkategorie: ${plan.newCategories.joinToString { it.name }}.")
         PillButton("Dodaj ${entries(plan.add.size)}", onConfirm, Modifier.fillMaxWidth())
-        if (preview.canUndo) Message("Obecny stan odłożę w telefonie. Wrócisz do niego przez „Odtwórz z kopii”.")
+        if (preview.canUndo) Message("Obecny stan odłożę w telefonie. Wrócisz do niego przez „Więcej” → „Odtwórz”.")
     }
     PillButton("Wybierz inny plik", onPick, Modifier.fillMaxWidth(), primary = false)
     if (plan.similar.isNotEmpty()) {

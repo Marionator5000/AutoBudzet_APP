@@ -28,10 +28,10 @@ class RefuelFieldsTest : FormTest() {
     @get:Rule val rule = createComposeRule()
     private var left = 0
 
-    private fun open(dark: Boolean = false, fontScale: Float = 1f): RefuelViewModel {
+    private fun open(fontScale: Float = 1f): RefuelViewModel {
         val model = RefuelViewModel(SavedStateHandle(), repo, null) { today.atTime(NOW) }
         model.state.await { it.ready }
-        rule.show(dark, fontScale) {
+        rule.show(fontScale) {
             val state by model.state.collectAsState()
             FormScaffold("Nowe tankowanie", state.changed, state.problem, !state.canSave, doubt = null, onBack = { left++ }, onSave = model::save) { RefuelFields(state, today, model) }
         }
@@ -92,8 +92,8 @@ class RefuelFieldsTest : FormTest() {
         assertEquals(1, left)
     }
 
-    @Test fun `ostrzeżenie o przebiegu w trybie ciemnym i z dużą czcionką`() {
-        open(dark = true, fontScale = 1.3f)
+    @Test fun `ostrzeżenie o przebiegu z dużą czcionką`() {
+        open(fontScale = 1.3f)
         type("Przebieg, km", "83000")
         rule.waitUntil(5_000) { rule.countText("O 790 km mniej niż ostatnio (83 790 km). Możesz zapisać mimo to.") == 1 }
         rule.photo("tankowanie-ostrzezenie")

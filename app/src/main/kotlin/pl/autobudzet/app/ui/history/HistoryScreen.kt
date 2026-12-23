@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,13 +30,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import pl.autobudzet.app.ui.QuickAdd
+import pl.autobudzet.app.ui.AppTab
+import pl.autobudzet.app.ui.PLUS_SPACE
+import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.App
-import pl.autobudzet.app.ui.theme.AppIcons
-import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
@@ -52,18 +52,17 @@ import pl.autobudzet.core.plural
 @Composable
 fun HistoryScreen(
     state: HistoryState?,
-    onAdd: (QuickAdd) -> Unit,
+    actions: TabActions,
     onOpen: (Entry) -> Unit,
-    onTab: (AppTab) -> Unit = {},
     onReview: () -> Unit = {},
     deleted: Entry? = null,
     onUndo: () -> Unit = {},
     onUndoExpired: (Entry) -> Unit = {},
     banner: @Composable () -> Unit = {},
 ) {
-    TabScaffold(AppTab.HISTORY, onTab, onAdd, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
+    TabScaffold(AppTab.HISTORY, actions, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
         if (state != null) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = PLUS_SPACE)) {
                 item { Box(Modifier.padding(top = 12.dp)) { banner() } }
                 if (state.toReview > 0) {
                     item {
@@ -73,7 +72,7 @@ fun HistoryScreen(
                         }
                     }
                 }
-                if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { onTab(AppTab.MORE) } }
+                if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { actions.onTab(AppTab.MORE) } }
                 item {
                     Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
                         Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
@@ -125,7 +124,7 @@ private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: Strin
         Box(Modifier.width(circle), Alignment.Center) {
             Box(Modifier.size(if (strong) 18.dp else 14.dp).background(if (strong) App.colors.accent else App.colors.secondary, CircleShape))
         }
-        Column(Modifier.weight(1f).background(back, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f).background(back, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
             Text(title, color = faint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             val distance = km?.let { "  ·  ${Numbers.km(it)} km" }.orEmpty()
             Text("${Numbers.money(totalGr)} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = 27.sp, letterSpacing = (-0.01).em)
@@ -140,9 +139,7 @@ private fun EntryRow(row: HistoryRow, line: Modifier, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).then(line).heightIn(min = 72.dp).padding(vertical = 8.dp),
         Arrangement.spacedBy(gap), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(circle).background(App.colors.surface, CircleShape), Alignment.Center) {
-            Icon(AppIcons.of(row.categoryId, row.mainId), contentDescription = null, Modifier.size(25.dp), App.colors.accentInk)
-        }
+        CategoryIcon(row.categoryId, row.mainId, circle)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(row.title, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
             Text(details(row), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)

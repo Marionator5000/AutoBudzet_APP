@@ -36,10 +36,19 @@ fun ReminderScreen(
     isNew: Boolean,
     onLeave: () -> Unit,
     onAddEntry: (DoneReminder) -> Unit,
+    /** Załatwia termin od razu po otwarciu; potwierdzenie było już na liście. */
+    finish: Boolean = false,
     today: LocalDate = LocalDate.now(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
+    // Zapamiętane, żeby termin nie przeskoczył drugi raz, gdy system odtworzy ten ekran
+    var finished by rememberSaveable { mutableStateOf(!finish) }
+    LaunchedEffect(state.ready) {
+        if (!state.ready || finished) return@LaunchedEffect
+        finished = true
+        model.done()
+    }
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onLeave() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
     val askDelete = if (isNew) null else ({ deleting = true })

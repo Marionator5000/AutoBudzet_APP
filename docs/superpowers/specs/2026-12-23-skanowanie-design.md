@@ -1,0 +1,54 @@
+# Skanowanie licznika i paragonu (uwagi 6, 16 i 17)
+
+Makiety: strona „Nowy wygląd”, dolny rząd (`NowySkan1`–`NowySkan4`), zatwierdzone przez właściciela. Wydanie 0.013.
+
+## Po co
+
+Przy dystrybutorze wpisanie pięciu liczb zajmuje chwilę i łatwo o pomyłkę. Aparat ma je odczytać, a człowiek tylko potwierdzić.
+
+## Jak to działa
+
+1. Ikona aparatu jest na górze formularza: w tankowaniu, wydatku i racie. W poprawianym wpisie też.
+2. **Licznik.** Kierujesz ramkę na przebieg. Liczba, która powtórzy się w kilku kolejnych klatkach, pokazuje się na dole. „Zatwierdź” przechodzi dalej, „Pomiń” też, ale bez przebiegu.
+3. **Paragon**, tylko przy tankowaniu. Odczytuje litry, cenę, kwotę, datę i godzinę. „Zatwierdź” wypełnia formularz.
+4. Pola można poprawić. Nic nie zapisuje się samo.
+
+Przy wydatku i racie skanowanie kończy się na liczniku.
+
+## Zasady odczytu
+
+**Licznik.** Obok przebiegu są inne liczby: godzina, temperatura, zasięg, licznik dzienny. Dlatego:
+- liczy się tylko tekst w ramce,
+- przebieg ma być nie mniejszy niż ostatni i nie większy niż ostatni + 5000 km; gdy pasuje kilka liczb, wygrywa największa cyfra na ekranie,
+- gdy nie ma ostatniego przebiegu, wystarczy liczba od 4 do 6 cyfr,
+- pokazuje się dopiero liczba odczytana tak samo w 3 klatkach.
+
+**Paragon.** Pewność daje mnożenie: litry × cena = kwota, z dokładnością do 2 groszy. Trójka, która się zgadza, wygrywa z każdą inną.
+- Rabat: gdy suma do zapłaty jest mniejsza niż litry × cena, a różnica to najwyżej 20%, zostaje suma do zapłaty. Formularz pokazuje wtedy znaną już uwagę o różnicy.
+- Paragon z hot-dogiem: kwota paliwa to wartość pozycji, a nie suma całego paragonu.
+- Data i godzina: tylko nie z przyszłości i nie starsze niż rok.
+- Stacja: tylko taka, którą właściciel już kiedyś wpisał i której nazwa jest na paragonie.
+- Gdy trójka się nie zgadza, nic się nie pokazuje. Lepiej wpisać ręcznie niż dostać złą liczbę.
+
+## Czego nie robi
+
+- Nie zapisuje zdjęć ani odczytanego tekstu, także w kopii.
+- Nie wysyła niczego do internetu; odczyt działa w telefonie, także bez zasięgu.
+- Nie czyta faktur za serwis ani innych paragonów.
+
+## Jak zbudowane
+
+| Sposób | Za i przeciw | Wybór |
+|---|---|---|
+| Odczyt w telefonie, biblioteka Google z modelem w aplikacji | Działa bez internetu od pierwszego użycia; aplikacja większa o kilka MB | **Wybrane** |
+| To samo, model pobierany przez Usługi Google | Mniejsza aplikacja, ale pierwszy odczyt wymaga internetu | Nie |
+| Odczyt w internecie | Lepszy przy trudnych zdjęciach, ale płatny i wysyła zdjęcia | Nie |
+
+- `:core`: `ScannedText` (wiersze z położeniem), `OdometerReader`, `ReceiptReader`. Czyste obliczenia, bez Androida, więc całość zasad ma testy na zmyślonych tekstach.
+- `:app`: podgląd z aparatu (CameraX) i rozpoznawanie tekstu (ML Kit) za jednym małym interfejsem, żeby ekran dało się testować bez aparatu.
+- Zgoda na aparat przy pierwszym użyciu. Po odmowie ekran mówi, jak ją włączyć, a formularz działa jak dotąd.
+- Tylko pliki dla procesora telefonu właściciela (`arm64-v8a`), żeby aplikacja nie urosła czterokrotnie.
+
+## Ryzyko
+
+Bez prawdziwego telefonu nie sprawdzę, jak biblioteka czyta wyświetlacz w aucie właściciela. Dlatego 0.013 jest pierwszą próbą: właściciel mówi, co się nie odczytało, a zasady się dopasuje. Prawdziwe zdjęcia i paragony nigdy nie trafiają do repozytorium.

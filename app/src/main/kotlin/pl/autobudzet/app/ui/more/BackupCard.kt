@@ -3,12 +3,14 @@ package pl.autobudzet.app.ui.more
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -16,6 +18,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,13 +32,13 @@ import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.DriveApi
 import pl.autobudzet.app.drive.backupStamp
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 data class BackupUiState(val last: Instant? = null, val needsConsent: Boolean = false, val busy: Boolean = false, val message: String? = null)
 
@@ -51,23 +57,21 @@ fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val connect = rememberDriveConsent(model.token, model::backUpNow)
     Column(
-        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp),
     ) {
-        Text("Ostatnia kopia na Dysku", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        BigNumber(state.last?.let(::moment) ?: "jeszcze nie ma", size = 40)
-        Text(
-            state.message ?: "Codziennie w folderze ${DriveApi.FOLDER}, gdy coś się zmieni.",
-            Modifier.padding(bottom = 6.dp), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp,
-        )
-        PillButton(
-            when {
-                state.busy -> "Robię kopię…"
-                state.needsConsent -> "Połącz z Dyskiem"
-                else -> "Zrób kopię teraz"
-            },
-            if (state.needsConsent) connect else model::backUpNow,
-            Modifier.fillMaxWidth(), enabled = !state.busy, minHeight = 52.dp,
-        )
-        PillButton("Odtwórz z kopii", onRestore, Modifier.fillMaxWidth(), primary = false, enabled = !state.busy, minHeight = 52.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(AppIcons.Cloud, CategoryLook.of(BuiltInCategories.UPKEEP))
+            Column(Modifier.weight(1f)) {
+                Text("Kopia na Dysku", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                BigNumber(state.last?.let(::moment) ?: "jeszcze nie ma", size = 30)
+            }
+        }
+        val text = state.message ?: if (state.last == null) "Codziennie w folderze ${DriveApi.FOLDER}, gdy coś się zmieni." else null
+        if (text != null) Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val label = if (state.busy) "Robię…" else if (state.needsConsent) "Połącz" else "Zrób teraz"
+            PillButton(label, if (state.needsConsent) connect else model::backUpNow, Modifier.weight(1f), enabled = !state.busy, minHeight = 48.dp)
+            PillButton("Odtwórz", onRestore, Modifier.weight(1f), primary = false, enabled = !state.busy, minHeight = 48.dp)
+        }
     }
 }

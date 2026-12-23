@@ -28,7 +28,7 @@ class PurchaseScreenTest : FormTest() {
     @get:Rule val rule = createComposeRule()
     private val loan = Loan(1, 124500, YearMonth.of(2026, 1), day = 10, count = 60, added = 12)
 
-    private fun open(loan: Loan = this.loan, dark: Boolean = false, fontScale: Float = 1f) = rule.show(dark, fontScale) {
+    private fun open(loan: Loan = this.loan, fontScale: Float = 1f) = rule.show(fontScale) {
         val entries = loan.copy(added = 0).due(today, emptyList()).entries + expense(90, LocalDate.of(2025, 12, 3), 2500000, 2002)
         PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan), {}, {}, {}, {}, {})
     }
@@ -47,10 +47,10 @@ class PurchaseScreenTest : FormTest() {
         rule.onNodeWithText("12 z 12 rat").assertIsDisplayed()
     }
 
-    @Test fun `tryb ciemny i powiększona czcionka`() {
-        open(dark = true, fontScale = 1.3f)
+    @Test fun `powiększona czcionka`() {
+        open(fontScale = 1.3f)
         rule.onNodeWithText("Dodaj wpłatę").performScrollTo().assertIsDisplayed()
-        rule.photo("zakup-ciemny")
+        rule.photo("zakup-duza-czcionka")
     }
 
     @Test fun `formularz rat jak na makiecie`() {

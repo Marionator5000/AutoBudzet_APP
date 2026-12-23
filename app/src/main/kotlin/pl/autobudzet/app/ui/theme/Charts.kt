@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -46,7 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.core.BuiltInCategories
+import java.time.YearMonth
 import pl.autobudzet.core.ChartPoint
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.GroupCost
@@ -54,7 +53,6 @@ import pl.autobudzet.core.MonthCost
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.chartLabels
 import pl.autobudzet.core.plural
-import java.time.YearMonth
 
 private val plotHeight = 104.dp
 
@@ -144,7 +142,7 @@ fun LineChart(name: String, points: List<ChartPoint>, color: Color, format: (Lon
 /** Udział kategorii w kosztach; długość paska jest liczona względem największej. Dotknięcie rozwija podkategorie. */
 @Composable
 fun ShareBars(groups: List<GroupCost>) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(4.dp)
     val max = groups.maxOf { it.amountGr }
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
     Column {
@@ -153,7 +151,9 @@ fun ShareBars(groups: List<GroupCost>) {
             val expandable = if (group.parts.isEmpty()) Modifier else {
                 Modifier.clickable(role = Role.Button) { open = if (on) null else group.id }.semantics { stateDescription = if (on) "rozwinięta" else "zwinięta" }
             }
-            Column(expandable.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), Arrangement.spacedBy(5.dp)) {
+            Row(expandable.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                CategoryIcon(group.id, null, 40.dp)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         Text(group.name, Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, lineHeight = 19.sp)
@@ -161,13 +161,13 @@ fun ShareBars(groups: List<GroupCost>) {
                     }
                     Amount(group.amountGr, FontWeight.SemiBold, App.colors.ink)
                 }
-                Box(Modifier.fillMaxWidth().height(14.dp).background(App.colors.surface, shape)) {
-                    val color = if (group.id == BuiltInCategories.FUEL) App.colors.accent else App.colors.secondary
-                    Box(Modifier.fillMaxWidth(group.amountGr.toFloat() / max).height(14.dp).background(color, shape))
+                Box(Modifier.fillMaxWidth().height(8.dp).background(App.colors.surface, shape)) {
+                    Box(Modifier.fillMaxWidth(group.amountGr.toFloat() / max).height(8.dp).background(CategoryLook.of(group.id).ink, shape))
+                }
                 }
             }
             if (on) {
-                Column(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(start = 52.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
                     group.parts.forEach { part ->
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                             Text(part.name, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp)

@@ -19,60 +19,68 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.autobudzet.app.BuildConfig
-import pl.autobudzet.app.data.Look
-import pl.autobudzet.app.data.SettingsStore
-import pl.autobudzet.app.ui.QuickAdd
+import pl.autobudzet.app.ui.AppTab
+import pl.autobudzet.app.ui.PLUS_SPACE
+import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
-import pl.autobudzet.app.ui.theme.AppTab
-import pl.autobudzet.app.ui.theme.Segments
+import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Dates
+import pl.autobudzet.core.Loan
+import pl.autobudzet.core.plural
 
 @Composable
 fun MoreScreen(
     updates: UpdateViewModel,
     backup: BackupViewModel,
     onRestore: () -> Unit,
-    onTab: (AppTab) -> Unit,
-    onAdd: (QuickAdd) -> Unit,
-    onCar: () -> Unit,
+    actions: TabActions,
+    loan: Loan?,
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
-    settings: SettingsStore,
     export: ExportViewModel,
     onImport: () -> Unit,
 ) {
     val update by updates.state.collectAsStateWithLifecycle()
     val exported by export.message.collectAsStateWithLifecycle()
     val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(export::save) }
-    TabScaffold(AppTab.MORE, onTab, onAdd) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    var csvOpen by rememberSaveable { mutableStateOf(false) }
+    TabScaffold(AppTab.MORE, actions) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
-            MoreRow("Dane auta", "Nazwa, paliwo, przebieg początkowy", onCar)
-            MoreRow("Zakup auta i raty", "Wpłaty, raty i ile zostało do spłaty", onPurchase)
-            MoreRow("Kategorie", "Podkategorie i własne nazwy", onCategories)
-            MoreRow("Zapisz do pliku CSV", exported ?: "Wszystkie wpisy, do otwarcia w Excelu") { saveTo.launch(export.fileName()) }
-            MoreRow("Wczytaj z pliku CSV", "Dodaje wpisy z pliku do obecnych", onImport)
-            MoreRow("Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
-            Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
-                val changes by settings.changes.collectAsStateWithLifecycle()
-                Text("Wygląd", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Segments(Look.entries, remember(changes) { settings.look }, Look::label, { settings.look = it })
+            MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", actions.onCar)
+            MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(loan), onPurchase)
+            MoreRow(AppIcons.Tag, BuiltInCategories.ROADS, "Kategorie", "Podkategorie i własne nazwy", onCategories)
+            MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)
+            if (csvOpen) {
+                Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
+                    PillButton("Zapisz", { saveTo.launch(export.fileName()) }, Modifier.weight(1f), primary = false, minHeight = 48.dp)
+                    PillButton("Wczytaj", onImport, Modifier.weight(1f), primary = false, minHeight = 48.dp)
+                }
+                HorizontalDivider(color = App.colors.line)
             }
-            HorizontalDivider(color = App.colors.line)
-            MoreRow("Aktualizacja", updateText(update), updates::checkNow)
+            MoreRow(AppIcons.Clock, BuiltInCategories.OTHER, "Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
+            MoreRow(AppIcons.Up, BuiltInCategories.OTHER, "Aktualizacja", updateText(update), updates::checkNow)
         }
     }
 }
@@ -85,17 +93,25 @@ private fun updateText(state: UpdateState): String = when (state) {
     else -> "Masz wersję ${BuildConfig.VERSION_NAME}, nowsza czeka na górze"
 }
 
+private fun loanText(loan: Loan?): String {
+    if (loan == null) return "Wpłaty, raty i ile zostało do spłaty"
+    val next = loan.nextDate?.let { "następna ${Dates.full(it)}" } ?: "spłacone"
+    return "${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}, $next"
+}
+
+/** [color] to kategoria, od której wiersz pożycza kolor. */
 @Composable
-private fun MoreRow(title: String, text: String, onClick: () -> Unit) {
+private fun MoreRow(icon: ImageVector, color: Long, title: String, text: String, onClick: () -> Unit, open: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp).padding(vertical = 10.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
+        RoundIcon(icon, CategoryLook.of(color), 42.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title, color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
         }
-        Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp), App.colors.secondary)
+        Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 90f else 0f), App.colors.secondary)
     }
     HorizontalDivider(color = App.colors.line)
 }

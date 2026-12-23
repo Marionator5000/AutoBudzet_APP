@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,9 +30,9 @@ fun Suggestions(values: List<String>, typed: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, color: Color = App.colors.surface, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) App.colors.ink else App.colors.surface)
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) App.colors.ink else color)
             .then(modifier).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
         Alignment.Center,
     ) {

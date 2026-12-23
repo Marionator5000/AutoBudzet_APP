@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.012
+
+- Nowy wygląd: każda kategoria ma swój kolor, ten sam w historii, statystykach i terminach.
+- Menu jest na dole, a plus pośrodku. Na górze pasek z nazwą auta i przebiegiem.
+- Terminy: najbliższy dużą liczbą, z przyciskiem „Zrobione”.
+- Aplikacja jest zawsze jasna, więc wybór wyglądu zniknął.
+
 ## 0.011
 
 - Wygląd jasny, ciemny albo taki jak w telefonie, do wyboru w „Więcej”.

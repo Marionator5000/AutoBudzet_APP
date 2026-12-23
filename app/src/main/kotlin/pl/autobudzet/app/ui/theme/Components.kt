@@ -28,9 +28,9 @@ private val pill = RoundedCornerShape(50)
 
 /** Największa liczba na ekranie; gdy się nie mieści w wierszu, jest pisana mniejszą czcionką. */
 @Composable
-fun BigNumber(text: String, modifier: Modifier = Modifier, size: Int = 58) {
+fun BigNumber(text: String, modifier: Modifier = Modifier, size: Int = 58, color: Color = App.colors.ink) {
     Text(
-        text, modifier, color = App.colors.ink, autoSize = TextAutoSize.StepBased((size / 2).sp, size.sp, 1.sp), lineHeight = 1.05.em,
+        text, modifier, color = color, autoSize = TextAutoSize.StepBased((size / 2).sp, size.sp, 1.sp), lineHeight = 1.05.em,
         letterSpacing = (-0.03).em, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false,
     )
 }

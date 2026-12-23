@@ -57,7 +57,6 @@ import pl.autobudzet.app.ui.start.DriveProbeScreen
 import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsViewModel
-import pl.autobudzet.app.ui.theme.AppTab
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
@@ -96,8 +95,8 @@ import pl.autobudzet.core.Refuel
 
 @Serializable internal object RemindersRoute
 
-/** [id] równe 0 to nowy termin. */
-@Serializable internal data class ReminderRoute(val id: Long)
+/** [id] równe 0 to nowy termin; [finish] od razu go załatwia. */
+@Serializable internal data class ReminderRoute(val id: Long, val finish: Boolean = false)
 
 @Composable
 fun AppNav(app: AutoBudzetApp) {
@@ -137,6 +136,8 @@ fun AppNav(app: AutoBudzetApp) {
         }
         nav.navigate(route) { launchSingleTop = true }
     }
+    val car by viewModel { CarLineViewModel(app.repository) }.state.collectAsStateWithLifecycle()
+    val actions = TabActions(car, onCar = { nav.navigate(CarRoute(first = false)) { launchSingleTop = true } }, onTab = { nav.openTab(it) }, onAdd = add)
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
@@ -144,9 +145,8 @@ fun AppNav(app: AutoBudzetApp) {
             val deleted by app.trash.last.collectAsStateWithLifecycle()
             HistoryScreen(
                 state,
-                onAdd = add,
+                actions,
                 onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
-                onTab = { nav.openTab(it) },
                 onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
                 deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
                 banner = { UpdateBanner(updates) },
@@ -180,26 +180,32 @@ fun AppNav(app: AutoBudzetApp) {
         composable<StatsRoute> {
             val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository) }
             val state by model.state.collectAsStateWithLifecycle()
-            StatsScreen(state, LocalDate.now(), model, onTab = { nav.openTab(it) }, onAdd = add)
+            StatsScreen(state, LocalDate.now(), model, actions)
         }
         composable<RemindersRoute> {
             val state by viewModel { RemindersViewModel(app.repository) }.state.collectAsStateWithLifecycle()
-            RemindersScreen(state, add, onTab = { nav.openTab(it) }) { nav.navigate(ReminderRoute(it ?: 0)) { launchSingleTop = true } }
+            RemindersScreen(
+                state, actions, onOpen = { nav.navigate(ReminderRoute(it ?: 0)) { launchSingleTop = true } },
+                onDone = { nav.navigate(ReminderRoute(it, finish = true)) { launchSingleTop = true } },
+            )
         }
         composable<ReminderRoute> { entry ->
-            val id = entry.toRoute<ReminderRoute>().id.takeIf { it != 0L }
+            val route = entry.toRoute<ReminderRoute>()
+            val id = route.id.takeIf { it != 0L }
             ReminderScreen(
                 viewModel { ReminderViewModel(createSavedStateHandle(), app.repository, id, Notifications(app)::hideReminder) }, isNew = id == null, onLeave = { nav.popBackStack() },
                 onAddEntry = { nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, it.categoryId, it.text)) { popUpTo<ReminderRoute> { inclusive = true } } },
+                finish = route.finish,
             )
         }
         composable<MoreRoute> {
+            val loan by app.repository.loan.collectAsStateWithLifecycle(null)
             MoreScreen(
                 updates, viewModel { BackupViewModel(app.backupRunner, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
-                onTab = { nav.openTab(it) }, onAdd = add, onCar = { nav.navigate(CarRoute(first = false)) },
+                actions, loan,
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
-                settings = app.settings, export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
+                export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
         composable<CarRoute> { entry ->

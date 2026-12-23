@@ -25,9 +25,12 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.Category
@@ -59,7 +62,7 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
 @Composable
 private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
     val category = state.categories.find { it.id == item.categoryId }
-    if (category != null) CategoryCard(category.name, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
+    if (category != null) CategoryCard(category, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (category == null) {
             FieldBox("Co to było?", item.text, on::setText, Modifier.weight(1.6f), placeholder = "np. klocki, myjnia")
@@ -84,23 +87,23 @@ fun SuggestionCard(suggestion: Suggestion, onPick: () -> Unit) {
     val main = suggestion.main.name.takeIf { suggestion.main.id != suggestion.category.id }
     // Dawny opis zastąpi wpisany tekst, więc widać go przed wyborem
     val before = suggestion.description?.takeIf { suggestion.remembered }?.let { "Opis: $it" }
-    CategoryCard(suggestion.category.name, listOfNotNull(main, suggestion.hint, before).joinToString("\n").ifEmpty { null }, action = null, picked = false, onPick)
+    CategoryCard(suggestion.category, listOfNotNull(main, suggestion.hint, before).joinToString("\n").ifEmpty { null }, action = null, picked = false, onPick)
 }
 
 @Composable
-private fun CategoryCard(title: String, text: String?, action: String?, picked: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    val ink = if (picked) App.colors.background else App.colors.ink
+private fun CategoryCard(category: Category, text: String?, action: String?, picked: Boolean, onClick: () -> Unit) {
+    val look = CategoryLook.of(category.parentId ?: category.id)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (picked) App.colors.ink else App.colors.surface).clickable(onClick = onClick)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (picked) look.back else App.colors.surface).clickable(onClick = onClick)
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
+        RoundIcon(AppIcons.of(category.id, category.parentId), look, back = if (picked) App.colors.background else look.back)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-            Text(title, color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-            if (text != null) Text(text, color = if (picked) App.colors.background else App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(category.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+            if (text != null) Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
         }
-        if (action != null) Text(action, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (action != null) Text(action, color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -112,6 +115,7 @@ private fun ItemRow(item: ItemForm, categories: List<Category>, onOpen: () -> Un
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = "Popraw pozycję", onClick = onOpen).heightIn(min = 64.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
+            CategoryIcon(category, 40.dp)
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(itemName(item, categories) ?: "Pusta pozycja", color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 val main = categories.find { it.id == category?.parentId } ?: category
