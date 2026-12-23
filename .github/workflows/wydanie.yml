@@ -1,10 +1,11 @@
 name: Wydanie
 
 # Wydaje podpisany APK, gdy numer z version.properties ma opis w CHANGELOG.md i nie był jeszcze wydany.
+# Sprawdza to po każdym pushu, więc poprawka po nieudanym wydaniu ponawia je sama.
 on:
   push:
     branches: [main]
-    paths: [version.properties, CHANGELOG.md]
+    paths-ignore: ["docs/**"]
 
 permissions:
   contents: write

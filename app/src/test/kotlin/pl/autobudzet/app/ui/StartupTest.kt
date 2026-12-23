@@ -18,8 +18,8 @@ class StartupTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun `pierwsze uruchomienie pyta o auto`() {
-        rule.waitUntil(5_000) { rule.countText("Dane auta") == 1 }
-        rule.onNodeWithText("Wpisz nazwę auta").assertIsDisplayed()
+        rule.waitUntil(5_000) { rule.countText("Wpisz nazwę auta") == 1 }
+        rule.onNodeWithText("Dane auta").assertIsDisplayed()
         rule.photo("dane-auta")
     }
 }
