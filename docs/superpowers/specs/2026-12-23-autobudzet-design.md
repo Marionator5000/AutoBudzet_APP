@@ -103,12 +103,13 @@ Styl „Duże cyfry” z [makiet](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pY
 
 - Folder „AutoBudżet_APP”, automatycznie raz dziennie, jeśli coś się zmieniło. Zostaje 10 ostatnich kopii.
 - Przycisk „Zrób kopię teraz” jest potrzebny do testów i przed zmianą telefonu **(moja decyzja)**.
+- Kopia z największą liczbą wpisów zostaje zawsze, ponad limit, żeby świeża instalacja nie wypchnęła pełnej historii. Usuwane kopie trafiają do kosza na Dysku.
 - Osobna kopia powstaje przed każdą aktualizacją; zostają 3 ostatnie i nie wypychają kopii codziennych **(moja decyzja)**.
 - Kopia zawiera wszystko poza zdjęciami paragonów.
 - Po wysłaniu aplikacja sprawdza, czy plik na Dysku jest zgodny z oryginałem. Starsze kopie usuwa dopiero wtedy.
 - Pusta aplikacja nigdy nie robi kopii, więc świeża instalacja nie nadpisze dobrych danych.
 - „Więcej” pokazuje datę ostatniej kopii. Po 3 dniach bez udanej kopii ostrzeżenie pojawia się też w historii.
-- Przy pierwszym uruchomieniu wybierasz: zacznij od nowa albo odtwórz z kopii. Przed odtworzeniem obecny stan zapisuje się w telefonie.
+- Przy pierwszym uruchomieniu wybierasz: zacznij od nowa albo odtwórz z kopii. Przed odtworzeniem obecny stan zapisuje się w telefonie i można do niego wrócić z listy kopii.
 - Aplikacja ma dostęp tylko do plików, które sama utworzyła.
 
 ## 9. Import z Drivvo
