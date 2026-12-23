@@ -157,7 +157,16 @@ Terminu nie ma. Projekt jest skończony, gdy Ty tak uznasz.
 - Dane są w telefonie i na Twoim Dysku. Aplikacja łączy się tylko z Dyskiem Google i GitHubem, bez statystyk użycia i śledzenia.
 - W repozytorium nie ma Twoich danych: żadnych wpisów, paragonów, rejestracji, VIN ani klucza podpisu. Testy używają danych zmyślonych.
 
-## 14. Uwagi techniczne dla wykonawcy
+## 14. Limity GitHuba
+
+Na tym samym koncie jest ważniejsza, prywatna aplikacja. AutoBudżet nie może zużywać jej limitów, dlatego:
+
+- repozytorium pozostaje publiczne; po zmianie na prywatne każde budowanie zaczęłoby zużywać wspólny limit konta,
+- budowanie tylko na standardowych maszynach Linux, najwyżej jedno naraz (`concurrency`), z limitem czasu,
+- pliki APK trafiają wprost do Releases, bez zapisywania artefaktów Actions,
+- nie używamy Git LFS, GitHub Packages, Codespaces, przeglądów Copilota ani większych maszyn.
+
+## 15. Uwagi techniczne dla wykonawcy
 
 - Android 8.0 (API 26) i nowszy; telefon docelowy: Galaxy A41, Android 12. Kotlin, Jetpack Compose, Room, WorkManager.
 - Nazwa wyświetlana „AutoBudżet”, identyfikator `pl.autobudzet.app` (nie wolno go później zmienić).
