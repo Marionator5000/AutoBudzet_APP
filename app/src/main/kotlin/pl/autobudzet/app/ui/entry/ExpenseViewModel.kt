@@ -57,6 +57,7 @@ data class ExpenseUiState(
     val suggestions: List<Suggestion> = emptyList(),
     val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
+    val lastKm: Int? = null,
     val total: String = "0,00",
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
@@ -114,6 +115,7 @@ class ExpenseViewModel(
             suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
             odometerHint = if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
             odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
+            lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.items?.singleOrNull()?.installment(),
         )

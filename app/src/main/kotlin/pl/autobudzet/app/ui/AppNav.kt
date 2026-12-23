@@ -173,7 +173,7 @@ fun AppNav(app: AutoBudzetApp) {
                     EntryKind.REFUEL -> viewModel { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
                     EntryKind.EXPENSE -> viewModel { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
                 },
-                onLeave = { nav.popBackStack() },
+                app.camera, onLeave = { nav.popBackStack() },
                 onDelete = id?.let { { app.trash.delete(it); nav.popBackStack() } },
             )
         }

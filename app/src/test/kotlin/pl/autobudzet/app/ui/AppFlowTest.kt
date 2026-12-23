@@ -1,5 +1,6 @@
 package pl.autobudzet.app.ui
 
+import android.Manifest
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,7 +20,9 @@ import org.robolectric.Shadows.shadowOf
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.ScannedLine
 
 class AppFlowTest : FlowTest() {
     @Test fun `od pierwszego uruchomienia do spalania, usunięcia i cofnięcia`() {
@@ -201,6 +205,55 @@ class AppFlowTest : FlowTest() {
         rule.photo("wydatek")
         assertEquals(refuel, tops())
         assertEquals(1, rule.countText("Wydatek"))
+    }
+
+    private fun odometer(km: String): List<ScannedLine> {
+        val view = rule.onNodeWithContentDescription("Podgląd").fetchSemanticsNode().size
+        return listOf(ScannedLine("$km km", view.width / 3, view.height / 2 - 20, 40))
+    }
+
+    @Test fun `tankowanie z aparatu - licznik, paragon, wypełnione pola i zapis`() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        setUpCar()
+        add("Tankowanie")
+        rule.photo("tankowanie-puste")
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        waitFor("Krok 1 z 2. Nakieruj ramkę na przebieg.")
+        app.camera.see(odometer("80100"))
+        waitFor("80 100 km")
+        tap("Zatwierdź")
+        waitFor("Krok 2 z 2. Pokaż cały paragon.")
+        val day = LocalDate.now().minusDays(1)
+        app.camera.see(listOf("$day 07:05", "BENZYNA 95", "40,00 l x6,00 240,00A", "SUMA PLN 240,00").mapIndexed { i, text -> ScannedLine(text, 50, 60 * i, 40) })
+        waitFor("240,00 zł")
+        tap("Zatwierdź")
+        waitFor("40,00 l × 6,00 zł = 240,00 zł, zgadza się")
+        rule.photo("tankowanie-z-aparatu")
+        assertEquals("nic się nie zapisało samo", 0, runBlocking { app.repository.snapshot()!!.entries.size })
+        tap("Zapisz")
+        waitForPlus()
+        val saved = runBlocking { app.repository.snapshot()!!.entries.single() } as Refuel
+        assertEquals(listOf(day, LocalTime.of(7, 5), 80100, 24000L, 40000L), listOf(saved.date, saved.time, saved.odometerKm, saved.amountGr, saved.volumeMl))
+    }
+
+    @Test fun `wydatek z aparatu wypełnia sam przebieg, a „Wróć” ze skanowania nie gubi formularza`() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        setUpCar()
+        add("Myjnia")
+        type("Kwota, zł", "35")
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        waitFor("Nakieruj ramkę na przebieg.")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Eksploatacja i czystość")
+        rule.onNodeWithContentDescription("Kwota, zł").assertTextContains("35")
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        waitFor("Nakieruj ramkę na przebieg.")
+        app.camera.see(odometer("80200"))
+        waitFor("80 200 km")
+        tap("Zatwierdź")
+        waitFor("Eksploatacja i czystość")
+        rule.onNodeWithContentDescription("Przebieg, km").assertTextContains("80200")
+        rule.onNodeWithContentDescription("Kwota, zł").assertTextContains("35")
     }
 
     @Test fun `myjnia z dymku - wystarczy kwota`() {

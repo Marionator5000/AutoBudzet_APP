@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.013
+
+- Odczyt aparatem: ikona na górze formularza czyta przebieg z licznika, a przy tankowaniu od razu potem paragon.
+- Z paragonu wypełnia datę, godzinę, kwotę, cenę, litry i znaną stację. Sprawdza, czy litry razy cena dają kwotę.
+- Zdjęcia nie są zapisywane ani wysyłane.
+
 ## 0.012
 
 - Nowy wygląd: każda kategoria ma swój kolor, ten sam w historii, statystykach i terminach.

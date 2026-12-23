@@ -29,6 +29,8 @@ object AppIcons {
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
 
     val Wallet = icon("M4 8.5A2.500 2.500 0 0 1 6.500 6H18v3M4 8.500V17a2.500 2.500 0 0 0 2.500 2.500H20V9H4.500M16 14v.1")
+    val Camera = icon("M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z")
+    val Light = icon("M9 18h6M10 21h4M8.5 14.5a5.5 5.5 0 1 1 7 0c-.7.6-1 1.3-1 2h-5c0-.7-.3-1.4-1-2z")
     val Car = icon("M4 17v-4.5l2-5.5h12l2 5.5V17zM4 17v2M20 17v2M7.5 13.5v.1M16.5 13.5v.1M5 11.5h14")
     val Cloud = icon("M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.5 1.5A3.3 3.3 0 0 1 17 18z")
     val File = icon("M7 3.5h7l4 4V20.500H7zM14 3.500v4h4")

@@ -13,6 +13,8 @@ room = "2.8.5"
 ksp = "2.3.16"
 playAuth = "22.0.0"
 work = "2.12.0"
+camera = "1.7.0"
+mlkitText = "16.0.1"
 robolectric = "4.18.1"
 roborazzi = "1.82.0"
 
@@ -29,6 +31,10 @@ serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-jso
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 play-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playAuth" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camera" }
+camera-mlkit = { module = "androidx.camera:camera-mlkit-vision", version.ref = "camera" }
+mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }

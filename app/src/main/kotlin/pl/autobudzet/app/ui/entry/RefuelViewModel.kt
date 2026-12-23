@@ -17,6 +17,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Consumption
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.RefuelCalculator
 import pl.autobudzet.core.RefuelField
@@ -39,6 +40,8 @@ data class RefuelForm(
     val station: String = "",
     val full: Boolean = true,
     val missedPrevious: Boolean = false,
+    /** Liczby pochodzą z paragonu, więc pod nimi stoi, czy się zgadzają. */
+    val fromReceipt: Boolean = false,
 ) {
     fun text(field: RefuelField) = when (field) {
         PRICE -> price
@@ -79,6 +82,7 @@ data class RefuelUiState(
     /** Czego brakuje do zapisania; null, gdy można zapisać. */
     val problem: String? = null,
     val stations: List<String> = emptyList(),
+    val lastKm: Int? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
 ) {
     val canSave get() = ready && problem == null
@@ -121,6 +125,18 @@ class RefuelViewModel(
 
     override fun set(field: RefuelField, text: String) = edit { it.with(field, text) }
 
+    /** Wypełnia pola tym, co odczytał aparat; czego nie odczytał, zostaje bez zmian. */
+    fun fill(km: Int?, receipt: Receipt?) = edit { form ->
+        val withKm = if (km != null) form.copy(odometer = km.toString()) else form
+        if (receipt == null) return@edit withKm
+        val date = receipt.date ?: LocalDate.parse(form.date)
+        withKm.copy(
+            price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true,
+            date = date.toString(), time = receipt.time?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime),
+            station = receipt.station ?: form.station,
+        )
+    }
+
     fun save() {
         val refuel = currentForm?.toRefuel(entryId ?: 0, car ?: return) ?: return
         submit { repository.save(refuel) }
@@ -145,6 +161,7 @@ class RefuelViewModel(
             amountNote = amountNote(form),
             problem = problem(form),
             stations = stations,
+            lastKm = OdometerInput.last(date, entryId, entries, car),
             save = saving,
         )
     }
@@ -160,9 +177,11 @@ class RefuelViewModel(
     }
 
     private fun amountNote(form: RefuelForm): String? {
-        val expected = RefuelCalculator.differentAmount(
-            form.value(PRICE) ?: return null, form.value(AMOUNT) ?: return null, form.value(VOLUME) ?: return null,
-        ) ?: return null
+        val price = form.value(PRICE) ?: return null
+        val amount = form.value(AMOUNT) ?: return null
+        val volume = form.value(VOLUME) ?: return null
+        val expected = RefuelCalculator.differentAmount(price, amount, volume)
+            ?: return if (form.fromReceipt) "${exact(volume)} l × ${exact(price)} zł = ${Numbers.money(amount)} zł, zgadza się" else null
         return "Cena razy litry daje ${Numbers.money(expected)} zł. Zapiszę kwotę, którą wpisano."
     }
 

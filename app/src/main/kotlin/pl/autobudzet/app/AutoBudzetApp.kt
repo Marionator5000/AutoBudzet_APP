@@ -21,6 +21,8 @@ import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.BackupWorker
 import pl.autobudzet.app.drive.DriveAuth
 import pl.autobudzet.app.drive.googleDrive
+import pl.autobudzet.app.ui.scan.PhoneCamera
+import pl.autobudzet.app.ui.scan.TextCamera
 import pl.autobudzet.app.update.ReleaseChecker
 import pl.autobudzet.app.update.UpdateInstaller
 import pl.autobudzet.app.update.UpdateViewModel
@@ -39,6 +41,8 @@ open class AutoBudzetApp : Application() {
     val formOpen = MutableStateFlow(false)
     val backups by lazy { createBackups() }
     val dailyCheck by lazy { DailyCheck(repository, settings, Notifications(this)::show) }
+
+    open val camera: TextCamera = PhoneCamera
 
     /** Ekran wskazany przez dotknięte powiadomienie. */
     val openFromNotification = MutableStateFlow<String?>(null)

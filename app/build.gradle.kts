@@ -22,6 +22,8 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode
+        // Tylko procesory telefonów; model do odczytu tekstu zajmuje kilka MB na każdy rodzaj
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Ten sam zapis co VersionNumber.format w :core
         versionName = "%d.%03d".format(appVersionCode / 1000, appVersionCode % 1000)
     }
@@ -87,6 +89,10 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.auth)
     implementation(libs.work.runtime)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.view)
+    implementation(libs.camera.mlkit)
+    implementation(libs.mlkit.text)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

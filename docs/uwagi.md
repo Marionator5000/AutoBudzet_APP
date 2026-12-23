@@ -11,7 +11,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 3 | Automatyczne uzupełnianie rat kredytu w tym samym dniu miesiąca | Podajesz kwotę, dzień, pierwszą ratę i liczbę rat; aplikacja sama dodaje wpis. Gdy miesiąc nie ma takiego dnia, rata wpada ostatniego dnia miesiąca | 3 | ✅ 0.010 |
 | 4 | Powiadomienie o uzupełnieniu licznika po automatycznej racie | W dniu raty powiadomienie „Dodano ratę. Jaki jest teraz przebieg?”; dotknięcie otwiera ten wpis | 3 | ✅ 0.010 |
 | 5 | Lista wydatków i serwisu, żeby nie wpisywać za każdym razem | Gotowe pozycje serwisu do dotknięcia (olej, filtry, klocki…), a najczęściej używane na początku. Przy wydatku podpowiedzi opisów użytych wcześniej w tej kategorii | 2 | ✅ 0.005 |
-| 6 | Skanowanie licznika kilometrów i paragonu przy tankowaniu, z autouzupełnianiem | Dwa zdjęcia: licznik uzupełnia przebieg, paragon uzupełnia litry, cenę i kwotę. Odczyt w telefonie, zawsze do potwierdzenia. Skan licznika jest nowy, paragon był w planie | 4 | ⬜ |
+| 6 | Skanowanie licznika kilometrów i paragonu przy tankowaniu, z autouzupełnianiem | Dwa zdjęcia: licznik uzupełnia przebieg, paragon uzupełnia litry, cenę i kwotę. Odczyt w telefonie, zawsze do potwierdzenia. Skan licznika jest nowy, paragon był w planie | 4 | ✅ 0.013 |
 | 7 | Powiadomienie o za dużym lub za małym wpisanym przebiegu | Ostrzeżenie pod polem w trakcie wpisywania i pytanie przed zapisem. „Za duży” to więcej niż 1000 km i więcej niż dwa razy Twoje zwykłe tempo od ostatniego wpisu | 2 | ✅ 0.005 |
 | 8 | Ostrzeżenie, gdy wpisywany przebieg jest dawny, np. sprzed 500 km | „Ten przebieg jest sprzed 500 km. Sprawdź, czy data też jest z tamtego dnia.” Pokazuje się także przy poprawnym wpisie wstecz, ale wtedy nie pyta przed zapisem | 2 | ✅ 0.005 |
 | 9 | Godziny w arkuszu CSV | Kolumna „godzina” w pliku, zapamiętywana także przy nowych wpisach z dzisiejszą datą. W samej aplikacji godzina na razie nie jest pokazywana | 3 | ✅ 0.008 |
@@ -21,8 +21,8 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 13 | Linia po lewej stronie historii i podsumowania miesiąca oraz roku | Pionowa linia łączy ikony wpisów. Między miesiącami karta: suma, przejechane kilometry i o ile procent więcej lub mniej niż miesiąc wcześniej. Taka sama karta dla roku | razem z ratami | ✅ 0.010 |
 | 14 | Nie da się zmienić kolorów na jasne | „Więcej” → „Wygląd”: Jasny, Ciemny albo jak telefon | od razu | ✅ 0.011, usunięte w 0.012 (uwaga 20) |
 | 15 | Nie widać godziny wpisu | Pole „Godzina” w każdym formularzu i godzina w historii. Dziś podpowiada się bieżąca, przy innym dniu zostaje pusta | od razu | ✅ 0.011 |
-| 16 | Na górze „Tankowanie” i ikona aparatu zamiast „Nowy wpis” | Tytuł mówi, co się dodaje, a zakładki do przełączania znikają. Aparat dojdzie razem ze skanowaniem | od razu, aparat w etapie 4 | 🔨 |
-| 17 | Skanowanie jednym ciągiem | Najpierw licznik, zatwierdzenie, od razu paragon, zatwierdzenie i pola się wypełniają. Zdjęcia się nie zapisują | 4 | ⬜ |
+| 16 | Na górze „Tankowanie” i ikona aparatu zamiast „Nowy wpis” | Tytuł mówi, co się dodaje, a zakładki do przełączania znikają. Aparat dojdzie razem ze skanowaniem | od razu, aparat w etapie 4 | ✅ 0.013 |
+| 17 | Skanowanie jednym ciągiem | Najpierw licznik, zatwierdzenie, od razu paragon, zatwierdzenie i pola się wypełniają. Zdjęcia się nie zapisują | 4 | ✅ 0.013 |
 | 18 | Wygląd nie do końca się podoba | Wybrane połączenie odmian 7 i 9: kolorowe ikony kategorii i zakładki na dole. Makiety na stronie „Nowy wygląd” | przed etapem 4 | ✅ 0.012 |
 | 19 | Na górze auto, które jest wybrane | Nazwa auta i przebieg nad każdą z czterech zakładek; dotknięcie otwiera „Dane auta”. Na razie jest jedno auto, więc bez przełączania | razem z 18 | ✅ 0.012 |
 | 20 | Na razie bez trybu ciemnego | Aplikacja jest zawsze jasna, a wybór „Wygląd” z uwagi 14 znika | razem z 18 | ✅ 0.012 |

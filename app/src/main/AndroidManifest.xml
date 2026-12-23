@@ -9,6 +9,10 @@
     <!-- Od Androida 13 trzeba o to zapytać; wcześniej powiadomienia są włączone -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Odczyt licznika i paragonu; bez aparatu reszta aplikacji działa tak samo -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <application
         android:name=".AutoBudzetApp"
         android:allowBackup="false"

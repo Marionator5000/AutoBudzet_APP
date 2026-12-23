@@ -1,6 +1,8 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,11 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.RefuelField.AMOUNT
 import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
-import java.time.LocalDate
 
 class RefuelViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null) = RefuelViewModel(saved, repo, id) { today.atTime(NOW) }
@@ -190,5 +192,31 @@ class RefuelViewModelTest : FormTest() {
         val model = model().apply { fill(odometer = "94320") }
         assertEquals(OdometerNotice("Aż 10 530 km od ostatniego wpisu, w 20 dni. Sprawdź, czy nie ma pomyłki.", suspicious = true), model.now().odometerNotice)
         assertTrue(model.now().canSave)
+    }
+
+    private val receipt = Receipt(44100, 6080, 26813, LocalDate.of(2026, 12, 21), LocalTime.of(17, 42), "Przy obwodnicy")
+
+    @Test fun `odczyt z aparatu wypełnia pola, a zapis nadal należy do człowieka`() {
+        val model = model().apply { state.await { it.ready }; fill(84320, receipt) }
+        val state = model.now()
+        assertEquals(RefuelForm("2026-12-21", "17:42", "14:18", "84320", "6,08", "268,13", "44,10", "Przy obwodnicy", fromReceipt = true), state.form)
+        assertEquals("44,10 l × 6,08 zł = 268,13 zł, zgadza się", state.amountNote)
+        assertTrue(state.canSave && state.changed)
+        assertEquals("nic się nie zapisało", 7, entries().size)
+    }
+
+    @Test fun `czego aparat nie odczytał, zostaje bez zmian`() {
+        val model = model().apply { state.await { it.ready }; setOdometer("84300"); setStation("Inna"); fill(null, receipt.copy(date = null, time = null, station = null)) }
+        assertEquals(listOf("84300", "2026-12-23", "14:18", "Inna"), model.now().form.run { listOf(odometer, date, time, station) })
+        model.fill(84320, null)
+        assertEquals("84320" to "268,13", model.now().form.run { odometer to amount })
+        val dated = model().apply { state.await { it.ready }; fill(null, receipt.copy(time = null)) }
+        assertEquals("bieżąca godzina nie pasuje do dawnej daty", "", dated.now().form.time)
+    }
+
+    @Test fun `rabat zostaje jako zapłacona kwota, z uwagą`() {
+        val model = model().apply { state.await { it.ready }; fill(84320, receipt.copy(amountGr = 25049)) }
+        assertEquals("Cena razy litry daje 268,13 zł. Zapiszę kwotę, którą wpisano.", model.now().amountNote)
+        assertEquals(83790, model.now().lastKm)
     }
 }

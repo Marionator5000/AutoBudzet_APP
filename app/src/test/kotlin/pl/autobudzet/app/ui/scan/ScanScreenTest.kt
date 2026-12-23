@@ -1,0 +1,139 @@
+package pl.autobudzet.app.ui.scan
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import pl.autobudzet.app.ui.A41
+import pl.autobudzet.app.ui.countText
+import pl.autobudzet.app.ui.photo
+import pl.autobudzet.app.ui.today
+import pl.autobudzet.app.ui.theme.AppTheme
+import pl.autobudzet.core.Receipt
+import pl.autobudzet.core.ScannedLine
+import java.time.LocalDate
+import java.time.LocalTime
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, qualifiers = A41)
+class ScanScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val camera = FakeCamera()
+    private var result: Pair<Int?, Receipt?>? = null
+    private var left = 0
+
+    private fun open(receipts: Boolean = true, allowed: Boolean = true) {
+        if (allowed) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
+        val scan = if (receipts) Scan.forRefuel(83790, listOf("Przy obwodnicy"), today) { km, receipt -> result = km to receipt } else Scan.forExpense(83790) { result = it to null }
+        rule.setContent { AppTheme { ScanScreen(scan, camera, 83790) { left++ } } }
+        rule.waitForIdle()
+    }
+
+    /** Wiersz na wskazanej wysokości podglądu, od 0 do 1. */
+    private fun at(height: Float, text: String): ScannedLine {
+        val view = rule.onNodeWithContentDescription("Podgląd").fetchSemanticsNode().size
+        return ScannedLine(text, view.width / 3, (view.height * height).toInt() - 20, 40)
+    }
+
+    private val receipt = listOf("STACJA PRZY OBWODNICY", "2026-12-21 17:42", "BENZYNA 95", "44,10 l x6,08 268,13A", "SUMA PLN 268,13").mapIndexed { i, text -> ScannedLine(text, 50, 60 * i, 40) }
+
+    @Test fun `licznik, zatwierdzenie, od razu paragon, zatwierdzenie i wynik`() {
+        open()
+        rule.onNodeWithText("Krok 1 z 2. Nakieruj ramkę na przebieg.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        rule.photo("skan-start")
+        camera.see(listOf(at(0.1f, "14:18"), at(0.2f, "zasięg 540 km"), at(0.5f, "84320 km")))
+        rule.onNodeWithText("84 320 km").assertIsDisplayed()
+        rule.onNodeWithText("530 km od ostatniego wpisu").assertIsDisplayed()
+        rule.photo("skan-licznik")
+        rule.onNodeWithText("Zatwierdź").performClick()
+
+        rule.onNodeWithText("Krok 2 z 2. Pokaż cały paragon.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        camera.see(receipt)
+        rule.onNodeWithText("Odczytano 21.12.2026, 17:42").assertIsDisplayed()
+        rule.onNodeWithText("268,13 zł").assertIsDisplayed()
+        rule.onNodeWithText("44,10 l × 6,08 zł, zgadza się").assertIsDisplayed()
+        rule.photo("skan-paragon")
+        assertEquals("bez zatwierdzenia nic się nie dzieje", null, result)
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals(84320 to Receipt(44100, 6080, 26813, LocalDate.of(2026, 12, 21), LocalTime.of(17, 42), "Przy obwodnicy"), result)
+    }
+
+    @Test fun `liczba poza ramką się nie liczy`() {
+        open()
+        camera.see(listOf(at(0.1f, "84320 km"), at(0.9f, "84500 km")))
+        rule.onNodeWithText("Szukam przebiegu…").assertIsDisplayed()
+    }
+
+    @Test fun `pominięty krok nie wpisuje odczytanej liczby`() {
+        open()
+        camera.see(listOf(at(0.5f, "84320 km")))
+        rule.onNodeWithText("Pomiń").performClick()
+        rule.onNodeWithText("Pomiń").performClick()
+        assertEquals(null to null, result)
+    }
+
+    @Test fun `rabat jest nazwany`() {
+        open()
+        rule.onNodeWithText("Pomiń").performClick()
+        camera.see(receipt.dropLast(1) + ScannedLine("SUMA PLN 250,49", 50, 300, 40))
+        rule.onNodeWithText("250,49 zł").assertIsDisplayed()
+        rule.onNodeWithText("44,10 l × 6,08 zł, po rabacie").assertIsDisplayed()
+    }
+
+    @Test fun `przy wydatku jest tylko licznik`() {
+        open(receipts = false)
+        rule.onNodeWithText("Nakieruj ramkę na przebieg.").assertIsDisplayed()
+        camera.see(listOf(at(0.5f, "84320 km")))
+        rule.onNodeWithText("Zatwierdź").assertIsEnabled().performClick()
+        assertEquals(84320 to null, result)
+    }
+
+    @Test fun `lampa i wyjście`() {
+        open()
+        rule.onNodeWithContentDescription("Włącz lampę").performClick()
+        rule.waitForIdle()
+        assertEquals(true, camera.torch)
+        rule.onNodeWithContentDescription("Zgaś lampę").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        assertEquals(1 to null, left to result)
+    }
+
+    private val refusal = Intent().putExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS, arrayOf(Manifest.permission.CAMERA))
+        .putExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSION_GRANT_RESULTS, intArrayOf(PackageManager.PERMISSION_DENIED))
+
+    @Test fun `bez zgody na aparat mówi, co zrobić, i nadal pozwala pominąć`() {
+        open(allowed = false)
+        rule.onNodeWithText("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.").assertIsDisplayed()
+        assertEquals("zapytało od razu", listOf(Manifest.permission.CAMERA), shadowOf(rule.activity).lastRequestedPermission.requestedPermissions.toList())
+        rule.photo("skan-bez-zgody")
+        // Odmowa: system oddaje odpowiedź na ostatnie pytanie o zgodę
+        rule.runOnUiThread { rule.activity.activityResultRegistry.dispatchResult(shadowOf(rule.activity).lastRequestedPermission.requestCode, Activity.RESULT_OK, refusal) }
+        rule.onNodeWithText("Pozwól na aparat").performClick()
+        val intent: Intent = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: shadowOf(rule.activity).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals(0, rule.countText("Szukam litrów, ceny i kwoty…"))
+    }
+}

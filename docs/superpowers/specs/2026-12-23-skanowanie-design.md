@@ -33,7 +33,7 @@ Przy wydatku i racie skanowanie kończy się na liczniku.
 ## Czego nie robi
 
 - Nie zapisuje zdjęć ani odczytanego tekstu, także w kopii.
-- Nie wysyła niczego do internetu; odczyt działa w telefonie, także bez zasięgu.
+- Nie wysyła zdjęć ani odczytanego tekstu; odczyt działa w telefonie, także bez zasięgu. Sama biblioteka wysyła do Google techniczne statystyki swojego działania ([warunki ML Kit](https://developers.google.com/ml-kit/terms)).
 - Nie czyta faktur za serwis ani innych paragonów.
 
 ## Jak zbudowane
@@ -47,7 +47,7 @@ Przy wydatku i racie skanowanie kończy się na liczniku.
 - `:core`: `ScannedText` (wiersze z położeniem), `OdometerReader`, `ReceiptReader`. Czyste obliczenia, bez Androida, więc całość zasad ma testy na zmyślonych tekstach.
 - `:app`: podgląd z aparatu (CameraX) i rozpoznawanie tekstu (ML Kit) za jednym małym interfejsem, żeby ekran dało się testować bez aparatu.
 - Zgoda na aparat przy pierwszym użyciu. Po odmowie ekran mówi, jak ją włączyć, a formularz działa jak dotąd.
-- Tylko pliki dla procesora telefonu właściciela (`arm64-v8a`), żeby aplikacja nie urosła czterokrotnie.
+- Pliki tylko dla procesorów telefonów (`arm64-v8a` i `armeabi-v7a`). Drugi jest na zapas, bo bez pasującego pliku aktualizacja by się nie zainstalowała.
 
 ## Ryzyko
 
