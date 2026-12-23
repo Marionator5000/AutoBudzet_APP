@@ -1,0 +1,69 @@
+package pl.autobudzet.core
+
+import java.time.LocalDate
+
+enum class FuelType { BENZYNA, DIESEL, LPG }
+
+data class Car(
+    val id: Long,
+    val name: String,
+    val fuel: FuelType,
+    val startOdometerKm: Int,
+    val make: String? = null,
+    val model: String? = null,
+    val year: Int? = null,
+    val plate: String? = null,
+    val vin: String? = null,
+    val tankMl: Long? = null,
+)
+
+data class Category(val id: Long, val name: String, val builtIn: Boolean)
+
+/** Wpis w historii. Kwoty są w groszach. */
+sealed interface Entry {
+    val id: Long
+    val carId: Long
+    val date: LocalDate
+    val odometerKm: Int?
+    val amountGr: Long
+}
+
+data class Refuel(
+    override val id: Long,
+    override val carId: Long,
+    override val date: LocalDate,
+    override val odometerKm: Int,
+    override val amountGr: Long,
+    val priceMilli: Long,
+    val volumeMl: Long,
+    val fuel: FuelType,
+    val station: String?,
+    val full: Boolean,
+    val missedPrevious: Boolean,
+) : Entry
+
+data class Expense(
+    override val id: Long,
+    override val carId: Long,
+    override val date: LocalDate,
+    override val odometerKm: Int?,
+    override val amountGr: Long,
+    val categoryId: Long,
+    val description: String?,
+) : Entry
+
+data class ServiceItem(val name: String, val amountGr: Long)
+
+data class Service(
+    override val id: Long,
+    override val carId: Long,
+    override val date: LocalDate,
+    override val odometerKm: Int,
+    val workshop: String?,
+    val items: List<ServiceItem>,
+) : Entry {
+    override val amountGr: Long get() = items.sumOf { it.amountGr }
+}
+
+/** Kolejność zdarzeń. W obrębie dnia decyduje przebieg, bo wpisy bywają dodawane w innej kolejności, niż powstały. */
+val entryOrder: Comparator<Entry> = compareBy<Entry> { it.date }.thenBy { it.odometerKm ?: -1 }.thenBy { it.id }
