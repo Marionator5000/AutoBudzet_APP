@@ -1,11 +1,13 @@
 package pl.autobudzet.app.ui
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -29,11 +31,7 @@ class CarsFlowTest : FlowTest() {
         waitFor("Dodaj auto")
         tap("Dodaj auto")
         waitFor("Nowe auto")
-        type("Nazwa", "Drugie auto")
-        type("Przebieg, km", "150000")
-        waitGone("Wpisz przebieg")
-        tap("Zapisz")
-        waitForPlus()
+        newCar("Drugie auto", "150000")
         waitFor("150 000 km")
     }
 
@@ -58,6 +56,41 @@ class CarsFlowTest : FlowTest() {
         tap("Dane auta")
         waitFor("80000")
         assertEquals("każdy wpis jest przy swoim aucie", listOf(1, 1), runBlocking { listOf(1L, 2L).map { app.repository.entriesOf(it).size } })
+    }
+
+    @Test fun `kreator pamięta kroki, a „wstecz” cofa po jednym`() {
+        setUpCar()
+        tap("Moje auto")
+        waitFor("Dodaj auto")
+        tap("Dodaj auto")
+        waitFor("Wpisz nazwę auta")
+        type("Nazwa", "moje auto")
+        waitFor("Masz już auto o tej nazwie")
+        rule.onNodeWithContentDescription("Nazwa").performTextClearance()
+        type("Nazwa", "Drugie auto")
+        waitGone("Masz już auto o tej nazwie")
+        waitGone("Wpisz nazwę auta")
+        rule.photo("auto-krok-1")
+        tap("Dalej")
+        type("Na początku, przy zakupie, km", "62100")
+        type("Teraz, km", "100")
+        waitFor("Teraz nie może być mniej niż na początku")
+        type("Teraz, km", "000")
+        waitGone("Teraz nie może być mniej niż na początku")
+        rule.photo("auto-krok-2")
+        tap("Dalej")
+        waitFor("Wpisz cenę auta")
+        assertEquals("aktualizacja nie może przerwać", true, app.formOpen.value)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Teraz, km")
+        rule.onNodeWithContentDescription("Teraz, km").assertTextContains("100000")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        rule.waitUntil(5_000) { rule.countText("Drugie auto") == 1 }
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Odrzucić zmiany?")
+        tap("Odrzuć")
+        waitForPlus()
+        assertEquals(1, runBlocking { app.repository.cars.first().size })
     }
 
     @Test fun `ponowne dotknięcie paska zamyka listę`() {

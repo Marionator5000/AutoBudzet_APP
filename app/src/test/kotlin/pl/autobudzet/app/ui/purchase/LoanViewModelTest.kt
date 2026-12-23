@@ -1,6 +1,8 @@
 package pl.autobudzet.app.ui.purchase
 
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -11,10 +13,10 @@ import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Loan
-import java.time.LocalDate
-import java.time.YearMonth
+import pl.autobudzet.core.rateNano
 
 class LoanViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle()) = LoanViewModel(saved, repo) { today }.also { it.state.await { s -> s.ready } }
@@ -122,5 +124,35 @@ class LoanViewModelTest : FormTest() {
         model(saved).fill(count = "5")
         val restored = model(SavedStateHandle(saved.keys().associateWith { saved[it] }))
         assertEquals("5", restored.now().form.count)
+    }
+
+    private val credit = Credit(6000000, LocalDate.of(2026, 1, 10), rateNano(6000000, 124500, 60)!!)
+    private val divided = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, credit = credit)
+
+    @Test fun `oprocentowanie jest jawne i zmienia je tylko wpisanie nowego`() {
+        stored(divided)
+        model().saveNow()
+        assertEquals("sam podgląd", credit, loan()!!.credit)
+        val model = model()
+        assertEquals("8,98", model.now().form.rate)
+        assertEquals(Triple("50 046,50", "zł kredytu zostało", "10.12.2030"), model.now().summary!!.run { Triple(money, moneyLabel, lastDate) })
+        model.change { it.copy(amount = "1000") }
+        assertEquals("Po ostatniej racie zostanie do spłaty 14 087,59 zł. Jeśli bank zmienił oprocentowanie, wpisz nowe.", model.now().summary!!.notes.last())
+        model.change { it.copy(amount = "1305") }
+        assertEquals("Przy tym oprocentowaniu kredyt spłaci się wcześniej, po 46 ratach. Jeśli bank zmienił oprocentowanie, wpisz nowe.", model.now().summary!!.notes.last())
+        assertEquals("10.10.2030", model.now().summary!!.lastDate)
+        model.change { it.copy(rate = "x") }
+        assertEquals("Popraw oprocentowanie", model.now().problem)
+        model.change { it.copy(rate = "11,5") }
+        model.saveNow()
+        assertEquals(Credit(6000000, credit.from, 9583333) to 130500L, loan()!!.run { this.credit to amountGr })
+    }
+
+    @Test fun `przesunięcie terminu rat nie gubi kredytu`() {
+        stored(divided)
+        model().apply { change { it.copy(date = "2027-02-15") } }.saveNow()
+        assertEquals(credit to 15, loan()!!.run { credit to day })
+        runBlocking { repo.addDueInstallments(1, LocalDate.of(2027, 2, 15)) }
+        assertEquals(listOf(87037L, 37463L), installments().last().items.map { it.amountGr })
     }
 }

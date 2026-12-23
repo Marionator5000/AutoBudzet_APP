@@ -16,27 +16,23 @@ data class Loan(val carId: Long, val amountGr: Long, val firstMonth: YearMonth, 
     fun dateOf(number: Int): LocalDate = firstMonth.plusMonths(number - 1L).let { it.atDay(minOf(day, it.lengthOfMonth())) }
 }
 
-/** Raty do dodania i nowy stan licznika [Loan.added]. */
-data class DueInstallments(val entries: List<Expense>, val added: Int)
+/** Raty do dodania i nowy stan licznika [Loan.added]; [divided] to raty z historii po podziale na kredyt i odsetki. */
+data class DueInstallments(val entries: List<Expense>, val added: Int, val divided: List<Expense> = emptyList())
 
 /**
  * Raty, których dzień nadszedł. Pomija tylko te, które na pewno już są: z tą samą datą i kwotą. Przy zakładaniu ([creating]) wystarczy
  * ta sama data albo ten sam miesiąc i kwota, bo zaległe raty mogły być wpisane ręcznie, a formularz mówi wtedy, ile ich pominie.
+ * Po spłacie całego kredytu następne raty nie dochodzą, ale wrócą, gdyby nadpłata okazała się pomyłką.
  */
-fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false): DueInstallments {
+fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE): DueInstallments {
     val numbers = (added + 1..count).takeWhile { dateOf(it) <= today }
-    val known = entries.filterIsInstance<Expense>().mapNotNull { entry ->
-        val installments = entry.items.filter { it.isInstallment }
-        if (installments.isEmpty()) null else entry.date to installments.sumOf { it.amountGr }
-    }
-    val missing = numbers.filter { number ->
-        val date = dateOf(number)
-        known.none { (day, amount) ->
-            if (creating) day == date || YearMonth.from(day) == YearMonth.from(date) && amount == amountGr else day == date && amount == amountGr
-        }
-    }
-    val new = missing.map { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, amountGr, "$it z $count"))) }
-    return DueInstallments(divideNew(new, entries), numbers.lastOrNull() ?: added)
+    val expenses = entries.filterIsInstance<Expense>()
+    val present = if (creating) present(expenses, today) else emptySet()
+    val missing = numbers.filter { n -> n !in present && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr }) }
+    val new = missing.associateWith { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, amountGr, "$it z $count"))) }
+    val settled = settle(expenses, new, divide, today, creating)
+    val last = settled.firstSkipped?.let { it - 1 } ?: numbers.lastOrNull() ?: added
+    return DueInstallments(settled.new, maxOf(last, added), settled.divided)
 }
 
 private val NUMBER = Regex("""\d+ z \d+""")

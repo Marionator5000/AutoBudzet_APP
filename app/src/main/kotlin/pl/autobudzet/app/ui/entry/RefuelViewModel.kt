@@ -158,7 +158,7 @@ class RefuelViewModel(
             ready = true,
             isNew = entryId == null,
             changed = isChanged(form),
-            odometerHint = OdometerInput.hint(km, date, entryId, entries),
+            odometerHint = OdometerInput.hint(km, date, entryId, entries, car),
             odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
             consumption = consumption?.let { Numbers.consumption(it.mlPer100Km) } ?: "–",
             computed = form.completed().run { computed?.let { Computed(it, text(it)) } },

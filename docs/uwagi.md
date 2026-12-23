@@ -28,8 +28,9 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 20 | Na razie bez trybu ciemnego | Aplikacja jest zawsze jasna, a wybór „Wygląd” z uwagi 14 znika | razem z 18 | ✅ 0.012 |
 | 21 | Układ wpisu w historii jak w Drivvo | Pod nazwą przebieg, a przy tankowaniu także spalanie i litry. Po prawej, pod kwotą, sama data; godzina jest w otwartym wpisie | od razu | ✅ 0.015 |
 | 22 | Kilka aut, każde z oddzielnymi wpisami i kopią | Przełączanie paskiem na górze, osobny folder kopii dla każdego auta. [Projekt](superpowers/specs/2026-12-23-kilka-aut-design.md) | 5 | ✅ 0.016 |
-| 23 | Przy dodawaniu auta od razu jakie to auto, przebieg i zakup za gotówkę albo na raty | Trzy kroki. Wkład własny w złotych i procentach, każda rata dzielona na kredyt i odsetki | 5 | ⬜ |
+| 23 | Przy dodawaniu auta od razu jakie to auto, przebieg i zakup za gotówkę albo na raty | Trzy kroki. Wkład własny w złotych i procentach, każda rata dzielona na kredyt i odsetki | 5 | ✅ 0.017 |
 | 24 | Kilka aut naraz w raportach | Zaznaczanie aut w statystykach: koszty razem, spalanie i koszt kilometra osobno | 5 | ⬜ |
+| 25 | Zamiast OC i AC, OC, AC, Assistance i NNW jedna pozycja „Ubezpieczenie” | Zaznacza się, co polisa obejmuje, a cena jest jedna za całość. Dawne wpisy przechodzą same, kwoty się nie zmieniają | od razu po 0.017 | ⬜ |
 
 ## Uwaga 10: kategorie
 

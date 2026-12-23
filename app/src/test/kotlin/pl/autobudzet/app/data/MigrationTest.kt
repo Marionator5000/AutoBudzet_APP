@@ -23,6 +23,7 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Credit
+import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
@@ -160,7 +161,7 @@ class MigrationTest {
         val loan = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, 1)
         assertEquals(loan, repo.loan.first())
         val credit = Credit(6000000, LocalDate.of(2026, 1, 10), rateNano(6000000, 124500, 60)!!)
-        repo.save(loan.copy(credit = credit), LocalDate.of(2026, 1, 20), divideOld = true)
+        repo.save(loan.copy(credit = credit), LocalDate.of(2026, 1, 20), divide = Divide.UNDIVIDED)
         assertEquals("nowa podkategoria już jest", listOf(ExpenseItem(2003, 79586, "1 z 60"), ExpenseItem(2006, 44914)), (repo.entries.first().single() as Expense).items)
         assertEquals(credit, repo.loan.first()!!.credit)
         db.close()

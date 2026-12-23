@@ -14,12 +14,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
+import pl.autobudzet.core.due
 
 /** Jedno auto ze wszystkim, co trafia do jego kopii. */
 data class Snapshot(val car: Car, val categories: List<Category>, val entries: List<Entry>, val reminders: List<Reminder> = emptyList(), val loan: Loan? = null) {
@@ -72,9 +74,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Auto z numerem 0 jest nowe i od razu zostaje wybrane. */
     suspend fun saveCar(car: Car): Long = selectNew(car) { dao.save(car.toRow()) }
 
-    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divideOld] dzieli też raty, które już są w historii. */
-    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divideOld: Boolean, today: LocalDate): Long =
-        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divideOld, today) }
+    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divide] mówi, które raty z historii podzielić. */
+    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate): Long =
+        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divide, today) }
 
     private suspend fun selectNew(car: Car, save: suspend () -> Long): Long {
         val id = changing(setOf(car.uid), save)
@@ -98,15 +100,17 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     suspend fun deleteReminder(id: Long) = changingCars(dao.carOfReminder(id)) { dao.deleteReminder(id) }
 
     /** Zapisuje raty i od razu dodaje te, które już minęły. */
-    suspend fun save(loan: Loan, today: LocalDate, divideOld: Boolean = false) = changingCars(loan.carId) { dao.save(loan, today, divideOld) }
+    suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE) = changingCars(loan.carId) { dao.save(loan, today, divide) }
 
     /** Kończy raty; dodane wpisy zostają. */
     suspend fun deleteLoan(carId: Long) = changingCars(carId) { dao.deleteLoan(carId) }
 
     /** Dodaje raty, których dzień nadszedł, i zwraca nowe wpisy. Gdy nic nie ma do dodania, nie prosi o nową kopię. */
     suspend fun addDueInstallments(carId: Long, today: LocalDate): List<Entry> {
-        val next = dao.currentLoan(carId)?.toLoan()?.nextDate
-        return if (next == null || next > today) emptyList() else changingCars(carId) { dao.addDueInstallments(carId, today) }
+        val loan = dao.currentLoan(carId)?.toLoan() ?: return emptyList()
+        // Po spłacie kredytu przed czasem termin następnej raty mija codziennie, a dodawać nie ma czego
+        val due = loan.due(today, entriesOf(carId))
+        return if (due.entries.isEmpty() && due.added == loan.added) emptyList() else changingCars(carId) { dao.addDueInstallments(carId, today) }
     }
 
     suspend fun stations(): List<String> = dao.stations(carId())

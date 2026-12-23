@@ -51,6 +51,9 @@ fun FormScaffold(
     onDelete: (() -> Unit)? = null,
     onScan: (() -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
+    saveLabel: String = "Zapisz",
+    /** Stałe miejsce pod tytułem, na przykład na postęp. */
+    header: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -66,6 +69,7 @@ fun FormScaffold(
                 IconButton(onScan, Modifier.size(52.dp).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Camera, "Odczytaj aparatem", Modifier.size(28.dp), Color.White) }
             }
         }
+        header()
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), content = content,
@@ -76,7 +80,7 @@ fun FormScaffold(
                 lineHeight = 19.sp, textAlign = TextAlign.Center,
             )
         }
-        PillButton("Zapisz", { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
+        PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
     }
     if (doubting && doubt != null) {
         Question("Zapisać taki przebieg?", doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }

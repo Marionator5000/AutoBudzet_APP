@@ -21,6 +21,7 @@ import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.installment
+import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.mainId
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
@@ -41,6 +42,8 @@ data class ExpenseForm(
     val items: List<ItemForm> = listOf(ItemForm()),
     /** Pozycja otwarta do pisania; reszta jest zwinięta. */
     val open: Int = 0,
+    /** Kwota całej raty; pusta we wpisie, który nie jest ratą podzieloną na kredyt i odsetki. */
+    val whole: String? = null,
 ) {
     /** Zwykły wydatek ma jedną pozycję i jej kwota jest na górze formularza. */
     val single get() = items.size == 1
@@ -75,6 +78,10 @@ interface ExpenseInput {
     /** Tekst, kwota i kategoria dotyczą otwartej pozycji. */
     fun setText(text: String)
     fun setAmount(text: String)
+
+    /** Dotyczą raty podzielonej na kredyt i odsetki: kredyt to zawsze reszta. */
+    fun setWhole(text: String)
+    fun setInterest(text: String)
     fun pick(suggestion: Suggestion)
     /** [description] puste zostawia dotychczasowy opis. */
     fun setCategory(id: Long, description: String? = null)
@@ -106,7 +113,7 @@ class ExpenseViewModel(
         val km = OdometerInput.parse(form.odometer)
         val date = LocalDate.parse(form.date)
         val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
-        val hint = OdometerInput.hint(km, date, entryId, entries)
+        val hint = OdometerInput.hint(km, date, entryId, entries, car)
         val open = form.items[form.open]
         val stored = entries.find { it.id == entryId } as? Expense
         ExpenseUiState(
@@ -116,7 +123,7 @@ class ExpenseViewModel(
             odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
-            installment = stored?.items?.singleOrNull()?.installment(),
+            installment = stored?.installment(),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))
 
@@ -127,6 +134,7 @@ class ExpenseViewModel(
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
                     items = items.map { ItemForm(it.description.orEmpty(), Numbers.money(it.amountGr), it.categoryId) }.ifEmpty { listOf(ItemForm()) },
+                    whole = Numbers.money(amountGr).takeIf { isDivided },
                 )
             } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty(), categoryId = presetCategory)))
         }
@@ -145,6 +153,15 @@ class ExpenseViewModel(
     override fun setText(text: String) = editOpen { it.copy(text = text) }
 
     override fun setAmount(text: String) = editOpen { it.copy(amount = text) }
+
+    override fun setWhole(text: String) = edit { it.divided(text, it.items[1].amount) }
+
+    override fun setInterest(text: String) = edit { it.divided(it.whole.orEmpty(), text) }
+
+    private fun ExpenseForm.divided(whole: String, interest: String): ExpenseForm {
+        val credit = Numbers.parse(whole, 2)?.let { all -> Numbers.parse(interest.ifBlank { "0" }, 2)?.let { all - it } }?.takeIf { it >= 0 }
+        return copy(whole = whole, items = listOf(items[0].copy(amount = credit?.let(Numbers::money).orEmpty()), items[1].copy(amount = interest)))
+    }
 
     override fun pick(suggestion: Suggestion) = editOpen { it.copy(text = suggestion.description.orEmpty(), categoryId = suggestion.category.id) }
 
@@ -182,9 +199,19 @@ class ExpenseViewModel(
     }
 
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */
-    private fun filled(form: ExpenseForm) = form.items.filterNot { it.isBlank }.ifEmpty { form.items.take(1) }
+    private fun filled(form: ExpenseForm) = if (form.whole != null) form.items.map { it.copy(amount = it.amount.ifBlank { "0" }) } else form.items.filterNot { it.isBlank }.ifEmpty { form.items.take(1) }
 
     private fun problem(form: ExpenseForm, categories: List<Category>): String? {
+        if (form.whole != null) {
+            val whole = Numbers.parse(form.whole, 2)
+            return when {
+                form.whole.isBlank() -> "Wpisz kwotę"
+                whole == null -> "Popraw liczbę w polu „Kwota”"
+                whole == 0L -> "Kwota musi być większa od zera"
+                form.items[0].amount.isBlank() -> "Popraw odsetki: nie mogą być większe niż rata"
+                else -> OdometerInput.problem(form.odometer, required = false)
+            }
+        }
         val items = filled(form)
         val fromItems = items.firstNotNullOfOrNull { item ->
             val of = if (items.size == 1) "" else " pozycji „${itemName(item, categories) ?: (form.items.indexOf(item) + 1)}”"

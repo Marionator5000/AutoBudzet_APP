@@ -24,7 +24,8 @@ class RemindersTest {
 
     @Test
     fun `bez tempa zostaje ostatni odczyt`() {
-        assertEquals("bez odczytu liczy się początkowy", Mileage(150000, null), estimateMileage(car, listOf(expense(1, "12-01")), today))
+        assertNull(estimateMileage(car, listOf(expense(1, "12-01")), today))
+        assertEquals("bez odczytu liczy się początkowy", Mileage(150000, null), currentMileage(car, listOf(expense(1, "12-01")), today))
         assertEquals(Mileage(84320, null), estimateMileage(car, listOf(refuel(1, "12-01", 84320)), today))
         assertEquals("trzy dni to za mało na tempo", Mileage(84320, null), estimateMileage(car, listOf(refuel(1, "12-01", 83000), refuel(2, "12-04", 84320)), today))
         assertEquals("auto stało", Mileage(84320, null), estimateMileage(car, listOf(refuel(1, "10-01", 84320), expense(2, "12-04", km = 84320)), today))
@@ -130,6 +131,6 @@ class RemindersTest {
         assertEquals("ten sam dzień", 151050, lastKm(added, listOf(refuel(1, "12-10", 151050))))
         assertEquals("nowszy", 151400, lastKm(added, listOf(refuel(1, "12-20", 151400))))
         assertEquals("bez niczego", 150000, lastKm(car, emptyList()))
-        assertEquals("tempo także z tego odczytu", 20000, estimateMileage(added, listOf(refuel(1, "12-30", 151400)), day("12-30")).perDay)
+        assertEquals("tempo także z tego odczytu", 20000, estimateMileage(added, listOf(refuel(1, "12-30", 151400)), day("12-30"))?.perDay)
     }
 }

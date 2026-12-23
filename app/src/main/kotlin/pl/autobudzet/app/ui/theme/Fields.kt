@@ -132,6 +132,11 @@ private fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextF
 fun DateField(label: String, date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) =
     DatePick(label, date, date, { it <= today }, { onChange(it!!) }, clearable = false, modifier)
 
+/** Dzień, który już był; na początku pusty. */
+@Composable
+fun PastDateField(label: String, date: LocalDate?, today: LocalDate, onChange: (LocalDate?) -> Unit, modifier: Modifier = Modifier) =
+    DatePick(label, date, date ?: today, { it <= today }, onChange, clearable = false, modifier)
+
 /** Data, która dopiero nadejdzie; może też zostać pusta. */
 @Composable
 fun FutureDateField(label: String, date: LocalDate?, today: LocalDate, onChange: (LocalDate?) -> Unit, modifier: Modifier = Modifier) =

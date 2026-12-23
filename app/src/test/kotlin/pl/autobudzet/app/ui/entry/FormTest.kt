@@ -1,10 +1,15 @@
 package pl.autobudzet.app.ui.entry
 
 import android.app.Application
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -25,8 +30,6 @@ import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.FuelType
-import java.time.LocalTime
-import java.time.ZoneId
 
 /** Godzina, którą dostają nowe wpisy z dnia [today]. */
 val NOW: LocalTime = LocalTime.of(14, 18)
@@ -55,6 +58,9 @@ abstract class FormTest {
     }
 
     protected fun entries(): List<Entry> = runBlocking { repo.entries.first() }
+
+    /** Kończy pracę formularza, żeby nie czytał bazy, gdy test ją zamyka. */
+    protected fun ViewModel.close() = viewModelScope.cancel()
 
     /** Czeka na stan spełniający warunek; baza odpowiada z innego wątku. */
     protected fun <T> Flow<T>.await(what: (T) -> Boolean): T = runBlocking { withTimeout(5_000) { first(what) } }

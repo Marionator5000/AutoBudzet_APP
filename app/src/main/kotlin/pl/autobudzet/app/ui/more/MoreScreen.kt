@@ -35,6 +35,7 @@ import pl.autobudzet.app.ui.AppTab
 import pl.autobudzet.app.ui.PLUS_SPACE
 import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
+import pl.autobudzet.app.ui.purchase.PurchaseUiState
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryLook
@@ -44,7 +45,6 @@ import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
-import pl.autobudzet.core.Loan
 import pl.autobudzet.core.plural
 
 @Composable
@@ -54,7 +54,7 @@ fun MoreScreen(
     onRestore: () -> Unit,
     actions: TabActions,
     onCarData: () -> Unit,
-    loan: Loan?,
+    purchase: PurchaseUiState?,
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
@@ -70,7 +70,7 @@ fun MoreScreen(
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", onCarData)
-            MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(loan), onPurchase)
+            MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(purchase), onPurchase)
             MoreRow(AppIcons.Tag, BuiltInCategories.ROADS, "Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)
             if (csvOpen) {
@@ -94,8 +94,9 @@ private fun updateText(state: UpdateState): String = when (state) {
     else -> "Masz wersję ${BuildConfig.VERSION_NAME}, nowsza czeka na górze"
 }
 
-private fun loanText(loan: Loan?): String {
-    if (loan == null) return "Wpłaty, raty i ile zostało do spłaty"
+private fun loanText(purchase: PurchaseUiState?): String {
+    val loan = purchase?.loan ?: return "Wpłaty, raty i ile zostało do spłaty"
+    if (purchase.repaid?.leftGr == 0L) return "Kredyt spłacony"
     val next = loan.nextDate?.let { "następna ${Dates.full(it)}" } ?: "spłacone"
     return "${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}, $next"
 }

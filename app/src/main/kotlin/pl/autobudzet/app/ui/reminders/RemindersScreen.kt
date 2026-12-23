@@ -52,7 +52,7 @@ import pl.autobudzet.core.Mileage
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.ReminderStatus
-import pl.autobudzet.core.estimateMileage
+import pl.autobudzet.core.currentMileage
 import pl.autobudzet.core.plural
 import pl.autobudzet.core.sortReminders
 import pl.autobudzet.core.status
@@ -64,7 +64,7 @@ class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = L
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<RemindersUiState?> = combine(repository.current, repository.reminders) { current, reminders ->
         val (car, entries) = current ?: return@combine null
-        val mileage = estimateMileage(car, entries, today())
+        val mileage = currentMileage(car, entries, today())
         RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, today()) }))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

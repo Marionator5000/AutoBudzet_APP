@@ -44,10 +44,13 @@ private fun readings(car: Car, entries: List<Entry>): List<Reading> =
 /** Ostatni znany przebieg. */
 fun lastKm(car: Car, entries: List<Entry>): Int = readings(car, entries).lastOrNull()?.km ?: car.startOdometerKm
 
-/** Ostatni odczyt powiększony o tempo z 90 dni przed nim; bez żadnego odczytu przebieg początkowy. */
-fun estimateMileage(car: Car, entries: List<Entry>, today: LocalDate): Mileage {
+/** Najlepsza znana odpowiedź na pytanie, ile auto ma teraz; bez żadnego odczytu to przebieg początkowy. */
+fun currentMileage(car: Car, entries: List<Entry>, today: LocalDate): Mileage = estimateMileage(car, entries, today) ?: Mileage(car.startOdometerKm, null)
+
+/** Ostatni odczyt powiększony o tempo z 90 dni przed nim. Null, gdy nie ma żadnego odczytu. */
+fun estimateMileage(car: Car, entries: List<Entry>, today: LocalDate): Mileage? {
     val readings = readings(car, entries)
-    val last = readings.lastOrNull() ?: return Mileage(car.startOdometerKm, null)
+    val last = readings.lastOrNull() ?: return null
     val recent = readings.filter { it.date >= last.date.minusDays(PACE_DAYS) }
     val days = days(recent.first().date, last.date)
     // Spadek to nowy licznik, więc nie zmniejsza przejechanych kilometrów

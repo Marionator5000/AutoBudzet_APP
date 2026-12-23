@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.017
+
+- Nowe auto dodaje się w trzech krokach: jakie to auto, przebieg na początku i teraz, zakup za gotówkę albo na raty. Wkład własny można wpisać w złotych albo w procentach.
+- Każda rata dzieli się na kredyt i odsetki, a „Zakup auta i raty” pokazuje, ile już spłacono i ile zostało. Odsetki w racie i oprocentowanie można poprawić według banku.
+- Zakup auta, które już jest w aplikacji: „Więcej” → „Zakup auta i raty” → „Uzupełnij zakup”. Raty z historii można wtedy podzielić, a ich kwoty się nie zmienią.
+- Terminy z przebiegiem działają także w aucie, które nie ma jeszcze wpisów.
+
 ## 0.016
 
 - Kilka aut: dotknięcie paska na górze przełącza auto albo dodaje nowe. Każde ma oddzielną historię, terminy, raty i statystyki.

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
@@ -20,7 +21,6 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.FutureDateField
-import java.time.LocalDate
 
 @Composable
 fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave: () -> Unit) {
@@ -36,7 +36,10 @@ fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave
                 if (form.added == 0) "Pierwsza rata" else "Następna rata", form.date?.let(LocalDate::parse), today,
                 { date -> model.change { it.copy(date = date?.toString()) } }, Modifier.weight(1f),
             )
-            FieldBox("Liczba rat", form.count, { v -> model.change { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
+            FieldBox("Liczba rat", form.count, { v -> model.change { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = form.rate == null)
+        }
+        form.rate?.let { rate ->
+            FieldBox("Oprocentowanie, % rocznie", rate, { v -> model.change { it.copy(rate = v) } }, keyboard = KeyboardType.Decimal, last = true)
         }
         state.summary?.let { summary ->
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {

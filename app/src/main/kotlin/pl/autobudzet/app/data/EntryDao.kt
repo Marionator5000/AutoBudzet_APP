@@ -9,12 +9,12 @@ import androidx.room.Upsert
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
-import pl.autobudzet.core.divide
 import pl.autobudzet.core.due
 
 @Dao
@@ -88,27 +88,27 @@ abstract class EntryDao {
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false): List<Entry> {
+    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE): List<Entry> {
         val loan = currentLoan(carId)?.toLoan() ?: return emptyList()
-        val due = loan.due(today, currentEntries(carId).map { it.toEntry() }, creating)
+        val due = loan.due(today, currentEntries(carId).map { it.toEntry() }, creating, divide)
+        due.divided.forEach { save(it) }
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
     }
 
     @Transaction
-    open suspend fun save(loan: Loan, today: LocalDate, divideOld: Boolean = false) {
+    open suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE) {
         val creating = currentLoan(loan.carId) == null
         putLoan(loan.toRow())
-        if (divideOld) loan.divide(currentEntries(loan.carId).map { it.toEntry() }).forEach { save(it) }
-        addDueInstallments(loan.carId, today, creating)
+        addDueInstallments(loan.carId, today, creating, divide)
     }
 
     /** Auto, wpisy o zakupie i raty: wszystko albo nic. Numer auta w [payments] i [loan] uzupełnia sam. */
     @Transaction
-    open suspend fun savePurchase(car: CarRow, payments: List<Expense>, loan: Loan?, divideOld: Boolean, today: LocalDate): Long {
+    open suspend fun savePurchase(car: CarRow, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate): Long {
         val id = save(car)
         payments.forEach { save(it.copy(carId = id)) }
-        if (loan != null) save(loan.copy(carId = id), today, divideOld)
+        if (loan != null) save(loan.copy(carId = id), today, divide)
         return id
     }
 

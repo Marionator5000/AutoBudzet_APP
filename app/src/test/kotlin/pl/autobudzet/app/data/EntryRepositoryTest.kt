@@ -28,6 +28,7 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Credit
+import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
@@ -401,11 +402,11 @@ class EntryRepositoryTest {
 
     @Test fun `zakup zapisuje się razem z autem, wpłatą i podzielonymi ratami`() = runBlocking {
         val new = Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b", now = Reading(900, LocalDate.of(2026, 12, 22)), bought = Bought(3000000, LocalDate.of(2026, 10, 1)))
-        val id = repo.savePurchase(new, listOf(own()), loan.copy(carId = 0, credit = credit), divideOld = false, today = LocalDate.of(2026, 12, 22))
+        val id = repo.savePurchase(new, listOf(own()), loan.copy(carId = 0, credit = credit), divide = Divide.NONE, today = LocalDate.of(2026, 12, 22))
         val saved = repo.snapshot(id)!!
         assertEquals(new.copy(id = id) to id, saved.car to repo.carId())
         assertEquals(listOf(listOf(2002L), listOf(2003L, 2006L), listOf(2003L, 2006L)), saved.entries.sortedBy { it.date }.map { e -> (e as Expense).items.map { it.categoryId } })
-        assertEquals(credit to 2, saved.loan!!.credit to saved.loan!!.added)
+        assertEquals(credit to 2, saved.loan!!.credit to saved.loan.added)
         assertEquals("pierwsze auto bez zmian", 0, repo.entriesOf(1).size)
         val other = repo.restore(listOf(saved.copy(car = saved.car.copy(uid = "c", name = "Trzecie")))).single()
         assertEquals("wszystko wraca z kopii", saved.car.now to credit, repo.snapshot(other)!!.run { car.now to loan!!.credit })
@@ -413,7 +414,16 @@ class EntryRepositoryTest {
 
     @Test fun `błąd w połowie zapisu zakupu nie zostawia auta bez zakupu`() = runBlocking {
         val broken = own().copy(items = listOf(ExpenseItem(555, 1)))
-        assertTrue(runCatching { repo.savePurchase(Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b"), listOf(broken), null, false, LocalDate.of(2026, 12, 22)) }.isFailure)
+        assertTrue(runCatching { repo.savePurchase(Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b"), listOf(broken), null, Divide.NONE, LocalDate.of(2026, 12, 22)) }.isFailure)
         assertEquals(listOf(1L) to 1L, repo.cars.first().map { it.id } to repo.carId())
+    }
+
+    @Test fun `po spłacie kredytu przed czasem codzienne sprawdzenie nie prosi o kopię`() = runBlocking {
+        repo.save(loan.copy(credit = credit), LocalDate.of(2026, 10, 23))
+        repo.save(expense.copy(date = LocalDate.of(2026, 11, 1)).category(BuiltInCategories.INSTALLMENT).amount(900000))
+        state.markBackedUp(state.changeId, now)
+        assertEquals(emptyList<Entry>(), repo.addDueInstallments(1, LocalDate.of(2026, 12, 23)))
+        assertNull(state.dirtySince)
+        assertEquals(1, repo.loan.first()!!.added)
     }
 }

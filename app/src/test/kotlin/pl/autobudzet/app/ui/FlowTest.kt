@@ -35,11 +35,22 @@ abstract class FlowTest {
     protected fun setUpCar() {
         waitFor("Zacznij od nowa")
         tap("Zacznij od nowa")
+        newCar("Moje auto", "80000")
+    }
+
+    /** Trzy kroki nowego auta, bez zakupu. */
+    protected fun newCar(name: String, km: String) {
         waitFor("Wpisz nazwę auta")
-        type("Nazwa", "Moje auto")
-        type("Przebieg, km", "80000")
+        type("Nazwa", name)
+        waitGone("Wpisz nazwę auta")
+        tap("Dalej")
+        type("Na początku, przy zakupie, km", km)
         waitGone("Wpisz przebieg")
-        tap("Zapisz")
+        tap("Dalej")
+        waitFor("Pomiń")
+        tap("Pomiń")
+        waitGone("Wpisz cenę auta")
+        tap("Zapisz auto")
         waitForPlus()
     }
 

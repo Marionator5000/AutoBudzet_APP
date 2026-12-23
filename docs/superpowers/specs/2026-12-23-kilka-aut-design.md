@@ -46,13 +46,16 @@ Właściciel chce prowadzić kilka aut, każde z osobną historią i kopią, a k
 
 ## Podział raty
 
-Z kwoty kredytu, raty i liczby rat wynika oprocentowanie. Odsetki w racie to pozostały kredyt razy miesięczne oprocentowanie, reszta raty spłaca kredyt; ostatnia rata wyrównuje grosze.
+Z kwoty kredytu, raty i liczby rat z umowy wynika oprocentowanie. Odsetki w racie to pozostały kredyt razy miesięczne oprocentowanie, reszta raty spłaca kredyt; ostatnia rata wyrównuje grosze.
 
-- Pozostały kredyt liczy się z tego, co jest w historii, więc nadpłata albo poprawiony podział zmienia następne raty same.
-- Rata jest nadal jednym wpisem, z dwiema pozycjami: „Rata” (kredyt) i nową podkategorią „Odsetki”. Dzięki temu statystyki pokazują je osobno bez wyjątków.
-- Raty dodane wcześniej: po podaniu kwoty kredytu aplikacja pyta, czy je też podzielić. Sumy się nie zmienią.
+- Pozostały kredyt to jego kwota minus to, co historia ma w podkategorii „Rata”, więc nadpłata albo poprawiony podział zmienia następne raty same.
+- Rata jest nadal jednym wpisem, z dwiema pozycjami: „Rata” (kredyt) i „Odsetki”, także gdy są zerowe. Dzięki temu statystyki pokazują je osobno bez wyjątków.
+- Raty dodane wcześniej: po podaniu kwoty kredytu aplikacja pyta, czy je podzielić. Sumy się nie zmieniają. Bez zgody niczego nie zapisuje, bo z niepodzielonych rat nie da się pewnie policzyć, ile zostało.
 - Gdy suma rat jest niższa niż kredyt, formularz mówi, że liczby się nie zgadzają.
-- Przy zmiennym oprocentowaniu podział jest przybliżeniem; każdą ratę można poprawić.
+- Oprocentowanie jest widoczne w „Zmień raty” i zmienia je tylko wpisanie nowego. Z nadpłaty ani z innej kwoty raty nie wynika, czy bank je zmienił, czy skrócił kredyt, więc aplikacja nie zgaduje, tylko mówi, kiedy kredyt się skończy.
+- Po spłacie całości raty przestają dochodzić.
+- Wpłaty, które już są w historii (własna, cena auta, raty), nigdy nie są dodawane drugi raz.
+- Każdą ratę można poprawić według harmonogramu banku.
 
 ## Statystyki kilku aut
 

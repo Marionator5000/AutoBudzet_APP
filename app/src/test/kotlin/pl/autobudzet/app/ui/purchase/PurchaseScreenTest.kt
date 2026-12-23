@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -16,11 +18,14 @@ import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.Bought
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.due
 import pl.autobudzet.core.purchase
-import java.time.LocalDate
-import java.time.YearMonth
+import pl.autobudzet.core.rateNano
+import pl.autobudzet.core.repaid
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -28,9 +33,12 @@ class PurchaseScreenTest : FormTest() {
     @get:Rule val rule = createComposeRule()
     private val loan = Loan(1, 124500, YearMonth.of(2026, 1), day = 10, count = 60, added = 12)
 
-    private fun open(loan: Loan = this.loan, fontScale: Float = 1f) = rule.show(fontScale) {
+    private val bought = Bought(8500000, LocalDate.of(2025, 12, 3))
+    private val divided = loan.copy(credit = Credit(6000000, LocalDate.of(2026, 1, 10), rateNano(6000000, 124500, 60)!!))
+
+    private fun open(loan: Loan = this.loan, fontScale: Float = 1f, bought: Bought? = null) = rule.show(fontScale) {
         val entries = loan.copy(added = 0).due(today, emptyList()).entries + expense(90, LocalDate.of(2025, 12, 3), 2500000, 2002)
-        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan), {}, {}, {}, {}, {})
+        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan, bought, loan.repaid(entries)), {}, {}, {}, {}, {}, {})
     }
 
     @Test fun `ekran jak na makiecie`() {
@@ -38,6 +46,23 @@ class PurchaseScreenTest : FormTest() {
         listOf("39 940,00 zł", "1 245,00 zł", "10. dnia miesiąca, następna 10.01.2027", "12 z 60 rat, zostało 59 760,00 zł", "Wpłata własna", "3.12.2025", "25 000,00")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("zakup-makieta")
+    }
+
+    @Test fun `kredyt i odsetki jak na makiecie`() {
+        open(divided, bought = bought)
+        listOf("39 940,00 zł", "12 z 60 zapłaconych, następna 10.01.2027", "9 953,50 zł", "4 986,50 zł", "Do spłaty zostało 50 046,50 zł kredytu", "3.12.2025, 29,4% ceny")
+            .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.photo("zakup-podzial")
+    }
+
+    @Test fun `po nadpłacie całego kredytu nie ma następnej raty`() {
+        rule.show {
+            val overpayment = expense(91, LocalDate.of(2026, 12, 20), 5004650, BuiltInCategories.INSTALLMENT)
+            val entries = divided.copy(added = 0).due(today, emptyList()).entries + overpayment
+            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries)), {}, {}, {}, {}, {}, {})
+        }
+        rule.onNodeWithText("Raty spłacone").assertIsDisplayed()
+        rule.onNodeWithText("Kredyt spłacony w całości, raty już nie dochodzą").assertIsDisplayed()
     }
 
     @Test fun `spłacone raty`() {

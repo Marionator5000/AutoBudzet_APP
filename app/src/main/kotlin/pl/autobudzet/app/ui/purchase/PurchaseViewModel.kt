@@ -9,16 +9,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.core.Bought
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Purchase
+import pl.autobudzet.core.Repaid
 import pl.autobudzet.core.purchase
+import pl.autobudzet.core.repaid
 
-data class PurchaseUiState(val purchase: Purchase, val loan: Loan?)
+/** [repaid] jest puste, dopóki nie podano kwoty kredytu. */
+data class PurchaseUiState(val purchase: Purchase, val loan: Loan?, val bought: Bought? = null, val repaid: Repaid? = null)
 
 class PurchaseViewModel(private val repository: EntryRepository) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
-    val state: StateFlow<PurchaseUiState?> = combine(repository.entries, repository.categories, repository.loan) { entries, categories, loan ->
-        PurchaseUiState(purchase(entries, categories), loan)
+    val state: StateFlow<PurchaseUiState?> = combine(repository.current, repository.categories, repository.loan) { current, categories, loan ->
+        val (car, entries) = current ?: return@combine null
+        PurchaseUiState(purchase(entries, categories), loan, car.bought, loan?.repaid(entries))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun finish() {

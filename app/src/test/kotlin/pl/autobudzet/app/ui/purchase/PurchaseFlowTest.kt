@@ -4,7 +4,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
 import java.time.YearMonth
@@ -17,10 +17,12 @@ import pl.autobudzet.app.ui.FlowTest
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.rateNano
 
 class PurchaseFlowTest : FlowTest() {
     private val today = LocalDate.now()
@@ -49,7 +51,7 @@ class PurchaseFlowTest : FlowTest() {
         waitFor("25 000,00 zł")
         waitFor("Wpłata własna")
 
-        tap("Dodaj raty")
+        tap("Dodaj same raty")
         waitFor("Wpisz kwotę raty")
         type("Kwota raty, zł", "1245")
         waitFor("Wybierz datę pierwszej raty")
@@ -74,7 +76,7 @@ class PurchaseFlowTest : FlowTest() {
         tap("Zakończ raty")
         waitFor("Zakończyć raty?")
         tap("Zakończ")
-        waitFor("Dodaj raty")
+        waitFor("Dodaj same raty")
         waitFor("3 wpisy w historii")
         rule.onNodeWithText("28 735,00 zł").assertExists()
         assertEquals("wpisy zostają", 4, entries().size)
@@ -102,6 +104,28 @@ class PurchaseFlowTest : FlowTest() {
         val last = entries().maxBy { it.date }
         assertEquals("poza przebiegiem nic się nie zmienia", Expense(last.id, 1, today, 81500, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500, "13 z 60"))), last)
         rule.photo("historia-raty")
+    }
+
+    @Test fun `rata podzielona na kredyt i odsetki - poprawka odsetek zostawia kwotę`() {
+        setUpCar()
+        val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1), rateNano(6000000, 124500, 60)!!)
+        runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
+        waitFor("Rata 13 z 60")
+        tap("Rata 13 z 60")
+        waitFor("374,63 zł")
+        waitFor("870,37 zł")
+        rule.photo("rata-podzial")
+        rule.onNodeWithContentDescription("W tym odsetki, zł").performTextClearance()
+        type("W tym odsetki, zł", "2000")
+        waitFor("Popraw odsetki: nie mogą być większe niż rata")
+        rule.onNodeWithContentDescription("W tym odsetki, zł").performTextClearance()
+        type("W tym odsetki, zł", "370")
+        waitFor("875,00 zł")
+        tap("Zapisz")
+        waitForPlus()
+        val last = entries().maxBy { it.date } as Expense
+        assertEquals(listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 87500, "13 z 60"), ExpenseItem(BuiltInCategories.INTEREST, 37000)), last.items)
+        waitFor("Rata 13 z 60")
     }
 
     @Test fun `powiadomienie o usuniętej racie otwiera samą historię`() {

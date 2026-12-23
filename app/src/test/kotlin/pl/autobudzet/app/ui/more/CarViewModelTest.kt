@@ -14,7 +14,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.FuelType
 
 class CarViewModelTest : FormTest() {
-    private fun model(id: Long? = 1) = CarViewModel(SavedStateHandle(), repo, id) { today }.also { it.state.await { s -> s.ready } }
+    private fun model(id: Long = 1) = CarViewModel(SavedStateHandle(), repo, id) { today }.also { it.state.await { s -> s.ready } }
 
     private fun CarViewModel.now() = state.await { it.ready && it.form == currentForm }
 
@@ -59,24 +59,11 @@ class CarViewModelTest : FormTest() {
         )
     }
 
-    @Test fun `nowe auto dostaje własny stały numer i zostaje wybrane, a dotychczasowe się nie zmienia`() {
-        val model = model(null)
-        assertEquals("", model.now().form.name)
-        model.change { it.copy(name = " moje AUTO ", odometer = "5") }
-        assertEquals("Masz już auto o tej nazwie", model.now().problem)
-        model.change { it.copy(name = "Drugie", fuel = FuelType.DIESEL) }
-        model.now()
-        model.save()
-        model.state.await { it.save == EntrySaveState.Saved }
-        val (first, second) = runBlocking { repo.cars.first() }
-        assertEquals(Car(1, "Moje auto", FuelType.BENZYNA, 80000), first)
-        assertEquals(second, runBlocking { repo.car.first() })
-        assertEquals(36, second.uid.length)
-    }
-
     @Test fun `poprawienie auta nie zmienia jego stałego numeru, a własna nazwa nie przeszkadza`() {
         val id = runBlocking { repo.saveCar(Car(0, "Drugie", FuelType.DIESEL, 5, uid = "b")) }
         val model = model(id)
+        model.change { it.copy(name = "MOJE auto") }
+        assertEquals("Masz już auto o tej nazwie", model.now().problem)
         model.change { it.copy(name = "drugie", odometer = "7") }
         assertNull(model.now().problem)
         model.save()

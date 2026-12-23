@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import pl.autobudzet.app.ui.car.SplitBar
+import pl.autobudzet.app.ui.car.creditColor
+import pl.autobudzet.app.ui.purchase.SplitRow
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryIcon
@@ -47,6 +50,10 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
         TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
     }
+    if (form.whole != null) {
+        DividedInstallment(form, on)
+        return
+    }
     if (form.single) FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, keyboard = KeyboardType.Decimal) else ValueBox("Razem, zł", state.total)
     if (state.installment != null) {
         FieldNote("Kwotę można poprawić tylko w tej racie, na przykład przy nadpłacie. Pozostałe raty się nie zmienią.", warning = null)
@@ -57,6 +64,26 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
     }
     PillButton("Dodaj pozycję", on::addItem, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
     FieldBox("Gdzie", form.place, on::setPlace, placeholder = "opcjonalnie, np. warsztat", last = true)
+}
+
+/** Rata podzielona na kredyt i odsetki. */
+@Composable
+private fun DividedInstallment(form: ExpenseForm, on: ExpenseInput) {
+    val (credit, interest) = form.items
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FieldBox("Kwota, zł", form.whole.orEmpty(), on::setWhole, Modifier.weight(1f), KeyboardType.Decimal)
+        FieldBox("W tym odsetki, zł", interest.amount, on::setInterest, Modifier.weight(1f), KeyboardType.Decimal, placeholder = "0,00", last = true)
+    }
+    val creditGr = credit.amountGr
+    if (creditGr != null) {
+        val interestGr = interest.amountGr ?: 0
+        Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+            SplitRow("Kredyt", creditGr, creditColor)
+            SplitRow("Odsetki", interestGr, App.colors.accent)
+            SplitBar(creditGr, interestGr)
+        }
+    }
+    FieldNote("Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.", warning = null)
 }
 
 @Composable
