@@ -11,7 +11,7 @@ class BackupPolicyTest {
     private val now = Instant.parse("2026-12-23T08:00:00Z")
 
     private fun files(kind: BackupKind, count: Int) =
-        (1..count).map { DriveFileInfo("$kind-$it", kind, now.minus(Duration.ofDays(it.toLong()))) }
+        (1..count).map { DriveFileInfo("$kind-$it", kind, now.minus(Duration.ofDays(it.toLong())), entryCount = 5) }
 
     @Test
     fun `kopia powstaje tylko, gdy coś się zmieniło`() {
@@ -47,4 +47,14 @@ class BackupPolicyTest {
         assertEquals(BackupNotice.STALE, notice(entries = 1, last = now.minus(Duration.ofDays(9)), dirty = now.minus(Duration.ofDays(4))))
         assertEquals(BackupNotice.NONE, notice(entries = 1, last = now.minus(Duration.ofDays(30)), dirty = null))
     }
+
+    @Test
+    fun `najpełniejsza kopia zostaje, choćby była najstarsza`() {
+        val full = DriveFileInfo("pelna", BackupKind.DZIENNA, now.minus(Duration.ofDays(90)), entryCount = 200)
+        val unknown = DriveFileInfo("bez-liczby", BackupKind.DZIENNA, now.minus(Duration.ofDays(91)), entryCount = null)
+        assertEquals(listOf("bez-liczby"), BackupPolicy.toDelete(files(BackupKind.DZIENNA, 10) + full + unknown))
+    }
+
+    @Test
+    fun `zmiana z datą w przyszłości to zepsuty zegar, więc ostrzega`() = assertTrue(BackupPolicy.isStale(now.plus(Duration.ofDays(400)), now))
 }

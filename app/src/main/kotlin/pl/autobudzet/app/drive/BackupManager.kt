@@ -25,6 +25,9 @@ sealed interface BackupResult {
 
     /** Nie ma wpisów albo nic się nie zmieniło od ostatniej kopii. */
     data object NothingToDo : BackupResult
+
+    /** Na żądanie, ale nic się nie zmieniło, a poprzednia kopia nadal jest na Dysku. */
+    data object UpToDate : BackupResult
     data object NeedsConsent : BackupResult
     data class Failed(val reason: String) : BackupResult
 }
@@ -43,6 +46,9 @@ sealed interface RestoreResult {
     data class Failed(val reason: String) : RestoreResult
 }
 
+/** Stan aplikacji zapisany w telefonie tuż przed odtworzeniem kopii. */
+data class LocalCopy(val name: String, val createdAt: Instant, val entryCount: Int)
+
 /** Kopie na Dysku: wysłanie ze sprawdzeniem, sprzątanie starych i odtwarzanie. */
 class BackupManager(
     private val token: suspend () -> AuthResult,
@@ -50,13 +56,14 @@ class BackupManager(
     private val api: DriveApi,
     private val repository: EntryRepository,
     private val settings: SettingsStore,
-    private val filesDir: File,
+    filesDir: File,
     private val appVersion: Int,
     private val now: () -> Instant = Instant::now,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     // Kopia z tła i kopia na żądanie nie mogą iść naraz
     private val mutex = Mutex()
+    private val safetyDir = File(filesDir, "przed-odtworzeniem")
 
     /** [force] robi kopię także wtedy, gdy nic się nie zmieniło; pustej aplikacji nie kopiuje nigdy. */
     suspend fun backup(kind: BackupKind, force: Boolean = false): BackupResult = mutex.withLock {
@@ -66,11 +73,15 @@ class BackupManager(
         if (snapshot.entries.isEmpty() || !needed && !force) return BackupResult.NothingToDo
         val at = now()
         val bytes = write(snapshot, at)
-        when (val result = onDrive { token -> send(token, name(kind, at), kind, bytes) }) {
+        val result = onDrive { token ->
+            // Kopia bez zmian zajęłaby miejsce starszej, więc powstaje tylko, gdy na Dysku nie ma żadnej
+            if (!needed && kind == BackupKind.DZIENNA && backups(token).isNotEmpty()) return@onDrive BackupResult.UpToDate
+            if (send(token, name(kind, at), kind, snapshot.entries.size, bytes)) BackupResult.Done else null
+        }
+        when (result) {
             is Answer.Ok -> {
-                if (!result.value) return BackupResult.Failed("Plik na Dysku różni się od wysłanego. Spróbuj ponownie.")
-                settings.markBackedUp(seenChange, at)
-                BackupResult.Done
+                if (result.value == BackupResult.Done) settings.markBackedUp(seenChange, at)
+                result.value ?: BackupResult.Failed("Plik na Dysku różni się od wysłanego. Spróbuj ponownie.")
             }
             Answer.NeedsConsent -> BackupResult.NeedsConsent
             is Answer.Failed -> BackupResult.Failed(result.reason)
@@ -90,37 +101,68 @@ class BackupManager(
             Answer.NeedsConsent -> return RestoreResult.NeedsConsent
             is Answer.Failed -> return RestoreResult.Failed(result.reason)
         }
-        val content = when (val result = BackupFormat.read(bytes)) {
-            is ReadResult.Ok -> result.content
-            is ReadResult.TooNew -> return RestoreResult.TooNew
-            ReadResult.Damaged -> return RestoreResult.Damaged
-        }
-        try {
-            repository.snapshot()?.let { current ->
-                withContext(Dispatchers.IO) { File(filesDir, SAFETY_FILE).writeBytes(write(current, now())) }
-            }
-            repository.replaceAll(Snapshot(content.car, content.categories, content.entries))
+        val (result, createdAt) = replaceWith(bytes)
+        if (result == RestoreResult.Done) settings.markBackedUp(settings.changeId, createdAt!!)
+        result
+    }
+
+    /** Stany sprzed ostatnich odtworzeń, od najnowszego. */
+    fun localCopies(): List<LocalCopy> = safetyDir.listFiles().orEmpty().sortedByDescending { it.name }.mapNotNull { file ->
+        val content = (BackupFormat.read(file.readBytes()) as? ReadResult.Ok)?.content
+        content?.let { LocalCopy(file.name, it.createdAt, it.entries.size) }
+    }
+
+    /** Przywraca stan sprzed odtworzenia. Nie ma go na Dysku, więc czeka na nową kopię. */
+    suspend fun restoreLocal(name: String): RestoreResult = mutex.withLock {
+        val bytes = try {
+            withContext(Dispatchers.IO) { File(safetyDir, name).readBytes() }
         } catch (_: IOException) {
-            return RestoreResult.Failed("Za mało miejsca w telefonie.")
-        } catch (_: SQLException) {
-            // Kopia wewnętrznie niespójna; baza wróciła do poprzedniego stanu
             return RestoreResult.Damaged
         }
-        settings.markBackedUp(settings.changeId, content.createdAt)
-        RestoreResult.Done
+        replaceWith(bytes).first
+    }
+
+    /** Zwraca wynik i chwilę, z której pochodzą odtworzone dane. */
+    private suspend fun replaceWith(bytes: ByteArray): Pair<RestoreResult, Instant?> {
+        val content = when (val result = BackupFormat.read(bytes)) {
+            is ReadResult.Ok -> result.content
+            is ReadResult.TooNew -> return RestoreResult.TooNew to null
+            ReadResult.Damaged -> return RestoreResult.Damaged to null
+        }
+        try {
+            putAside()
+            repository.replaceAll(Snapshot(content.car, content.categories, content.entries))
+        } catch (_: IOException) {
+            return RestoreResult.Failed("Za mało miejsca w telefonie.") to null
+        } catch (_: SQLException) {
+            // Kopia wewnętrznie niespójna; baza wróciła do poprzedniego stanu
+            return RestoreResult.Damaged to null
+        }
+        return RestoreResult.Done to content.createdAt
+    }
+
+    /** Odkłada obecne wpisy do pliku w telefonie; zostaje pięć ostatnich. */
+    private suspend fun putAside() {
+        val current = repository.snapshot()?.takeIf { it.entries.isNotEmpty() } ?: return
+        withContext(Dispatchers.IO) {
+            safetyDir.mkdirs()
+            val last = safetyDir.list().orEmpty().mapNotNull { it.substringBefore('.').toIntOrNull() }.maxOrNull() ?: 0
+            File(safetyDir, "%06d.json".format(last + 1)).writeBytes(write(current, now()))
+            safetyDir.listFiles().orEmpty().sortedByDescending { it.name }.drop(SAFETY_COPIES).forEach { it.delete() }
+        }
     }
 
     /** False, gdy plik po drugiej stronie nie jest identyczny. Stare kopie usuwa dopiero po sprawdzeniu nowej. */
-    private suspend fun send(token: String, name: String, kind: BackupKind, bytes: ByteArray): Boolean {
-        val file = api.upload(token, name, kind, bytes)
+    private suspend fun send(token: String, name: String, kind: BackupKind, entryCount: Int, bytes: ByteArray): Boolean {
+        val file = api.upload(token, name, kind, entryCount, bytes)
         if (file.md5 != bytes.toByteString().md5().hex()) {
-            ignoringDriveErrors { api.delete(token, file.id) }
+            ignoringDriveErrors { api.trash(token, file.id) }
             return false
         }
         // Kopia już jest; nieudane sprzątanie dokończy następna
         ignoringDriveErrors {
-            val files = backups(token).map { DriveFileInfo(it.id, it.kind, it.createdAt) }
-            BackupPolicy.toDelete(files).forEach { api.delete(token, it) }
+            val files = backups(token).map { DriveFileInfo(it.id, it.kind, it.createdAt, it.entryCount) }
+            BackupPolicy.toDelete(files).forEach { api.trash(token, it) }
         }
         return true
     }
@@ -178,7 +220,7 @@ class BackupManager(
 
     private companion object {
         const val PREFIX = "autobudzet-"
-        const val SAFETY_FILE = "przed-odtworzeniem.json"
+        const val SAFETY_COPIES = 5
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
     }
 }

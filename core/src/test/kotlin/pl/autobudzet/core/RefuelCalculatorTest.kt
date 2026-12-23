@@ -7,8 +7,7 @@ import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
 
 class RefuelCalculatorTest {
-    private fun complete(price: Long?, amount: Long?, volume: Long?, vararg edited: RefuelField) =
-        RefuelCalculator.complete(RefuelValues(price, amount, volume, null), edited.toList())
+    private fun complete(price: Long?, amount: Long?, volume: Long?) = RefuelCalculator.complete(RefuelValues(price, amount, volume, null))
 
     @Test
     fun `litry z ceny i kwoty`() =
@@ -34,14 +33,12 @@ class RefuelCalculatorTest {
         assertEquals(RefuelValues(6080, null, null, null), complete(6080, null, null))
 
     @Test
-    fun `przy trzech wartościach przelicza edytowaną najdawniej, resztę zostawia`() {
-        // kwota poprawiona na końcu, litry najdawniej
-        assertEquals(RefuelValues(6000, 30000, 50000, VOLUME), complete(6000, 30000, 44100, VOLUME, PRICE, AMOUNT))
-        // litry i cena wpisane świeżo, więc zmienia się kwota
-        assertEquals(RefuelValues(6000, 24000, 40000, AMOUNT), complete(6000, 30000, 40000, AMOUNT, PRICE, VOLUME))
-    }
+    fun `trzy wpisane wartości zostają bez zmian, nawet gdy do siebie nie pasują`() =
+        assertEquals(RefuelValues(6080, 26000, 44100, null), complete(6080, 26000, 44100))
 
     @Test
-    fun `wartość nigdy nieedytowana jest najdawniejsza`() =
-        assertEquals(RefuelValues(6000, 30000, 50000, VOLUME), complete(6000, 30000, 44100, PRICE, AMOUNT))
+    fun `mówi, ile wyszłoby z ceny i litrów, gdy kwota jest inna`() {
+        assertEquals(26813L, RefuelCalculator.differentAmount(6080, 26000, 44100))
+        assertEquals("zaokrąglenie dystrybutora to nie różnica", null, RefuelCalculator.differentAmount(6080, 26810, 44100))
+    }
 }

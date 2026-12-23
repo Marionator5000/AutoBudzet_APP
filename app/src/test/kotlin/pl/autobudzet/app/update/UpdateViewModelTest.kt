@@ -34,6 +34,7 @@ class UpdateViewModelTest {
     private var file: File? = File("plik.apk")
     private var backup: BackupResult = BackupResult.Done
     private var backups = 0
+    private var formClosed = CompletableDeferred(Unit)
     private var downloadGate = CompletableDeferred(Unit)
     private val installer = object : ApkInstaller {
         var allowed = true
@@ -50,7 +51,7 @@ class UpdateViewModelTest {
     private val now = Instant.parse("2026-12-23T08:00:00Z")
 
     private fun viewModel() = UpdateViewModel(
-        check = { checks++; result }, backup = { backups++; backup }, download = { downloads++; downloadGate.await(); file }, installer, settings, now = { now },
+        check = { checks++; result }, backup = { backups++; backup }, download = { downloads++; downloadGate.await(); file }, waitForForm = { formClosed.await() }, installer, settings, now = { now },
     )
 
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -180,5 +181,15 @@ class UpdateViewModelTest {
         backup = BackupResult.Done
         model.update()
         assertEquals(UpdateState.Installing(release), model.state.value)
+    }
+
+    @Test fun `instalacja czeka, aż użytkownik skończy wpisywać`() {
+        formClosed = CompletableDeferred()
+        val model = viewModel()
+        model.checkIfDue()
+        model.update()
+        assertNull(installer.installed)
+        formClosed.complete(Unit)
+        assertEquals(file, installer.installed)
     }
 }

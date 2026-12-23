@@ -167,4 +167,19 @@ class EntryRepositoryTest {
         assertEquals("Moje auto", repo.car.first()!!.name)
         assertEquals(8, repo.categories.first().size)
     }
+
+    @Test fun `poprawienie paliwa auta poprawia też wcześniejsze tankowania`() = runBlocking {
+        repo.save(refuel)
+        repo.save(expense)
+        repo.saveCar(car.copy(fuel = FuelType.DIESEL))
+        assertEquals(listOf(FuelType.DIESEL), entries().filterIsInstance<Refuel>().map { it.fuel })
+    }
+
+    @Test fun `zmiana jest odnotowana także po zapisie do bazy`() = runBlocking {
+        val before = settings.changeId
+        repo.save(refuel)
+        // Kopia, która odczytała numer w trakcie zapisu, nie może uznać tej zmiany za skopiowaną
+        settings.markBackedUp(before + 1, now)
+        assertNotNull(settings.dirtySince)
+    }
 }

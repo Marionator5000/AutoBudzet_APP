@@ -29,6 +29,10 @@ fun EntryScreen(
     today: LocalDate = LocalDate.now(),
 ) {
     var kind by rememberSaveable { mutableStateOf(startKind) }
+    // Nowy wpis ma trzy formularze naraz; niezapisana treść w którymkolwiek liczy się przy wychodzeniu
+    val open = if (onDelete == null) EntryKind.entries.associateWith { model(it) } else mapOf(startKind to model(startKind))
+    val unsaved = open.mapValues { (_, form) -> form.unsaved.collectAsStateWithLifecycle().value }
+    var note by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val isNew = onDelete == null
     val title = if (isNew) "Nowy wpis" else kind.label
@@ -38,24 +42,37 @@ fun EntryScreen(
     }
 
     @Composable
-    fun form(ready: Boolean, changed: Boolean, problem: String?, save: EntrySaveState, onSave: () -> Unit, fields: @Composable () -> Unit) {
-        LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
+    fun form(ready: Boolean, problem: String?, save: EntrySaveState, onSave: () -> Unit, fields: @Composable () -> Unit) {
+        LaunchedEffect(save) {
+            if (save != EntrySaveState.Saved) return@LaunchedEffect
+            val unfinished = unsaved.entries.find { (other, dirty) -> other != kind && dirty }?.key
+            if (unfinished == null) {
+                onLeave()
+            } else {
+                note = "${kind.label} zapisany. Dokończ jeszcze ${unfinished.label.lowercase()}.".replace("Tankowanie zapisany", "Tankowanie zapisane")
+                open.getValue(kind).startAgain()
+                kind = unfinished
+            }
+        }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, changed, message, blocked = !ready || problem != null, onLeave, onSave, askDelete, header) { if (ready) fields() }
+        FormScaffold(title, unsaved.values.any { it }, message, blocked = !ready || problem != null, onLeave, onSave, askDelete, header) {
+            FieldNote(note, warning = null)
+            if (ready) fields()
+        }
     }
 
-    when (val model = model(kind)) {
+    when (val model = open.getValue(kind)) {
         is RefuelViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.changed, state.problem, state.save, model::save) { RefuelFields(state, today, model) }
+            form(state.ready, state.problem, state.save, model::save) { RefuelFields(state, today, model) }
         }
         is ExpenseViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.changed, state.problem, state.save, model::save) { ExpenseFields(state, today, model) }
+            form(state.ready, state.problem, state.save, model::save) { ExpenseFields(state, today, model) }
         }
         is ServiceViewModel -> {
             val state by model.state.collectAsStateWithLifecycle()
-            form(state.ready, state.changed, state.problem, state.save, model::save) { ServiceFields(state, today, model) }
+            form(state.ready, state.problem, state.save, model::save) { ServiceFields(state, today, model) }
         }
     }
     if (deleting && onDelete != null) {

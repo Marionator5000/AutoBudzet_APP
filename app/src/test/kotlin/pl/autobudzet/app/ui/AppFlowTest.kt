@@ -204,4 +204,49 @@ class AppFlowTest {
         tap("Odśwież")
         waitFor("Brak połączenia z internetem.")
     }
+
+    @Test fun `zapisanie wydatku nie gubi zaczętego tankowania`() {
+        setUpCar()
+        tap("Dodaj wpis")
+        type("Przebieg, km", "80100")
+        tap("Wydatek")
+        type("Kwota, zł", "35")
+        tap("Myjnia")
+        waitGone("Wybierz kategorię")
+        tap("Zapisz")
+        waitFor("Wydatek zapisany. Dokończ jeszcze tankowanie.")
+        waitFor("80100")
+        type("Cena za litr, zł", "6,00")
+        type("Kwota, zł", "240")
+        waitFor("Litry (policzone)")
+        tap("Zapisz")
+        waitFor("275,00 zł")
+    }
+
+    @Test fun `powrót z pustego wydatku pyta o zaczęte tankowanie`() {
+        setUpCar()
+        tap("Dodaj wpis")
+        type("Przebieg, km", "80100")
+        tap("Wydatek")
+        waitFor("Kategoria")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Odrzucić zmiany?")
+    }
+
+    @Test fun `cofnięcie usunięcia znika po przejściu na inny ekran`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00")
+        tap("240,00")
+        waitFor("80100")
+        tap("Usuń")
+        waitFor("Usunąć ten wpis?")
+        rule.onAllNodesWithText("Usuń")[1].performClick()
+        waitFor("Wpis usunięty")
+        tap("Więcej")
+        waitFor("Kategorie wydatków")
+        tap("Historia")
+        waitFor("0,00 zł")
+        waitGone("Wpis usunięty")
+    }
 }

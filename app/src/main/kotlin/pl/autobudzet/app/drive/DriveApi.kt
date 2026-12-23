@@ -20,7 +20,7 @@ import pl.autobudzet.core.BackupKind
 import java.io.IOException
 import java.time.Instant
 
-data class DriveFile(val id: String, val name: String, val kind: BackupKind, val createdAt: Instant, val md5: String)
+data class DriveFile(val id: String, val name: String, val kind: BackupKind, val createdAt: Instant, val md5: String, val entryCount: Int?)
 
 /** [code] to kod odpowiedzi Dysku albo null, gdy nie było odpowiedzi albo nie dało się jej odczytać. */
 class DriveException(val code: Int?, cause: Throwable? = null) :
@@ -31,12 +31,12 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun upload(token: String, name: String, kind: BackupKind, bytes: ByteArray): DriveFile {
+    suspend fun upload(token: String, name: String, kind: BackupKind, entryCount: Int, bytes: ByteArray): DriveFile {
         val folder = folderId(token)
         val metadata = buildJsonObject {
             put("name", name)
             putJsonArray("parents") { add(folder) }
-            putJsonObject("appProperties") { put("kind", kind.name) }
+            putJsonObject("appProperties") { put("kind", kind.name); put("entries", entryCount.toString()) }
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(metadata.toString().toRequestBody(jsonType))
@@ -69,8 +69,10 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     suspend fun download(token: String, id: String): ByteArray =
         call(token, Request.Builder().url(url("drive/v3/files/$id") { addQueryParameter("alt", "media") }))
 
-    suspend fun delete(token: String, id: String) {
-        call(token, Request.Builder().url(url("drive/v3/files/$id")).delete())
+    /** Do kosza na Dysku, skąd przez 30 dni można plik przywrócić. */
+    suspend fun trash(token: String, id: String) {
+        val body = buildJsonObject { put("trashed", true) }.toString().toRequestBody(jsonType)
+        call(token, Request.Builder().url(url("drive/v3/files/$id")).patch(body))
     }
 
     private suspend fun folderId(token: String): String {
@@ -128,7 +130,7 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
         fun toFile() = DriveFile(
             id, name,
             BackupKind.entries.find { it.name == appProperties["kind"] } ?: BackupKind.DZIENNA,
-            Instant.parse(createdTime), md5Checksum,
+            Instant.parse(createdTime), md5Checksum, appProperties["entries"]?.toIntOrNull(),
         )
     }
 

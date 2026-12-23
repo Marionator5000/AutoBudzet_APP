@@ -26,13 +26,14 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
     FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, big = true)
     FieldNote(state.odometerHint, state.odometerWarning)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(form, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
-        NumberField(form, RefuelField.AMOUNT, "Kwota, zł", on, Modifier.weight(1f))
+        NumberField(state, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
+        NumberField(state, RefuelField.AMOUNT, "Kwota, zł", on, Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(form, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
+        NumberField(state, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
     }
+    FieldNote(state.amountNote, warning = null)
     FieldBox("Stacja", form.station, on::setStation, placeholder = "opcjonalnie", last = true)
     Suggestions(state.stations.filter { it != form.station }.take(3), form.station, on::setStation)
     Column {
@@ -55,10 +56,11 @@ interface RefuelInput {
 }
 
 @Composable
-private fun NumberField(form: RefuelForm, field: RefuelField, label: String, on: RefuelInput, modifier: Modifier) {
-    val text = form.text(field)
+private fun NumberField(state: RefuelUiState, field: RefuelField, label: String, on: RefuelInput, modifier: Modifier) {
+    val text = state.form.text(field)
+    val computed = state.computed?.takeIf { it.field == field }?.text
     FieldBox(
-        if (form.computed == field) "$label (policzone)" else label, text, { on.set(field, it) }, modifier,
-        keyboard = KeyboardType.Decimal, error = text.isNotBlank() && form.value(field) == null,
+        if (computed != null) "$label (policzone)" else label, text, { on.set(field, it) }, modifier,
+        keyboard = KeyboardType.Decimal, computed = computed, error = text.isNotBlank() && state.form.value(field) == null,
     )
 }

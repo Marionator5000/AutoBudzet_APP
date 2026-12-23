@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.004
+
+- Kopia na Dysku Google: codziennie sama, na żądanie i przed każdą aktualizacją.
+- Odtwarzanie z kopii, także od razu po instalacji. Stan sprzed odtworzenia zostaje w telefonie.
+- Przypomnienie, gdy wpisy nie mają kopii.
+- Trzy wartości wpisane przy tankowaniu zostają bez zmian, np. przy rabacie na paragonie.
+- Aktualizacja nie przerywa wpisywania.
+
 ## 0.003
 
 - Historia wpisów z sumą miesiąca i spalaniem.

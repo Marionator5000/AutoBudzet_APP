@@ -58,6 +58,7 @@ class BackupViewModel(
         viewModelScope.launch {
             message.value = when (val result = backups.backup(BackupKind.DZIENNA, force = true)) {
                 BackupResult.Done -> "Kopia gotowa."
+                BackupResult.UpToDate -> "Nic się nie zmieniło, kopia jest aktualna."
                 BackupResult.NothingToDo -> "Nie ma jeszcze wpisów do skopiowania."
                 BackupResult.NeedsConsent -> "Połącz aplikację z Dyskiem Google, żeby robić kopie."
                 is BackupResult.Failed -> result.reason

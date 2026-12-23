@@ -69,6 +69,8 @@ fun FieldBox(
     modifier: Modifier = Modifier,
     keyboard: KeyboardType = KeyboardType.Text,
     placeholder: String = "",
+    /** Wartość policzona przez aplikację, pokazana w pustym polu; wpisanie czegokolwiek ją zastępuje. */
+    computed: String? = null,
     big: Boolean = false,
     error: Boolean = false,
     last: Boolean = false,
@@ -82,7 +84,7 @@ fun FieldBox(
         ),
         decorator = { input ->
             FieldFrame(label, big, error) {
-                if (value.isEmpty()) Text(placeholder, style = style, color = App.colors.secondary)
+                if (value.isEmpty()) Text(computed ?: placeholder, style = style, color = if (computed != null) App.colors.ink else App.colors.secondary)
                 input()
             }
         },

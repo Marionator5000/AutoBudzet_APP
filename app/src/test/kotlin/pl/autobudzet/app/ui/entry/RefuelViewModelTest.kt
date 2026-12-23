@@ -29,8 +29,8 @@ class RefuelViewModelTest : FormTest() {
     @Test fun `litry, dystans i spalanie liczą się same`() {
         val model = model().apply { fill() }
         val state = model.now()
-        assertEquals("44,10", state.form.volume)
-        assertEquals(VOLUME, state.form.computed)
+        assertEquals(Computed(VOLUME, "44,10"), state.computed)
+        assertEquals("wyliczona wartość nie udaje wpisanej", "", state.form.volume)
         assertEquals("Ostatnio 83 790 km, przejechane 530 km", state.odometerHint)
         // Dystans do spalania liczy się od poprzedniego pełnego baku: 84320 - 83681
         assertEquals("6,9", state.consumption)
@@ -50,22 +50,41 @@ class RefuelViewModelTest : FormTest() {
 
     @Test fun `można wpisać litry zamiast kwoty`() {
         val model = model().apply { state.await { it.ready }; set(PRICE, "6,08"); set(VOLUME, "44,1") }
-        assertEquals("268,13", model.now().form.amount)
-        assertEquals(AMOUNT, model.now().form.computed)
+        assertEquals(Computed(AMOUNT, "268,13"), model.now().computed)
     }
 
     @Test fun `poprawienie jednej wartości przelicza wyliczoną, nie wpisane`() {
         val model = model().apply { fill(); set(AMOUNT, "200") }
-        val form = model.now().form
-        assertEquals("6,08", form.price)
-        assertEquals("200", form.amount)
-        assertEquals("32,89", form.volume)
+        val state = model.now()
+        assertEquals("6,08", state.form.price)
+        assertEquals("200", state.form.amount)
+        assertEquals(Computed(VOLUME, "32,89"), state.computed)
     }
 
     @Test fun `wyczyszczenie pola czyści też wynik`() {
         val model = model().apply { fill(); set(AMOUNT, "") }
-        assertEquals("", model.now().form.volume)
+        assertNull(model.now().computed)
         assertFalse(model.now().canSave)
+    }
+
+    @Test fun `trzy wartości z paragonu z rabatem zapisują się bez zmian`() {
+        val model = model().apply { state.await { it.ready }; setOdometer("84320"); set(VOLUME, "44,10"); set(PRICE, "6,08"); set(AMOUNT, "260") }
+        val state = model.now()
+        assertNull(state.computed)
+        assertEquals("Cena razy litry daje 268,13 zł. Zapiszę kwotę, którą wpisano.", state.amountNote)
+        assertEquals("6,9", state.consumption)
+        model.save()
+        model.state.await { it.save == EntrySaveState.Saved }
+        val saved = entries().filterIsInstance<Refuel>().maxBy { it.id }
+        assertEquals(listOf(44100L, 6080L, 26000L), listOf(saved.volumeMl, saved.priceMilli, saved.amountGr))
+    }
+
+    @Test fun `wyczyszczenie jednej z trzech wartości znowu ją liczy`() {
+        val model = model().apply { fill(); set(VOLUME, "50") }
+        assertNull(model.now().computed)
+        model.set(VOLUME, "")
+        assertEquals(Computed(VOLUME, "44,10"), model.now().computed)
+        assertTrue(model.now().canSave)
     }
 
     @Test fun `niepełny bak nie pokazuje spalania`() {
@@ -126,7 +145,7 @@ class RefuelViewModelTest : FormTest() {
         model(saved).apply { fill(); setStation("Stacja A"); setFull(false); setDate(LocalDate.of(2026, 12, 20)) }.now()
         val restored = model(SavedStateHandle(saved.keys().associateWith { saved[it] })).state.await { it.ready }
         assertEquals("84320", restored.form.odometer)
-        assertEquals("44,10", restored.form.volume)
+        assertEquals(Computed(VOLUME, "44,10"), restored.computed)
         assertEquals("Stacja A", restored.form.station)
         assertEquals("2026-12-20", restored.form.date)
         assertFalse(restored.form.full)
@@ -152,10 +171,18 @@ class RefuelViewModelTest : FormTest() {
         assertNull(state.odometerWarning)
         assertFalse(state.changed)
         model.set(PRICE, "6,00")
-        assertEquals("43,59", model.now().form.volume)
+        assertEquals("poprawka ceny nie rusza litrów", "42,60", model.now().form.volume)
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
         assertEquals(7, entries().size)
-        assertEquals(6000L, (entries().single { it.id == 5L } as Refuel).priceMilli)
+        val saved = entries().single { it.id == 5L } as Refuel
+        assertEquals(listOf(6000L, 42600L, 26156L), listOf(saved.priceMilli, saved.volumeMl, saved.amountGr))
+    }
+
+    @Test fun `treść formularza zapisana przez inną wersję aplikacji nie wywraca jej przy starcie`() {
+        val older = SavedStateHandle(mapOf("formularz" to """{"date":"2026-12-20","odometer":"84320","computed":"VOLUME"}"""))
+        assertEquals("84320", model(older).state.await { it.ready }.form.odometer)
+        val broken = SavedStateHandle(mapOf("formularz" to "{"))
+        assertEquals("", model(broken).state.await { it.ready }.form.odometer)
     }
 }

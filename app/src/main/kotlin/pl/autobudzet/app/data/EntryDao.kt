@@ -32,7 +32,33 @@ abstract class EntryDao {
     abstract suspend fun categoryUses(id: Long): Int
 
     @Upsert
-    abstract suspend fun put(car: CarRow)
+    protected abstract suspend fun putCar(car: CarRow)
+
+    @Query("UPDATE entries SET fuel = :fuel WHERE carId = :carId AND fuel IS NOT NULL")
+    protected abstract suspend fun setFuel(carId: Long, fuel: String)
+
+    /** Auto ma jedno paliwo, więc poprawienie go dotyczy też wcześniejszych tankowań; inaczej spalanie by się rozjechało. */
+    @Transaction
+    open suspend fun save(car: CarRow) {
+        putCar(car)
+        setFuel(car.id, car.fuel)
+    }
+
+    @Transaction
+    open suspend fun snapshot(): Snapshot? {
+        val car = currentCar() ?: return null
+        return Snapshot(car.toCar(), currentCategories().map { it.toCategory() }, currentEntries().map { it.toEntry() })
+    }
+
+    @Query("SELECT * FROM cars ORDER BY id LIMIT 1")
+    protected abstract suspend fun currentCar(): CarRow?
+
+    @Query("SELECT * FROM categories ORDER BY id")
+    protected abstract suspend fun currentCategories(): List<CategoryRow>
+
+    @Transaction
+    @Query("SELECT * FROM entries")
+    protected abstract suspend fun currentEntries(): List<EntryWithItems>
 
     @Insert
     abstract suspend fun insert(category: CategoryRow): Long
@@ -78,7 +104,7 @@ abstract class EntryDao {
         clearEntries()
         clearCategories()
         clearCars()
-        put(snapshot.car.toRow())
+        putCar(snapshot.car.toRow())
         snapshot.categories.forEach { insert(it.toRow()) }
         snapshot.entries.forEach { save(it) }
     }

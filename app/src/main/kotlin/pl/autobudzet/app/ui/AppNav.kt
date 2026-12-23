@@ -3,12 +3,14 @@ package pl.autobudzet.app.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -67,6 +69,12 @@ fun AppNav(app: AutoBudzetApp) {
     }
     val nav = rememberNavController()
     val updates = viewModel { app.updateViewModel() }
+    LaunchedEffect(nav) {
+        nav.currentBackStackEntryFlow.collect { entry ->
+            app.formOpen.value = entry.destination.hasRoute<EntryRoute>() || entry.destination.hasRoute<CarRoute>()
+            if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
+        }
+    }
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
@@ -113,7 +121,7 @@ fun AppNav(app: AutoBudzetApp) {
             StartScreen(onNew = { nav.navigate(CarRoute(first = true)) }, onRestore = { nav.navigate(RestoreRoute) })
         }
         composable<RestoreRoute> {
-            RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
+            RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<CategoriesRoute> { CategoriesScreen(app.repository) { nav.popBackStack() } }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }

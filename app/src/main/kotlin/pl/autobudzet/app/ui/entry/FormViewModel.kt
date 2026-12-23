@@ -5,9 +5,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 enum class EntrySaveState { Editing, Saving, Saved, Failed }
@@ -25,13 +29,31 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
     protected val saving: StateFlow<EntrySaveState> = _saving
     val currentForm: F? get() = _form.value
 
+    /** Czy jest tu coś wpisanego, czego jeszcze nie zapisano. */
+    val unsaved: StateFlow<Boolean> = combine(_form, _saving) { form, saving ->
+        form != null && isChanged(form) && saving != EntrySaveState.Saved
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private var load: (suspend () -> F)? = null
+
     /** Wczytuje początkową treść, chyba że system właśnie odtworzył przerwany formularz. */
     protected fun start(load: suspend () -> F) {
+        this.load = load
         if (_form.value != null) return
+        loadForm(load)
+    }
+
+    /** Pusty formularz po zapisaniu, gdy użytkownik zostaje na ekranie wpisu. */
+    fun startAgain() {
+        _form.value = null
+        _saving.value = EntrySaveState.Editing
+        load?.let(::loadForm)
+    }
+
+    private fun loadForm(load: suspend () -> F) {
         viewModelScope.launch {
             val form = load()
             initial = form
-            saved[INITIAL] = Json.encodeToString(serializer, form)
+            saved[INITIAL] = json.encodeToString(serializer, form)
             put(form)
         }
     }
@@ -59,13 +81,19 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
     }
 
     private fun put(form: F) {
-        saved[FORM] = Json.encodeToString(serializer, form)
+        saved[FORM] = json.encodeToString(serializer, form)
         _form.value = form
     }
 
-    private fun restore(key: String): F? = saved.get<String>(key)?.let { Json.decodeFromString(serializer, it) }
+    /** Po aktualizacji treść mogła zapisać starsza wersja; czego nie da się odczytać, zaczyna się od nowa. */
+    private fun restore(key: String): F? = try {
+        saved.get<String>(key)?.let { json.decodeFromString(serializer, it) }
+    } catch (_: SerializationException) {
+        null
+    }
 
     private companion object {
+        val json = Json { ignoreUnknownKeys = true }
         const val FORM = "formularz"
         const val INITIAL = "formularz-na-start"
     }

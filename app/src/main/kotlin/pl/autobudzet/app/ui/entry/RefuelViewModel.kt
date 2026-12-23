@@ -23,7 +23,7 @@ import pl.autobudzet.core.RefuelField.VOLUME
 import pl.autobudzet.core.RefuelValues
 import java.time.LocalDate
 
-/** Treść pól dokładnie tak, jak je widać. [computed] to pole wypełnione przez aplikację, [edited] to kolejność wpisywania. */
+/** Tylko to, co wpisał użytkownik. Wartość policzona przez aplikację nigdy tu nie trafia. */
 @Serializable
 data class RefuelForm(
     val date: String,
@@ -34,8 +34,6 @@ data class RefuelForm(
     val station: String = "",
     val full: Boolean = true,
     val missedPrevious: Boolean = false,
-    val computed: RefuelField? = null,
-    val edited: List<RefuelField> = emptyList(),
 ) {
     fun text(field: RefuelField) = when (field) {
         PRICE -> price
@@ -50,7 +48,17 @@ data class RefuelForm(
     }
 
     fun value(field: RefuelField) = Numbers.parse(text(field), if (field == AMOUNT) 2 else 3)
+
+    /** Trzy wartości razem z policzoną; niczego nie liczy, dopóki któraś wpisana jest nieczytelna. */
+    fun completed(): RefuelValues {
+        val typed = RefuelValues(value(PRICE), value(AMOUNT), value(VOLUME), null)
+        val unreadable = RefuelField.entries.any { text(it).isNotBlank() && value(it) == null }
+        return if (unreadable) typed else RefuelCalculator.complete(typed)
+    }
 }
+
+/** Trzecia wartość, której użytkownik nie musiał wpisywać. */
+data class Computed(val field: RefuelField, val text: String)
 
 data class RefuelUiState(
     val form: RefuelForm,
@@ -60,6 +68,9 @@ data class RefuelUiState(
     val odometerHint: String? = null,
     val odometerWarning: String? = null,
     val consumption: String = "–",
+    val computed: Computed? = null,
+    /** Gdy kwota z paragonu nie jest iloczynem ceny i litrów. */
+    val amountNote: String? = null,
     /** Czego brakuje do zapisania; null, gdy można zapisać. */
     val problem: String? = null,
     val stations: List<String> = emptyList(),
@@ -100,19 +111,7 @@ class RefuelViewModel(
 
     override fun setMissedPrevious(missed: Boolean) = edit { it.copy(missedPrevious = missed) }
 
-    /** Wpisanie jednej z trzech wartości przelicza tę, której użytkownik nie podał. */
-    override fun set(field: RefuelField, text: String) = edit { old ->
-        val typed = old.with(field, text).copy(edited = if (text.isBlank()) old.edited - field else old.edited - field + field)
-        val computed = old.computed.takeIf { it != field }
-        fun clearComputed() = (computed?.let { typed.with(it, "") } ?: typed).copy(computed = null)
-        if (typed.value(field) == null) return@edit clearComputed()
-        fun given(f: RefuelField) = if (f == computed) null else typed.value(f)
-        val result = RefuelCalculator.complete(RefuelValues(given(PRICE), given(AMOUNT), given(VOLUME), null), typed.edited)
-        when (val target = result.computed) {
-            null -> clearComputed()
-            else -> typed.with(target, result.text(target)).copy(computed = target, edited = typed.edited - target)
-        }
-    }
+    override fun set(field: RefuelField, text: String) = edit { it.with(field, text) }
 
     fun save() {
         val refuel = currentForm?.toRefuel(entryId ?: 0, car ?: return) ?: return
@@ -134,6 +133,8 @@ class RefuelViewModel(
             odometerHint = OdometerInput.hint(km, date, entryId, entries),
             odometerWarning = OdometerInput.warning(km, date, entryId, entries),
             consumption = consumption?.let { Numbers.consumption(it.mlPer100Km) } ?: "–",
+            computed = form.completed().run { computed?.let { Computed(it, text(it)) } },
+            amountNote = amountNote(form),
             problem = problem(form),
             stations = stations,
             save = saving,
@@ -142,18 +143,27 @@ class RefuelViewModel(
 
     private fun problem(form: RefuelForm): String? {
         OdometerInput.problem(form.odometer)?.let { return it }
-        val typed = RefuelField.entries.filter { it != form.computed && form.text(it).isNotBlank() }
+        val typed = RefuelField.entries.filter { form.text(it).isNotBlank() }
         typed.find { form.value(it) == null }?.let { return "Popraw liczbę w polu „${it.label}”" }
         if (typed.size < 2) return "Wpisz dwie wartości: cenę, kwotę albo litry"
-        if (RefuelField.entries.any { form.value(it) == null || form.value(it) == 0L }) return "Cena, kwota i litry muszą być większe od zera"
+        val (price, amount, volume) = form.completed()
+        if (listOf(price, amount, volume).any { it == null || it == 0L }) return "Cena, kwota i litry muszą być większe od zera"
         return null
+    }
+
+    private fun amountNote(form: RefuelForm): String? {
+        val expected = RefuelCalculator.differentAmount(
+            form.value(PRICE) ?: return null, form.value(AMOUNT) ?: return null, form.value(VOLUME) ?: return null,
+        ) ?: return null
+        return "Cena razy litry daje ${Numbers.money(expected)} zł. Zapiszę kwotę, którą wpisano."
     }
 
     private fun RefuelForm.toRefuel(id: Long, car: Car): Refuel? {
         if (problem(this) != null) return null
+        val (price, amount, volume) = completed()
         return Refuel(
             id = id, carId = car.id, date = LocalDate.parse(date), odometerKm = OdometerInput.parse(odometer)!!,
-            amountGr = value(AMOUNT)!!, priceMilli = value(PRICE)!!, volumeMl = value(VOLUME)!!,
+            amountGr = amount!!, priceMilli = price!!, volumeMl = volume!!,
             fuel = car.fuel, station = station.trim().ifEmpty { null }, full = full, missedPrevious = missedPrevious,
         )
     }
@@ -161,8 +171,6 @@ class RefuelViewModel(
     private fun Refuel.toForm() = RefuelForm(
         date = date.toString(), odometer = odometerKm.toString(), price = exact(priceMilli), amount = Numbers.money(amountGr),
         volume = exact(volumeMl), station = station.orEmpty(), full = full, missedPrevious = missedPrevious,
-        // Przy poprawianiu starego wpisu cena i kwota są pewniejsze niż litry
-        edited = listOf(VOLUME, PRICE, AMOUNT),
     )
 
     private fun RefuelValues.text(field: RefuelField) = when (field) {

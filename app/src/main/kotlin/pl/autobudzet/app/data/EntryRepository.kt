@@ -19,7 +19,7 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     val categories: Flow<List<Category>> = dao.categories().map { rows -> rows.map { it.toCategory() } }
     val entries: Flow<List<Entry>> = dao.entries().map { rows -> rows.map { it.toEntry() } }
 
-    suspend fun saveCar(car: Car) = changing { dao.put(car.toRow()) }
+    suspend fun saveCar(car: Car) = changing { dao.save(car.toRow()) }
 
     suspend fun save(entry: Entry): Long = changing { dao.save(entry) }
 
@@ -47,7 +47,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** False, gdy kategoria jest wbudowana albo używana. */
     suspend fun deleteCategory(id: Long): Boolean = dao.categoryUses(id) == 0 && changing { dao.deleteCategory(id) } > 0
 
-    suspend fun snapshot(): Snapshot? = car.first()?.let { Snapshot(it, categories.first(), entries.first()) }
+    /** Spójny stan z jednej chwili. */
+    suspend fun snapshot(): Snapshot? = dao.snapshot()
 
     /** Zastępuje wszystko albo, przy błędzie, nie zmienia niczego. */
     suspend fun replaceAll(snapshot: Snapshot) = changing { dao.replaceAll(snapshot) }
@@ -55,10 +56,13 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     private suspend fun isFree(name: String, exceptId: Long?): Boolean =
         name.isNotEmpty() && categories.first().none { it.id != exceptId && it.name.lowercase(POLISH) == name.lowercase(POLISH) }
 
-    /** Najpierw ślad, potem zmiana: po awarii w połowie kopia zrobi się niepotrzebnie, ale nigdy nie zostanie pominięta. */
+    /**
+     * Ślad przed zmianą i po niej. Pierwszy chroni przed awarią w połowie, drugi przed kopią, która odczytała
+     * numer zmiany, zanim zmiana trafiła do bazy.
+     */
     private suspend fun <T> changing(change: suspend () -> T): T {
         settings.markChanged(now())
-        return change()
+        return change().also { settings.markChanged(now()) }
     }
 
     private companion object {

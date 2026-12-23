@@ -38,6 +38,7 @@ class UpdateViewModel(
     private val check: suspend () -> CheckResult,
     private val backup: suspend () -> BackupResult,
     private val download: suspend (Release) -> File?,
+    private val waitForForm: suspend () -> Unit,
     private val installer: ApkInstaller,
     private val settings: SettingsStore,
     private val now: () -> Instant = Instant::now,
@@ -77,7 +78,7 @@ class UpdateViewModel(
         viewModelScope.launch {
             if (withBackup) {
                 val problem = when (val result = backup()) {
-                    BackupResult.Done, BackupResult.NothingToDo -> null
+                    BackupResult.Done, BackupResult.UpToDate, BackupResult.NothingToDo -> null
                     BackupResult.NeedsConsent -> "Dysk Google nie jest połączony."
                     is BackupResult.Failed -> result.reason
                 }
@@ -92,6 +93,8 @@ class UpdateViewModel(
                 _state.value = UpdateState.Failed(release, "Nie udało się pobrać aktualizacji. Sprawdź internet.")
                 return@launch
             }
+            // Instalacja zamyka aplikację, więc nie może przerwać wpisywania
+            waitForForm()
             _state.value = UpdateState.Installing(release)
             installer.install(apk)?.let { _state.value = UpdateState.Failed(release, it) }
         }

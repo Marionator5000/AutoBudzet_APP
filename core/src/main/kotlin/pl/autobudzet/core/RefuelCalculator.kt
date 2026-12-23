@@ -1,23 +1,21 @@
 package pl.autobudzet.core
 
+import kotlin.math.abs
+
 enum class RefuelField { PRICE, AMOUNT, VOLUME }
 
 /** [computed] mówi, którą wartość policzyła aplikacja; pozostałe są dokładnie takie, jak wpisał użytkownik. */
 data class RefuelValues(val priceMilli: Long?, val amountGr: Long?, val volumeMl: Long?, val computed: RefuelField?)
 
 object RefuelCalculator {
-    /**
-     * Liczy brakującą wartość z dwóch podanych. Gdy podane są wszystkie trzy, przelicza edytowaną najdawniej.
-     * [editedOrder] to pola w kolejności edycji, ostatnio zmienione na końcu.
-     */
-    fun complete(values: RefuelValues, editedOrder: List<RefuelField>): RefuelValues {
+    private const val ROUNDING_GR = 5
+
+    /** Liczy brakującą wartość z dwóch podanych. Trzech podanych nie zmienia, nawet gdy do siebie nie pasują. */
+    fun complete(values: RefuelValues): RefuelValues {
         val given = RefuelField.entries.filter { values[it] != null }
-        val target = when (given.size) {
-            2 -> RefuelField.entries.first { it !in given }
-            3 -> RefuelField.entries.minBy(editedOrder::lastIndexOf)
-            else -> return values.copy(computed = null)
-        }
-        if (given.any { it != target && values[it] == 0L }) return values.copy(computed = null)
+        if (given.size != 2) return values.copy(computed = null)
+        val target = RefuelField.entries.first { it !in given }
+        if (given.any { values[it] == 0L }) return values.copy(computed = null)
         val price = values.priceMilli ?: 0
         val amount = values.amountGr ?: 0
         val volume = values.volumeMl ?: 0
@@ -28,6 +26,10 @@ object RefuelCalculator {
             RefuelField.AMOUNT -> values.copy(amountGr = divide(price * volume, 10_000), computed = target)
         }
     }
+
+    /** Kwota wynikająca z ceny i litrów, jeśli wpisana różni się od niej bardziej niż o zaokrąglenia, np. przez rabat. */
+    fun differentAmount(priceMilli: Long, amountGr: Long, volumeMl: Long): Long? =
+        divide(priceMilli * volumeMl, 10_000).takeIf { abs(it - amountGr) > ROUNDING_GR }
 
     private operator fun RefuelValues.get(field: RefuelField) = when (field) {
         RefuelField.PRICE -> priceMilli

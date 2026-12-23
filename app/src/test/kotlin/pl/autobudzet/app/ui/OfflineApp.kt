@@ -34,7 +34,7 @@ class OfflineApp : AutoBudzetApp() {
     }
 
     override fun updateViewModel() = UpdateViewModel(
-        check = { release }, backup = { backups.backup(BackupKind.AKTUALIZACJA, force = true) }, download = { null },
+        check = { release }, backup = { backups.backup(BackupKind.AKTUALIZACJA, force = true) }, download = { null }, waitForForm = {},
         installer = object : ApkInstaller {
             override fun isAllowed() = true
             override suspend fun install(apk: File): String? = null

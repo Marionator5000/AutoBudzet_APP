@@ -4,6 +4,8 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import pl.autobudzet.app.data.AppDatabase
@@ -27,6 +29,8 @@ open class AutoBudzetApp : Application() {
     val repository by lazy { EntryRepository(openDatabase(), settings) }
     val trash by lazy { EntryTrash(repository, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
 
+    /** Czy na ekranie jest formularz z niezapisaną treścią. */
+    val formOpen = MutableStateFlow(false)
     val backups by lazy { createBackups() }
     private val driveAuth by lazy { DriveAuth(this) }
 
@@ -51,6 +55,7 @@ open class AutoBudzetApp : Application() {
             check = { checker.check(BuildConfig.VERSION_CODE) },
             backup = { backups.backup(BackupKind.AKTUALIZACJA, force = true) },
             download = { checker.download(it, cacheDir) },
+            waitForForm = { formOpen.first { open -> !open } },
             installer = UpdateInstaller(this),
             settings = settings,
         )

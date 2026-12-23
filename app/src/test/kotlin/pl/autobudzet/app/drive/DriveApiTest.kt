@@ -24,7 +24,7 @@ class DriveApiTest {
     @After fun stop() = drive.server.close()
 
     private fun upload(name: String = "kopia.json", kind: BackupKind = BackupKind.DZIENNA) =
-        runBlocking { api.upload("token", name, kind, "zażółć".toByteArray()) }
+        runBlocking { api.upload("token", name, kind, entryCount = 7, "zażółć".toByteArray()) }
 
     @Test fun `tworzy folder AutoBudżet_APP, gdy go nie ma`() {
         upload()
@@ -44,6 +44,7 @@ class DriveApiTest {
         assertEquals("kopia.json", file.name)
         assertEquals(BackupKind.AKTUALIZACJA, file.kind)
         assertEquals(drive.now, file.createdAt)
+        assertEquals(7, file.entryCount)
         assertEquals(FakeDrive.md5("zażółć".toByteArray()), file.md5)
     }
 
@@ -53,10 +54,10 @@ class DriveApiTest {
         assertEquals(listOf("k5", "k4", "k3", "k2", "k1"), runBlocking { api.list("token") }.map { it.name })
     }
 
-    @Test fun `pobiera i usuwa plik`() = runBlocking {
+    @Test fun `pobiera plik i przenosi go do kosza`() = runBlocking {
         val file = upload()
         assertArrayEquals("zażółć".toByteArray(), api.download("token", file.id))
-        api.delete("token", file.id)
+        api.trash("token", file.id)
         assertEquals(emptyList<DriveFile>(), api.list("token"))
     }
 

@@ -15,11 +15,12 @@ import java.time.Instant
 
 /** Dysk Google w pamięci: tyle API, ile używa aplikacja. */
 class FakeDrive : Dispatcher() {
-    class Stored(val id: String, val name: String, val parent: String?, val kind: String?, var bytes: ByteArray, val createdAt: Instant)
+    class Stored(val id: String, val name: String, val parent: String?, val kind: String?, var bytes: ByteArray, val createdAt: Instant, val entries: String? = null)
 
     val server = MockWebServer().also { it.dispatcher = this }
     val folders = mutableListOf<Stored>()
     val files = mutableListOf<Stored>()
+    val trashed = mutableListOf<Stored>()
     var now: Instant = Instant.parse("2026-12-23T08:00:00Z")
     var pageSize = 100
     var failWith: Int? = null
@@ -29,8 +30,8 @@ class FakeDrive : Dispatcher() {
     var onUpload: () -> Unit = {}
     private var nextId = 1
 
-    fun addFile(name: String, kind: String, createdAt: Instant, bytes: ByteArray = byteArrayOf()): Stored =
-        Stored("plik${nextId++}", name, null, kind, bytes, createdAt).also { files += it }
+    fun addFile(name: String, kind: String, createdAt: Instant, bytes: ByteArray = byteArrayOf(), entries: Int? = null): Stored =
+        Stored("plik${nextId++}", name, null, kind, bytes, createdAt, entries?.toString()).also { files += it }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (request.headers["Authorization"] != "Bearer token") return MockResponse(code = 401)
@@ -42,7 +43,13 @@ class FakeDrive : Dispatcher() {
             path == "/upload/drive/v3/files" && request.method == "POST" -> upload(request)
             path == "/drive/v3/files" && request.method == "POST" -> createFolder(request)
             path == "/drive/v3/files" -> list(request)
-            request.method == "DELETE" -> if (files.removeAll { it.id == id }) MockResponse(code = 204) else MockResponse(code = 404)
+            request.method == "PATCH" -> {
+                val file = files.find { it.id == id } ?: return MockResponse(code = 404)
+                check(json(request.body!!.utf8())["trashed"]!!.jsonPrimitive.content == "true")
+                files -= file
+                trashed += file
+                MockResponse(body = describe(file))
+            }
             request.url.queryParameter("alt") == "media" ->
                 files.find { it.id == id }?.let { MockResponse(body = String(it.bytes)) } ?: MockResponse(code = 404)
             else -> MockResponse(code = 400)
@@ -67,6 +74,7 @@ class FakeDrive : Dispatcher() {
             "plik${nextId++}", meta["name"]!!.jsonPrimitive.content,
             meta["parents"]!!.jsonArray.single().jsonPrimitive.content,
             meta["appProperties"]!!.jsonObject["kind"]!!.jsonPrimitive.content, bytes, now,
+            meta["appProperties"]!!.jsonObject["entries"]?.jsonPrimitive?.content,
         )
         files += file
         return MockResponse(body = describe(file))
@@ -85,7 +93,7 @@ class FakeDrive : Dispatcher() {
     }
 
     private fun describe(f: Stored) =
-        """{"id":"${f.id}","name":"${f.name}","createdTime":"${f.createdAt}","md5Checksum":"${md5(f.bytes)}","appProperties":{"kind":"${f.kind}"}}"""
+        """{"id":"${f.id}","name":"${f.name}","createdTime":"${f.createdAt}","md5Checksum":"${md5(f.bytes)}","appProperties":{"kind":"${f.kind}"${f.entries?.let { ""","entries":"$it"""" }.orEmpty()}}}"""
 
     private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 

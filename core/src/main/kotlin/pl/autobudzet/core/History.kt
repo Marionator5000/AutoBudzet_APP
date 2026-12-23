@@ -31,11 +31,9 @@ object History {
             1 -> names[0]
             2 -> "${names[0]} i ${names[1]}"
             3 -> "${names[0]}, ${names[1]} i ${names[2]}"
-            else -> "${names[0]}, ${names[1]} i ${others(names.size - 2)}"
+            else -> "${names[0]}, ${names[1]} i ${plural(names.size - 2, "inna", "inne", "innych")}"
         }
     }
-
-    private fun others(n: Int): String = if (n % 10 in 2..4 && n % 100 !in 12..14) "$n inne" else "$n innych"
 
     /** „Filtr” na „filtr”, ale skróty takie jak „VIN” zostają. */
     private fun lowerFirst(name: String): String =

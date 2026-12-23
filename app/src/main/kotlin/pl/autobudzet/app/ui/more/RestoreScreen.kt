@@ -23,11 +23,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupList
 import pl.autobudzet.app.drive.BackupManager
@@ -37,20 +40,29 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.BackupKind
+import pl.autobudzet.core.plural
+import java.time.Instant
+
+/** Kopia z Dysku albo stan sprzed odtworzenia, zapisany w telefonie ([local]). */
+data class RestoreChoice(val id: String, val createdAt: Instant, val entryCount: Int?, val note: String?, val local: Boolean)
 
 sealed interface RestoreState {
     /** Trwa szukanie kopii albo odtwarzanie. */
     data class Working(val text: String) : RestoreState
     data object NeedsConsent : RestoreState
-    data class Choose(val files: List<DriveFile>) : RestoreState
+    data class Choose(val files: List<RestoreChoice>) : RestoreState
 
     /** W aplikacji są już wpisy, więc zastąpienie wymaga potwierdzenia. */
-    data class Confirm(val file: DriveFile, val files: List<DriveFile>) : RestoreState
-    data class Problem(val text: String) : RestoreState
+    data class Confirm(val file: RestoreChoice, val files: List<RestoreChoice>, val newerChanges: Boolean) : RestoreState
+    data class Problem(val text: String, val local: List<RestoreChoice> = emptyList()) : RestoreState
     data object Done : RestoreState
 }
 
-class RestoreViewModel(private val backups: BackupManager, private val repository: EntryRepository) : ViewModel() {
+class RestoreViewModel(
+    private val backups: BackupManager,
+    private val repository: EntryRepository,
+    private val settings: SettingsStore,
+) : ViewModel() {
     private val _state = MutableStateFlow<RestoreState>(RestoreState.Working("Szukam kopii na Dysku…"))
     val state: StateFlow<RestoreState> = _state
 
@@ -61,18 +73,29 @@ class RestoreViewModel(private val backups: BackupManager, private val repositor
     fun load() {
         _state.value = RestoreState.Working("Szukam kopii na Dysku…")
         viewModelScope.launch {
+            val local = withContext(Dispatchers.IO) { backups.localCopies() }
+                .map { RestoreChoice(it.name, it.createdAt, it.entryCount, "Stan sprzed odtworzenia, z telefonu", local = true) }
             _state.value = when (val list = backups.list()) {
-                is BackupList.Ok -> if (list.files.isEmpty()) RestoreState.Problem("Na Dysku nie ma jeszcze żadnej kopii.") else RestoreState.Choose(list.files)
+                is BackupList.Ok ->
+                    if (list.files.isEmpty()) {
+                        RestoreState.Problem("Na Dysku nie ma jeszcze żadnej kopii.", local)
+                    } else {
+                        RestoreState.Choose(list.files.map { it.toChoice() } + local)
+                    }
                 BackupList.NeedsConsent -> RestoreState.NeedsConsent
-                is BackupList.Failed -> RestoreState.Problem(list.reason)
+                is BackupList.Failed -> RestoreState.Problem(list.reason, local)
             }
         }
     }
 
-    fun pick(file: DriveFile) {
-        val files = (_state.value as? RestoreState.Choose)?.files ?: return
+    fun pick(file: RestoreChoice) {
+        val files = when (val state = _state.value) {
+            is RestoreState.Choose -> state.files
+            is RestoreState.Problem -> state.local
+            else -> return
+        }
         viewModelScope.launch {
-            if (repository.entries.first().isEmpty()) restore(file) else _state.value = RestoreState.Confirm(file, files)
+            if (repository.entries.first().isEmpty()) restore(file) else _state.value = RestoreState.Confirm(file, files, settings.dirtySince != null)
         }
     }
 
@@ -85,9 +108,12 @@ class RestoreViewModel(private val backups: BackupManager, private val repositor
         _state.value = RestoreState.Choose((_state.value as? RestoreState.Confirm)?.files ?: return)
     }
 
-    private suspend fun restore(file: DriveFile) {
+    private fun DriveFile.toChoice() =
+        RestoreChoice(id, createdAt, entryCount, "Przed aktualizacją".takeIf { kind == BackupKind.AKTUALIZACJA }, local = false)
+
+    private suspend fun restore(file: RestoreChoice) {
         _state.value = RestoreState.Working("Odtwarzam wpisy…")
-        _state.value = when (val result = backups.restore(file.id)) {
+        _state.value = when (val result = if (file.local) backups.restoreLocal(file.id) else backups.restore(file.id)) {
             RestoreResult.Done -> RestoreState.Done
             RestoreResult.TooNew -> RestoreState.Problem("Ta kopia pochodzi z nowszej wersji. Zaktualizuj aplikację.")
             RestoreResult.Damaged -> RestoreState.Problem("Ta kopia jest uszkodzona. Wybierz inną. Twoje wpisy się nie zmieniły.")
@@ -116,6 +142,7 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
                 is RestoreState.Problem -> {
                     Message(now.text)
                     PillButton("Odśwież", model::load, Modifier.fillMaxWidth(), primary = false)
+                    if (now.local.isNotEmpty()) Files(now.local, model::pick)
                 }
                 is RestoreState.Choose -> Files(now.files, model::pick)
                 is RestoreState.Confirm -> Files(now.files) {}
@@ -126,14 +153,16 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
     (state as? RestoreState.Confirm)?.let {
         Question(
             "Zastąpić obecne wpisy?",
-            "Wszystko, co jest teraz w aplikacji, zniknie, a wróci stan z kopii: ${moment(it.file.createdAt)}.",
+            "Wróci stan z kopii: ${moment(it.file.createdAt)}. " +
+                (if (it.newerChanges) "Ostatnie zmiany nie mają jeszcze kopii na Dysku. " else "") +
+                "Obecne wpisy zostaną odłożone w telefonie i będzie można do nich wrócić z tej samej listy.",
             "Zastąp", "Anuluj", model::confirm, model::cancel,
         )
     }
 }
 
 @Composable
-private fun Files(files: List<DriveFile>, onPick: (DriveFile) -> Unit) {
+private fun Files(files: List<RestoreChoice>, onPick: (RestoreChoice) -> Unit) {
     Message("Wybierz kopię. Najnowsza jest na górze.")
     Column {
         files.forEach { file ->
@@ -141,7 +170,8 @@ private fun Files(files: List<DriveFile>, onPick: (DriveFile) -> Unit) {
                 Modifier.fillMaxWidth().clickable { onPick(file) }.heightIn(min = 68.dp).padding(vertical = 12.dp), Arrangement.spacedBy(3.dp),
             ) {
                 Text(moment(file.createdAt), color = App.colors.ink, fontSize = 22.sp)
-                if (file.kind == BackupKind.AKTUALIZACJA) Text("Przed aktualizacją", color = App.colors.secondary, fontSize = 14.sp)
+                val details = listOfNotNull(file.entryCount?.let { plural(it, "wpis", "wpisy", "wpisów") }, file.note).joinToString(", ")
+                if (details.isNotEmpty()) Text(details, color = App.colors.secondary, fontSize = 14.sp)
             }
             HorizontalDivider(color = App.colors.line)
         }

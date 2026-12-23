@@ -24,11 +24,13 @@ import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BackupKind
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.ReadResult
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,7 +44,7 @@ class BackupManagerTest {
     private val drive = FakeDrive()
     private var auth: AuthResult = AuthResult.Token("token")
     private val forgotten = mutableListOf<String>()
-    private val safety = File(context.filesDir, "przed-odtworzeniem.json")
+    private val safety = File(context.filesDir, "przed-odtworzeniem")
     private lateinit var manager: BackupManager
 
     @Before fun start() {
@@ -177,7 +179,7 @@ class BackupManagerTest {
         assertEquals(RestoreResult.Done, runBlocking { manager.restore(drive.files.single().id) })
         assertEquals(before, entries())
         assertEquals("Moje auto", runBlocking { repo.car.first() }!!.name)
-        val saved = (BackupFormat.read(safety.readBytes()) as ReadResult.Ok).content
+        val saved = (BackupFormat.read(safety.listFiles()!!.single().readBytes()) as ReadResult.Ok).content
         assertEquals("Inne", saved.car.name)
         assertEquals(6, saved.entries.size)
     }
@@ -209,6 +211,51 @@ class BackupManagerTest {
         drive.failWith = 500
         assertTrue(runBlocking { manager.restore(damaged.id) } is RestoreResult.Failed)
         assertEquals(before, entries())
-        assertFalse(safety.exists())
+        assertEquals(emptyList<LocalCopy>(), manager.localCopies())
+    }
+
+    @Test fun `stare kopie trafiają do kosza na Dysku, a nie znikają na zawsze`() {
+        fill()
+        oldBackups(10)
+        backup()
+        assertEquals(listOf("autobudzet-stara-10.json"), drive.trashed.map { it.name })
+    }
+
+    @Test fun `kopia na żądanie bez zmian nie zajmuje miejsca starszym`() {
+        fill()
+        backup()
+        repeat(12) { assertEquals(BackupResult.UpToDate, backup(force = true)) }
+        assertEquals(1, drive.files.size)
+        drive.files.clear()
+        assertEquals("kopie usunięte z Dysku robi od nowa", BackupResult.Done, backup(force = true))
+    }
+
+    @Test fun `świeża aplikacja nie wypycha pełnej historii`() {
+        drive.addFile("autobudzet-pelna.json", "DZIENNA", now.minus(Duration.ofDays(60)), entries = 200)
+        runBlocking { repo.saveCar(Car(1, "Nowe", FuelType.BENZYNA, 0)) }
+        repeat(12) { day ->
+            drive.now = now.plus(Duration.ofDays(day.toLong()))
+            runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 1), null, 100, 1, null)) }
+            assertEquals(BackupResult.Done, backup())
+        }
+        val list = runBlocking { manager.list() } as BackupList.Ok
+        assertEquals(200, list.files.last().entryCount)
+        assertEquals(12, list.files.first().entryCount)
+        assertEquals(11, list.files.size)
+    }
+
+    @Test fun `stan sprzed odtworzenia można odzyskać, także po kilku próbach`() {
+        fill()
+        backup()
+        runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 22), null, 777, 1, null)) }
+        val mine = entries()
+        val id = drive.files.single().id
+        runBlocking { manager.restore(id); manager.restore(id) }
+        assertEquals(8, entries().size)
+        val copies = manager.localCopies()
+        assertEquals(listOf(8, 9), copies.map { it.entryCount })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(copies.last().name) })
+        assertEquals(mine, entries())
+        assertNotNull("odzyskany stan czeka na nową kopię", settings.dirtySince)
     }
 }
