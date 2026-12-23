@@ -1,0 +1,94 @@
+package pl.autobudzet.core
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** Jak blisko jest termin; w [Reminder.notified] znaczy, o czym telefon już powiadomił. */
+enum class ReminderStage { NONE, EARLY, DUE }
+
+/** Ma datę, przebieg albo jedno i drugie; liczy się to, co nastąpi pierwsze. */
+data class Reminder(
+    val id: Long,
+    val carId: Long,
+    val name: String,
+    val date: LocalDate?,
+    val odometerKm: Int?,
+    val repeatMonths: Int?,
+    val repeatKm: Int?,
+    val notified: ReminderStage = ReminderStage.NONE,
+)
+
+/** Przewidywany przebieg i tempo w metrach na dzień; tempa nie ma, gdy danych jest za mało albo auto stało. */
+data class Mileage(val km: Int, val perDay: Int?)
+
+/** [daysLeft] jest puste, gdy nie wiadomo, kiedy auto dojedzie do przebiegu. [estimated] oznacza dni policzone z tempa jazdy. */
+data class ReminderStatus(
+    val reminder: Reminder,
+    val daysLeft: Int?,
+    val kmLeft: Int?,
+    val estimated: Boolean,
+    val stage: ReminderStage,
+    val overdue: Boolean,
+)
+
+private const val PACE_DAYS = 90L
+private const val SHORTEST_PACE_DAYS = 14
+private const val EARLY_DAYS = 7
+private const val EARLY_KM = 300
+private const val SAME_ANNIVERSARY_DAYS = 30L
+
+/** Ostatni odczyt powiększony o tempo z 90 dni przed nim. Null, gdy nie ma żadnego odczytu. */
+fun estimateMileage(entries: List<Entry>, today: LocalDate): Mileage? {
+    val readings = entries.filter { it.odometerKm != null }.sortedWith(entryOrder)
+    val last = readings.lastOrNull() ?: return null
+    val lastKm = last.odometerKm!!
+    val recent = readings.filter { it.date >= last.date.minusDays(PACE_DAYS) }
+    val days = days(recent.first().date, last.date)
+    // Spadek to nowy licznik, więc nie zmniejsza przejechanych kilometrów
+    val driven = recent.zipWithNext { a, b -> (b.odometerKm!! - a.odometerKm!!).coerceAtLeast(0) }.sum()
+    if (days < SHORTEST_PACE_DAYS || driven == 0) return Mileage(lastKm, null)
+    val perDay = (driven * 1000L / days).toInt()
+    return Mileage(lastKm + (perDay.toLong() * days(last.date, today).coerceAtLeast(0) / 1000).toInt(), perDay)
+}
+
+fun Reminder.status(mileage: Mileage?, today: LocalDate): ReminderStatus {
+    val byDate = date?.let { days(today, it) }
+    val kmLeft = if (odometerKm != null && mileage != null) odometerKm - mileage.km else null
+    val byKm = when {
+        kmLeft == null -> null
+        kmLeft <= 0 -> 0
+        mileage?.perDay == null -> null
+        else -> ((kmLeft * 1000L + mileage.perDay - 1) / mileage.perDay).toInt()
+    }
+    return ReminderStatus(
+        reminder = this,
+        daysLeft = listOfNotNull(byDate, byKm).minOrNull(),
+        kmLeft = kmLeft,
+        estimated = byKm != null && (byDate == null || byKm < byDate),
+        stage = when {
+            byDate != null && byDate <= 0 || kmLeft != null && kmLeft <= 0 -> ReminderStage.DUE
+            byDate != null && byDate <= EARLY_DAYS || kmLeft != null && kmLeft <= EARLY_KM -> ReminderStage.EARLY
+            else -> ReminderStage.NONE
+        },
+        overdue = byDate != null && byDate < 0 || kmLeft != null && kmLeft < 0,
+    )
+}
+
+fun sortReminders(list: List<ReminderStatus>): List<ReminderStatus> =
+    list.sortedWith(compareBy<ReminderStatus> { !it.overdue }.thenBy { it.daysLeft ?: Int.MAX_VALUE }.thenBy { it.kmLeft ?: Int.MAX_VALUE }.thenBy { it.reminder.name })
+
+/**
+ * Termin po zrobieniu; null, gdy się nie powtarza. Sama data, na przykład polisa, zachowuje swój dzień w roku.
+ * Gdy liczy się też przebieg albo termin był daleko, następny liczy się od dnia zrobienia.
+ */
+fun Reminder.next(doneOn: LocalDate, odometerKm: Int?): Reminder? {
+    if (repeatMonths == null && repeatKm == null) return null
+    val anniversary = date?.takeIf { repeatKm == null && this.odometerKm == null && doneOn in it.minusDays(SAME_ANNIVERSARY_DAYS)..it.plusDays(SAME_ANNIVERSARY_DAYS) }
+    return copy(
+        date = repeatMonths?.let { (anniversary ?: doneOn).plusMonths(it.toLong()) },
+        odometerKm = repeatKm?.let { (odometerKm ?: this.odometerKm)?.plus(it) },
+        notified = ReminderStage.NONE,
+    )
+}
+
+private fun days(from: LocalDate, to: LocalDate): Int = ChronoUnit.DAYS.between(from, to).toInt()
