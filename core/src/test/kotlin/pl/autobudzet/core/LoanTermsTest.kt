@@ -359,4 +359,37 @@ class LoanTermsTest {
         val once = lasting.loan.changeInstallment(eleventh, lasting = false, typedInterest = false, after)!!
         assertEquals(emptyList<Expense>() to after[10].items[1].amountGr, once.others to once.entry.items[1].amountGr)
     }
+
+    @Test
+    fun `przy oprocentowaniu ze starszej wersji zmieniona rata zachowuje odsetki, których formularz nie podał`() {
+        val history = oldPlan.divided((1..12).map { rata(it, 124500) })
+        // Tak wysyła ją ekran: cała nowa kwota i puste odsetki
+        fun sent(number: Int, gr: Long) = history[number - 1].let { it.copy(odometerKm = 84500, items = listOf(it.items[0].copy(amountGr = gr), it.items[1].copy(amountGr = 0))) }
+        for (lasting in listOf(true, false)) {
+            val loan = oldPlan.copy(amountGr = if (lasting) 119000 else 124500)
+            val number = if (lasting) 11 else 12
+            val before = if (lasting) history.dropLast(1) + rata(12, 119000) else history
+            val change = loan.changeInstallment(sent(number, 130000), lasting, typedInterest = false, before)!!
+            val interest = history[number - 1].items[1].amountGr
+            assertEquals("na stałe: $lasting", listOf(130000 - interest, interest) to 84500, change.entry.items.map { it.amountGr } to change.entry.odometerKm)
+        }
+        assertEquals("wpisane zero zostaje", 0L, oldPlan.changeInstallment(sent(12, 130000), lasting = false, typedInterest = true, history)!!.entry.items[1].amountGr)
+        val free = plan(124500).copy(added = 12)
+        assertEquals("a gdy oprocentowanie wynika z rat, odsetki liczą się same", history[11].items[1].amountGr, free.changeInstallment(sent(12, 130000), lasting = false, typedInterest = false, history)!!.entry.items[1].amountGr)
+    }
+
+    @Test
+    fun `nadpłata wpisana po czasie z za niską ratą z banku nie zostawia długu, a po usunięciu wyjątkowa rata ma dawne odsetki`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val loan = plan(124500).copy(added = 12)
+        val history = loan.divided((1..12).map { rata(it, 124500) })
+        val lower = loan.overpay(1000000, LocalDate.of(2026, 12, 5), history, today, 99000)
+        assertEquals(0L, lower.forecast.unpaidGr)
+        val once = loan.divided(history.dropLast(1) + rata(12, 130000))
+        val entry = loan.overpay(1000000, LocalDate.of(2026, 12, 5), once, today, 99437).entry.copy(id = 60)
+        val (with, divided) = loan.divideAgain(null, entry, once + entry)!!
+        val after = once.map { old -> divided.find { it.id == old.id } ?: old }
+        val undone = with.divideAgain(entry, null, after)!!
+        assertEquals(loan to once[11], undone.first to undone.second.single { it.id == 12L })
+    }
 }

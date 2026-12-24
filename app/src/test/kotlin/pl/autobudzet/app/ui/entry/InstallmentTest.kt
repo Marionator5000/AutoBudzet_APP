@@ -30,6 +30,7 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.PAYOFF
 import pl.autobudzet.core.due
 import pl.autobudzet.core.installment
+import pl.autobudzet.core.rateNano
 import pl.autobudzet.core.repaid
 
 /** Rata, której kwotę zmienił bank. */
@@ -106,6 +107,19 @@ class InstallmentTest : FormTest() {
         model.saveNow()
         assertEquals(listOf(86100L, 35000L), rates().last().items.map { it.amountGr })
         model(13).apply { setInterest("999999") }.now().let { assertEquals("Popraw odsetki: nie mogą być większe niż rata", it.problem) }
+    }
+
+    @Test fun `kredyt wpisany w starszej wersji - zmiana jednej raty nie gubi odsetek`() {
+        runBlocking { repo.save(stored().copy(credit = plan.credit!!.copy(rateNano = rateNano(6000000, 124500, 60))), january) }
+        val interest = rates().last().items[1].amountGr
+        val model = model(13)
+        model.setWhole("1300")
+        model.setLasting(false)
+        assertEquals("także na ekranie", interest, model.now().plan!!.interestGr)
+        model.saveNow()
+        assertEquals(listOf(130000 - interest, interest), rates().last().items.map { it.amountGr })
+        model(13).apply { setWhole("1310"); setLasting(true) }.saveNow()
+        assertEquals("na stałe też są odsetki", true, rates().last().items[1].amountGr > interest)
     }
 
     @Test fun `rata bez kwoty kredytu też przechodzi na następne`() {

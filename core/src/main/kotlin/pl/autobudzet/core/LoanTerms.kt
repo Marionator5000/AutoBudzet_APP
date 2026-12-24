@@ -117,9 +117,16 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     private fun lower(leftGr: Long, left: Int) {
         val amount = loweredGr!!
         loweredGr = null
-        if (!paidSince) return change(leftGr, amount, left)
+        if (!paidSince || !isEnough(leftGr, amount, left)) return change(leftGr, amount, left)
         planGr = amount
         shorten(leftGr)
+    }
+
+    /** Czy [count] takich rat spłaci dług przy obecnym oprocentowaniu. */
+    private fun isEnough(leftGr: Long, amountGr: Long, count: Int): Boolean {
+        var left = leftGr
+        repeat(count) { if (left > 0) left -= amountGr - (left * rateNano + NANO / 2) / NANO }
+        return left <= 0
     }
 
     private fun shorten(leftGr: Long) {

@@ -138,7 +138,8 @@ fun Loan.divideAgain(before: Entry?, after: Entry?, entries: List<Entry>): Pair<
     val until = dateOf(added)
     val loan = copy(credit = credit.copy(from = minOf(credit.from, creditStart(entries, until, creating = false))))
     val start = listOfNotNull(old?.date, new?.date).filter { it >= loan.credit!!.from }.minOrNull() ?: return null
-    return loan.lowered(old, new, entries) to loan.due(until, entries, divide = Divide.ALL, after = start).divided
+    val now = loan.lowered(old, new, entries)
+    return now to now.due(until, entries, divide = Divide.ALL, after = start).divided
 }
 
 /** Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią, a cofnięcie usunięcia niższą. Gdy była już jakaś niższa rata, nic się nie zmienia. */
@@ -201,11 +202,12 @@ fun Loan.changeInstallment(changed: Expense, lasting: Boolean, typedInterest: Bo
     // Nowe warunki wynikają z tego, co było przed tą ratą
     val earlier = entries.filter { it.date < old.date }
     val loan = if (lasting && future) copy(added = number - 1).agreed(amount, count, earlier).copy(added = added) else this
-    val moved = (listOf(changed) + if (lasting) following.map { it.withInstallment(amount) } else emptyList())
+    // Oprocentowanie ze starszej wersji jest jedno na cały kredyt, a dawne raty mogły mieć inne, więc ich podział zostaje, a w tej racie odsetki są jak dotąd
+    val keep = credit?.rateNano != null && loan.credit == credit
+    val edited = if (keep && !typedInterest) changed.copy(items = old.withInstallment(amount).items) else changed
+    val moved = listOf(edited) + if (lasting) following.map { it.withInstallment(amount) } else emptyList()
     val numbered = numbered(entries.replaced(moved.map { it.withInstallment(before) })).map { entry -> moved.find { it.id == entry.id }?.let { entry.withInstallment(amount) } ?: entry }
     val replaced = entries.replaced(moved).replaced(numbered)
-    // Oprocentowanie ze starszej wersji jest jedno na cały kredyt, a dawne raty mogły mieć inne, więc ich podział zostaje
-    val keep = credit?.rateNano != null && loan.credit == credit
     val divided = if (keep) emptyList() else loan.due(dateOf(added), replaced, divide = Divide.ALL, after = if (typedInterest) changed.date else changed.date.minusDays(1)).divided
     val after = replaced.replaced(divided)
     val stored = entries.associateBy { it.id }
