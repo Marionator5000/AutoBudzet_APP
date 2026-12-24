@@ -71,4 +71,4 @@ Nie pobiera danych z banku, nie liczy RRSO, nie obsługuje leasingu z wykupem an
 
 1. **0.016:** kilka aut i osobne kopie. Przebudowa bazy, więc najwięcej testów: przejście z obecnej wersji i wszystkie starsze kopie.
 2. **0.017:** dodawanie auta w trzech krokach, przebieg „teraz” jako punkt wyjścia dla terminów, zakup i podział rat.
-3. **0.018:** statystyki kilku aut.
+3. **0.018:** statystyki kilku aut, razem z jednym ubezpieczeniem (uwaga 25).

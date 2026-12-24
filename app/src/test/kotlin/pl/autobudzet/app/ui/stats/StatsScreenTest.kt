@@ -22,14 +22,20 @@ import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.actions
 import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
+import pl.autobudzet.app.ui.refuel
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Period
+import pl.autobudzet.core.Refuel
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -153,5 +159,98 @@ class StatsScreenTest : FormTest() {
     @Test fun `powiększona czcionka`() {
         open(model(), fontScale = 1.3f)
         rule.photo("statystyki-duza-czcionka")
+    }
+
+    private fun addSecond() = runBlocking {
+        val id = repo.saveCar(Car(0, "Drugie auto", FuelType.DIESEL, 150000, uid = "b"))
+        listOf(
+            refuel(101, LocalDate.of(2026, 9, 5), 150100, 50000, 31000, 6200), refuel(102, LocalDate.of(2026, 10, 9), 151100, 54000, 33480, 6200),
+            expense(103, LocalDate.of(2026, 12, 9), 12000, BuiltInCategories.CAR_WASH),
+        ).forEach { repo.save(if (it is Refuel) it.copy(carId = id, fuel = FuelType.DIESEL) else (it as Expense).copy(carId = id)) }
+        repo.select(1)
+        id
+    }
+
+    @Test fun `kilka aut - koszty się sumują, a spalanie i koszt kilometra zostają osobno`() {
+        val second = addSecond()
+        val model = model()
+        val start = model.await { it.cars.size == 2 }
+        assertEquals("domyślnie samo wybrane auto", listOf(true, false), start.cars.map { it.stats != null })
+        assertEquals(227243L to 1831, start.stats.totalGr to start.stats.km)
+        model.toggleCar(second)
+        val both = model.await { it.several }
+        assertEquals(227243L + 31000 + 33480 + 12000, both.stats.totalGr)
+        assertEquals("wspólnego spalania ani przebiegu nie ma", listOf(null, null, null), both.stats.run { listOf(km, mlPer100Km, grPerKm) })
+        assertEquals(listOf(1831, 1000), both.cars.map { it.stats!!.km })
+        assertEquals("5,4", both.cars[1].stats!!.mlPer100Km?.let(Numbers::consumption))
+        assertEquals("słupki aut dają razem cały słupek", both.stats.months.map { it.amountGr }, both.stats.months.indices.map { i -> both.cars.sumOf { it.stats!!.months[i].amountGr } })
+        assertEquals("kategorie też", both.stats.totalGr, both.stats.groups.sumOf { it.amountGr })
+        model.toggleCar(1)
+        assertEquals("samo drugie", 76480L to 1000, model.await { !it.several && it.cars[1].stats != null }.stats.run { totalGr to km })
+        model.toggleCar(second)
+        // Drugie dotknięcie widać w stanie, więc pierwsze na pewno już się wykonało
+        model.toggleCar(1)
+        assertEquals("ostatniego nie da się odznaczyć", listOf(true, true), model.await { it.cars[0].stats != null }.cars.map { it.stats != null })
+    }
+
+    @Test fun `zakres od pierwszego wpisu obejmuje też wcześniejsze wpisy dołączonego auta`() {
+        val second = addSecond()
+        val model = model()
+        model.setMode(StatsMode.RANGE)
+        model.setTo(LocalDate.of(2026, 12, 22))
+        assertEquals(LocalDate.of(2026, 10, 22), model.await { it.mode == StatsMode.RANGE && it.period.to == LocalDate.of(2026, 12, 22) }.period.from)
+        model.toggleCar(second)
+        assertEquals(LocalDate.of(2026, 9, 5) to 303723L, model.await { it.several }.run { period.from to stats.totalGr })
+    }
+
+    @Test fun `z zakupem koszt kilometra auta zgadza się z jego kwotą`() {
+        val second = addSecond()
+        runBlocking { repo.save(expense(104, LocalDate.of(2026, 9, 1), 2000000, BuiltInCategories.CAR_PRICE).copy(carId = second)) }
+        val model = model()
+        model.toggleCar(second)
+        model.await { it.several }
+        open(model)
+        rule.onNodeWithText("5,4 l/100 km · 0,76 zł/km · 1 000 km").assertIsDisplayed()
+        model.setWithPurchase(true)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("5,4 l/100 km · 20,76 zł/km z zakupem · 1 000 km").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("6,9 l/100 km · 1,24 zł/km · 1 831 km").assertIsDisplayed()
+    }
+
+    @Test fun `zaznaczenie przetrwa zamknięcie aplikacji, a po zmianie auta zaczyna od niego`() {
+        val second = addSecond()
+        val saved = SavedStateHandle()
+        val model = model(saved)
+        model.toggleCar(second)
+        model.await { it.several }
+        val restored = StatsViewModel(SavedStateHandle(saved.keys().associateWith { saved[it] }), repo) { today }
+        assertEquals(true, restored.await { true }.several)
+        repo.select(second)
+        assertEquals(listOf(false, true), restored.await { !it.several }.cars.map { it.stats != null })
+        repo.select(1)
+        assertEquals("dawne zaznaczenie nie wraca", listOf(true, false), restored.await { it.cars[0].stats != null }.cars.map { it.stats != null })
+    }
+
+    @Test fun `ekran kilku aut jak na makiecie`() {
+        addSecond()
+        val model = model()
+        model.await { it.cars.size == 2 }
+        open(model)
+        rule.onNodeWithText("Drugie auto").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("2 auta razem").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("3 037,23 zł").assertIsDisplayed()
+        rule.onNodeWithText("6,9 l/100 km · 1,24 zł/km · 1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("Koszty miesięczne, zł").performScrollTo()
+        rule.photo("statystyki-dwa-auta")
+        rule.onNodeWithText("Na co poszły pieniądze").performScrollTo().assertIsDisplayed()
+        assertEquals("wykresów spalania i ceny nie ma", 0, rule.onAllNodesWithText("Spalanie, l/100 km").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `ekran kilku aut przy dużej czcionce`() {
+        val second = addSecond()
+        val model = model()
+        model.toggleCar(second)
+        model.await { it.several }
+        open(model, fontScale = 1.3f)
+        rule.photo("statystyki-dwa-auta-duza-czcionka")
     }
 }

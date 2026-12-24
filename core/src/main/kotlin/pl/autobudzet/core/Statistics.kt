@@ -63,6 +63,11 @@ object Statistics {
         )
     }
 
+    /** Kilka aut naraz: sumują się tylko koszty. Przebieg, spalanie i koszt kilometra mają sens osobno dla każdego auta, więc tu są puste. */
+    fun together(entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate, withPurchase: Boolean = false): Stats =
+        build(entries, categories, period, today, withPurchase)
+            .copy(km = null, mlPer100Km = null, grPerKm = null, consumption = emptyList(), prices = emptyList(), grPerKmWithPurchase = null)
+
     private fun costs(entries: List<Entry>, categories: List<Category>): List<Cost> {
         val main = categories.associate { it.id to (it.parentId ?: it.id) }
         return entries.flatMap { entry ->

@@ -116,11 +116,16 @@ abstract class AppDatabase : RoomDatabase() {
                 val scopes = "CASE categoryId WHEN 3001 THEN 'OC, AC' WHEN 3002 THEN 'OC' WHEN 3003 THEN 'AC' WHEN 3004 THEN 'Assistance' ELSE 'NNW' END"
                 db.execSQL(
                     "UPDATE expense_items SET description = $scopes || CASE WHEN TRIM(COALESCE(description, '')) = '' " +
-                        "OR LOWER(TRIM(description)) IN ('oc i ac', 'oc/ac', 'oc', 'ac', 'assistance', 'nnw') THEN '' ELSE '; ' || TRIM(description) END " +
+                        "OR categoryId = CASE LOWER(TRIM(description)) WHEN 'oc i ac' THEN 3001 WHEN 'oc/ac' THEN 3001 WHEN 'oc' THEN 3002 WHEN 'ac' THEN 3003 " +
+                        "WHEN 'assistance' THEN 3004 WHEN 'nnw' THEN 3005 END THEN '' ELSE '; ' || TRIM(description) END " +
                         "WHERE categoryId BETWEEN 3001 AND 3005",
                 )
                 db.execSQL("UPDATE expense_items SET categoryId = 3001 WHERE categoryId BETWEEN 3002 AND 3005")
                 db.execSQL("DELETE FROM categories WHERE id BETWEEN 3002 AND 3005")
+                // Własna podkategoria o tej samej nazwie byłaby drugą taką samą na liście
+                val own = "SELECT id FROM categories WHERE builtIn = 0 AND parentId = 3000 AND LOWER(name) = 'ubezpieczenie'"
+                db.execSQL("UPDATE expense_items SET categoryId = 3001 WHERE categoryId IN ($own)")
+                db.execSQL("DELETE FROM categories WHERE id IN ($own)")
                 db.execSQL("UPDATE categories SET name = 'Ubezpieczenie' WHERE id = 3001")
             }
         }

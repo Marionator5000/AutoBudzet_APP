@@ -28,6 +28,7 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.OldInsurance
 import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.rateNano
@@ -169,11 +170,12 @@ class MigrationTest {
 
     @Test fun `wersja 7 - pięć podkategorii ubezpieczenia staje się jedną, a reszta bez zmian`() = runBlocking {
         val old = listOf(3001L to "OC i AC", 3002L to "OC", 3003L to "AC", 3004L to "Assistance", 3005L to "NNW", 3006L to "Badanie techniczne")
-        val items = listOf(3001L to null, 3002L to " PZU ", 3003L to "ac", 3004L to "", 3005L to "Warta; rata 1", 3006L to "OC")
+        val items = listOf(3001L to null, 3002L to " PZU ", 3003L to "ac", 3004L to "", 3005L to "Warta; rata 1", 3006L to "OC", 3001L to "OC", 3002L to "Oc", 9050L to "moje")
         createOld(7) {
             execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1')")
             execSQL("INSERT INTO categories VALUES (3000, 'Ubezpieczenie i formalności', 1, NULL)")
             old.forEach { (id, name) -> execSQL("INSERT INTO categories VALUES (?, ?, 1, 3000)", arrayOf<Any?>(id, name)) }
+            execSQL("INSERT INTO categories VALUES (9050, 'Ubezpieczenie', 0, 3000)")
             items.forEachIndexed { i, (id, text) ->
                 execSQL("INSERT INTO entries (id, carId, kind, date, amountGr) VALUES (${i + 1}, 1, 'WYDATEK', '2026-01-0${i + 1}', ${100 + i})")
                 execSQL("INSERT INTO expense_items VALUES (${i + 1}, 0, $id, ${100 + i}, ?)", arrayOf<Any?>(text))
@@ -182,9 +184,10 @@ class MigrationTest {
         val db = AppDatabase.open(context)
         val repo = EntryRepository(db, SettingsStore(context))
         val now = repo.entries.first().sortedBy { it.id }.map { (it as Expense).items.single() }
-        assertEquals(listOf("OC, AC", "OC; PZU", "AC", "Assistance", "NNW; Warta; rata 1", "OC"), now.map { it.description })
-        assertEquals(listOf(3001L, 3001L, 3001L, 3001L, 3001L, 3006L) to (100L..105L).toList(), now.map { it.categoryId } to now.map { it.amountGr })
-        assertEquals("dawnych podkategorii już nie ma", BuiltInCategories.all.toSet(), repo.categories.first().toSet())
+        assertEquals(listOf("OC, AC", "OC; PZU", "AC", "Assistance", "NNW; Warta; rata 1", "OC", "OC, AC; OC", "OC", "moje"), now.map { it.description })
+        assertEquals(listOf(3001L, 3001L, 3001L, 3001L, 3001L, 3006L, 3001L, 3001L, 3001L) to (100L..108L).toList(), now.map { it.categoryId } to now.map { it.amountGr })
+        assertEquals("baza robi to samo co odczyt dawnej kopii", items.dropLast(1).map { (id, text) -> OldInsurance.upgrade(ExpenseItem(id, 0, text)).run { categoryId to description } }, now.dropLast(1).map { it.categoryId to it.description })
+        assertEquals("dawnych podkategorii i drugiej o tej nazwie już nie ma", BuiltInCategories.all.toSet(), repo.categories.first().toSet())
         assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
         db.close()
     }

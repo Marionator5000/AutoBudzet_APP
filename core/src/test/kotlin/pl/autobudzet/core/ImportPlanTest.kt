@@ -78,9 +78,13 @@ class ImportPlanTest {
         assertEquals(3001L to "NNW; PZU", item("nnw", "PZU"))
         assertEquals(3001L to "OC, AC", item(null, null, main = "OC/AC"))
         assertEquals(3001L to "OC, Assistance; PZU", item("Ubezpieczenie", "OC, Assistance; PZU"))
+        assertEquals("jednopoziomowy plik", listOf(3001L to "OC", 3001L to "Assistance"), listOf(item(null, null, main = "OC"), item(null, null, main = "assistance")))
         assertEquals("zakresu nikt nie podał", 3001L to null, item("Ubezpieczenie", null))
         val before = plan(listOf(CsvRow(expense(0, "11-17", 5000, category = 0), listOf(CategoryPath("Ubezpieczenie i formalności", "OC")))), expense(8, "11-17", 5000, category = 3001, description = "OC"))
         assertEquals("ten sam wpis po obu stronach zmiany", Triple(0, 1, 0), before.counts())
+        val old = CsvRow(expense(0, "11-17", 5000, category = 0, description = "PZU"), listOf(CategoryPath("Ubezpieczenie i formalności", "OC")))
+        assertEquals("zakres uzupełniony po imporcie", Triple(0, 1, 0), plan(listOf(old), expense(8, "11-17", 5000, category = 3001, description = "OC, Assistance; PZU")).counts())
+        assertEquals("inna firma to inny wpis", Triple(1, 0, 1), plan(listOf(old), expense(8, "11-17", 5000, category = 3001, description = "OC; Warta")).counts())
     }
 
     @Test

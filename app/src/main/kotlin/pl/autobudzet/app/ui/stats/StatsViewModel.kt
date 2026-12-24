@@ -3,49 +3,74 @@ package pl.autobudzet.app.ui.stats
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Statistics
 import pl.autobudzet.core.Stats
-import java.time.LocalDate
-import java.time.YearMonth
 
 enum class StatsMode(val label: String) { MONTH("Miesiąc"), YEAR("Rok"), RANGE("Zakres") }
 
+/** Auto do zaznaczenia; [stats] ma tylko zaznaczone. */
+data class StatsCar(val id: Long, val name: String, val stats: Stats?)
+
+/** [stats] obejmuje wszystkie zaznaczone auta. [cars] jest puste, gdy auto jest jedno i nie ma czego zaznaczać. */
 data class StatsUiState(
     val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats, val withPurchase: Boolean = false,
-)
+    val cars: List<StatsCar> = emptyList(),
+) {
+    val several: Boolean get() = cars.count { it.stats != null } > 1
+}
 
 /** Wybrany okres przeżywa zamknięcie aplikacji przez system. */
 class StatsViewModel(
     private val saved: SavedStateHandle,
-    repository: EntryRepository,
+    private val repository: EntryRepository,
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
-    /** Bez [range] zakres obejmuje wszystko od pierwszego wpisu. */
-    private data class Selection(val mode: StatsMode, val month: YearMonth, val range: Period?, val withPurchase: Boolean)
+    /**
+     * Bez [from] zakres zaczyna się od pierwszego wpisu zaznaczonych aut, a bez [to] kończy dziś. [picked] to auta zaznaczone, gdy na górze było wybrane [pickedAt];
+     * po wybraniu innego auta statystyki zaczynają znowu od niego samego.
+     */
+    private data class Selection(
+        val mode: StatsMode, val month: YearMonth, val from: LocalDate?, val to: LocalDate?, val withPurchase: Boolean, val picked: Set<Long>, val pickedAt: Long?,
+    )
 
     private val selection = MutableStateFlow(
         Selection(
             mode = saved.get<String>(MODE)?.let(StatsMode::valueOf) ?: StatsMode.YEAR,
             month = saved.get<String>(MONTH)?.let(YearMonth::parse) ?: YearMonth.from(today()),
-            range = saved.get<String>(FROM)?.let { Period(LocalDate.parse(it), LocalDate.parse(saved.get<String>(TO))) },
+            from = saved.get<String>(FROM)?.let(LocalDate::parse),
+            to = saved.get<String>(TO)?.let(LocalDate::parse),
             withPurchase = saved.get<Boolean>(PURCHASE) ?: false,
+            picked = saved.get<LongArray>(CARS)?.toSet().orEmpty(),
+            pickedAt = saved.get<Long>(CARS_AT),
         ),
     )
 
     /** Null, dopóki baza nie odpowie. */
-    val state: StateFlow<StatsUiState?> = combine(repository.entries, repository.categories, selection) { entries, categories, selection ->
+    val state: StateFlow<StatsUiState?> = combine(
+        repository.cars, repository.car, repository.allEntries, repository.categories, selection,
+    ) { cars, current, all, categories, selection ->
+        val on = selection.cars(cars, current ?: return@combine null)
+        val byCar = all.groupBy { it.carId }
+        val entries = on.flatMap { byCar[it].orEmpty() }
         val period = selection.period(entries)
+        fun stats(carId: Long) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase)
         StatsUiState(
             mode = selection.mode,
             label = when (selection.mode) {
@@ -55,15 +80,35 @@ class StatsViewModel(
             },
             period = period,
             hasNext = selection.next() != selection,
-            stats = Statistics.build(entries, categories, period, today(), selection.withPurchase),
+            stats = if (on.size == 1) stats(on.single()) else Statistics.together(entries, categories, period, today(), selection.withPurchase),
             withPurchase = selection.withPurchase,
+            cars = if (cars.size == 1) emptyList() else cars.map { car -> StatsCar(car.id, car.name, if (car.id in on) stats(car.id) else null) },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        // Zaznaczenie zrobione przy innym aucie nie wraca, gdy znowu się na nie przejdzie
+        viewModelScope.launch {
+            repository.car.filterNotNull().collect { car -> if (selection.value.pickedAt.let { it != null && it != car.id }) select { copy(picked = emptySet(), pickedAt = null) } }
+        }
+    }
 
     fun setMode(mode: StatsMode) = select { copy(mode = mode) }
 
     /** Czy doliczać kategorię „Zakup i finansowanie”. */
     fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
+
+    /** Zaznacza albo odznacza auto; ostatniego zaznaczonego nie da się odznaczyć. */
+    fun toggleCar(id: Long) {
+        viewModelScope.launch {
+            val cars = repository.cars.first()
+            val current = repository.car.first() ?: return@launch
+            select {
+                val on = cars(cars, current)
+                copy(picked = if (id !in on) on + id else if (on.size > 1) on - id else on, pickedAt = current.id)
+            }
+        }
+    }
 
     fun previous() = select {
         when (mode) {
@@ -75,14 +120,18 @@ class StatsViewModel(
 
     fun next() = select { next() }
 
-    fun setFrom(date: LocalDate) = select { copy(range = ordered(date, range?.to ?: today())) }
+    fun setFrom(date: LocalDate) = select { copy(from = date) }
 
-    fun setTo(date: LocalDate) = select { copy(range = ordered(range?.from ?: state.value?.period?.from ?: date, date)) }
+    fun setTo(date: LocalDate) = select { copy(to = date) }
+
+    /** Zaznaczone auta, zawsze co najmniej jedno. */
+    private fun Selection.cars(all: List<Car>, current: Car): Set<Long> =
+        if (pickedAt == current.id) picked.intersect(all.map { it.id }.toSet()).ifEmpty { setOf(current.id) } else setOf(current.id)
 
     private fun Selection.period(entries: List<Entry>) = when (mode) {
         StatsMode.MONTH -> Period.month(month)
         StatsMode.YEAR -> Period.year(month.year)
-        StatsMode.RANGE -> range ?: ordered(entries.minOfOrNull { it.date } ?: today(), today())
+        StatsMode.RANGE -> ordered(from ?: entries.minOfOrNull { it.date } ?: today(), to ?: today())
     }
 
     /** Następny okres, ale nie dalej niż bieżący. */
@@ -101,9 +150,11 @@ class StatsViewModel(
         val new = selection.value.change()
         saved[MODE] = new.mode.name
         saved[MONTH] = new.month.toString()
-        saved[FROM] = new.range?.from?.toString()
-        saved[TO] = new.range?.to?.toString()
+        saved[FROM] = new.from?.toString()
+        saved[TO] = new.to?.toString()
         saved[PURCHASE] = new.withPurchase
+        saved[CARS] = new.picked.toLongArray()
+        saved[CARS_AT] = new.pickedAt
         selection.value = new
     }
 
@@ -113,5 +164,7 @@ class StatsViewModel(
         const val FROM = "from"
         const val TO = "to"
         const val PURCHASE = "purchase"
+        const val CARS = "cars"
+        const val CARS_AT = "cars-at"
     }
 }

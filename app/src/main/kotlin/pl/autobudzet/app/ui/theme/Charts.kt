@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -56,9 +57,15 @@ import pl.autobudzet.core.plural
 
 private val plotHeight = 104.dp
 
-/** Koszty miesięczne; słupek bieżącego miesiąca jest wyróżniony. */
+/** Część słupków należąca do jednego auta. */
+class MonthPart(val color: Color, val months: List<MonthCost>)
+
+/** Kolory aut na wykresach, po kolei; przy większej liczbie aut zaczynają się od nowa. */
+val carColors: List<Color> = listOf(Color(0xFFD01F3C), Color(0xFF0B5F96), Color(0xFFB06F00), Color(0xFF1F6B36), Color(0xFF5B3AA6))
+
+/** Koszty miesięczne; słupek bieżącego miesiąca jest wyróżniony. Z [parts] słupki dzielą się na auta, w ich kolorach. */
 @Composable
-fun MonthBars(months: List<MonthCost>, current: YearMonth) {
+fun MonthBars(months: List<MonthCost>, current: YearMonth, parts: List<MonthPart> = emptyList()) {
     val measurer = rememberTextMeasurer()
     val style = ChartText.current()
     val bar = App.colors.bar
@@ -80,7 +87,16 @@ fun MonthBars(months: List<MonthCost>, current: YearMonth) {
         months.forEachIndexed { i, month ->
             val middle = slot * (i + 0.5f)
             val height = plotHeight.toPx() * month.amountGr / max
-            if (month.amountGr > 0) column(middle - width / 2, base, width, height.coerceAtLeast(2.dp.toPx()), if (month.month == current) accent else bar)
+            if (month.amountGr > 0 && parts.isEmpty()) column(middle - width / 2, base, width, height.coerceAtLeast(2.dp.toPx()), if (month.month == current) accent else bar)
+            var bottom = base
+            val shown = parts.mapNotNull { part -> part.months.find { it.month == month.month }?.amountGr?.takeIf { it > 0 }?.let { part.color to it } }
+            shown.forEachIndexed { k, (color, amount) ->
+                val part = plotHeight.toPx() * amount / max
+                // Zaokrąglona jest tylko góra całego słupka
+                if (k == shown.lastIndex) column(middle - width / 2, bottom, width, part.coerceAtLeast(2.dp.toPx()), color)
+                else drawRect(color, Offset(middle - width / 2, bottom - part), Size(width, part))
+                bottom -= part
+            }
             if (i in valueLabels) label(measurer, Numbers.zloty(month.amountGr), middle, base - height - 4.dp.toPx() - lineHeight, style.value)
             if ((month.month.monthValue - 1) % step == 0) {
                 label(measurer, Dates.monthShort(month.month), middle, base + 6.dp.toPx(), style.axis)

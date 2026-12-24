@@ -52,6 +52,8 @@ abstract class FlowTest {
         waitGone("Wpisz cenę auta")
         tap("Zapisz auto")
         waitForPlus()
+        // Pasek u góry wczytuje się chwilę po ekranie
+        waitFor(name)
     }
 
     protected fun waitForPlus() =

@@ -62,11 +62,14 @@ private fun Entry.isSameAs(other: Entry, likeness: Likeness, categories: List<Ca
     return items.zip(other.items).all { (a, b) ->
         when (likeness) {
             Likeness.EXACT -> a.categoryId == b.categoryId && a.description == b.description
-            Likeness.SAME_MAIN -> mainId(a.categoryId, categories) == mainId(b.categoryId, categories) && !textsDiffer(a.description, b.description)
-            Likeness.POSSIBLE -> !categoriesDiffer(a.categoryId, b.categoryId, categories) && !textsDiffer(a.description, b.description)
+            Likeness.SAME_MAIN -> mainId(a.categoryId, categories) == mainId(b.categoryId, categories) && !textsDiffer(a.compared, b.compared)
+            Likeness.POSSIBLE -> !categoriesDiffer(a.categoryId, b.categoryId, categories) && !textsDiffer(a.compared, b.compared)
         }
     }
 }
+
+/** Zakres ubezpieczenia można doprecyzować tak samo jak kategorię, więc przy porównaniu liczy się tylko dopisek. */
+private val ExpenseItem.compared: String? get() = if (categoryId == BuiltInCategories.POLICY) Policy.of(description).note.ifEmpty { null } else description
 
 /** Opis mógł zostać uzupełniony o nazwę dawnej kategorii, więc wystarczy, że jeden zawiera się w drugim. */
 private fun textsDiffer(a: String?, b: String?) = a != null && b != null && !a.contains(b, ignoreCase = true) && !b.contains(a, ignoreCase = true)
@@ -82,9 +85,8 @@ private class CategoryNames(private val categories: List<Category>) {
 
     fun place(item: ExpenseItem, path: CategoryPath): ExpenseItem {
         val main = categories.find { it.parentId == null && it.name.equals(path.main, ignoreCase = true) }
-        // Dawny plik: „OC/AC” sprzed podziału na dwa poziomy albo jedna z pięciu podkategorii sprzed wersji 0.018
-        val old = if (main == null && path.sub == null && path.main.equals("OC/AC", ignoreCase = true)) BuiltInCategories.POLICY
-        else path.sub?.takeIf { main?.id == BuiltInCategories.INSURANCE }?.let(OldInsurance::idOf)
+        // Dawny plik: sama nazwa ubezpieczenia sprzed podziału na dwa poziomy albo jedna z pięciu podkategorii sprzed wersji 0.018
+        val old = (if (main == null && path.sub == null) path.main else path.sub?.takeIf { main?.id == BuiltInCategories.INSURANCE })?.let(OldInsurance::idOf)
         return if (old != null) OldInsurance.upgrade(item.copy(categoryId = old)) else item.copy(categoryId = idOf(path, main))
     }
 

@@ -20,7 +20,8 @@ class PolicyTest {
         fun upgrade(id: Long, description: String?) = OldInsurance.upgrade(ExpenseItem(id, 89000, description)).also { assertEquals(3001L to 89000L, it.categoryId to it.amountGr) }.description
         assertEquals(listOf("OC, AC", "OC", "AC", "Assistance", "NNW"), (3001L..3005L).map { upgrade(it, null) })
         assertEquals("OC; PZU, rata 1", upgrade(3002, " PZU, rata 1 "))
-        assertEquals("opis, który powtarzał nazwę", listOf("OC, AC", "OC"), listOf(upgrade(3001, "OC/AC"), upgrade(3002, "oc")))
+        assertEquals("opis, który powtarzał nazwę", listOf("OC, AC", "OC, AC", "OC"), listOf(upgrade(3001, "OC/AC"), upgrade(3001, "oc i ac"), upgrade(3002, " oc ")))
+        assertEquals("nazwa innego ubezpieczenia coś mówi, więc zostaje", listOf("OC, AC; OC", "OC, AC; NNW", "OC; AC"), listOf(upgrade(3001, "OC"), upgrade(3001, "NNW"), upgrade(3002, "AC")))
         val other = ExpenseItem(3006, 100, "OC")
         assertEquals("inne podkategorie bez zmian", other, OldInsurance.upgrade(other))
     }

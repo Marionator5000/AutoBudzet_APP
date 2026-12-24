@@ -20,7 +20,7 @@ data class Policy(val covers: Set<Cover> = emptySet(), val note: String = "") {
 }
 
 /** Do wersji 0.017 zamiast jednego „Ubezpieczenia” było pięć podkategorii. Migracja bazy robi w SQL dokładnie to samo. */
-internal object OldInsurance {
+object OldInsurance {
     private val covers = mapOf(
         BuiltInCategories.POLICY to setOf(Cover.OC, Cover.AC), 3002L to setOf(Cover.OC), 3003L to setOf(Cover.AC), 3004L to setOf(Cover.ASSISTANCE), 3005L to setOf(Cover.NNW),
     )
@@ -28,10 +28,10 @@ internal object OldInsurance {
 
     fun idOf(name: String): Long? = ids[name.trim().lowercase()]
 
-    /** Zamienia dawną podkategorię na zakres polisy. Opis, który tylko powtarzał jej nazwę, znika. */
+    /** Zamienia dawną podkategorię na zakres polisy. Opis znika tylko wtedy, gdy powtarzał jej własną nazwę; „OC” przy „OC i AC” coś mówi. */
     fun upgrade(item: ExpenseItem): ExpenseItem {
         val scope = covers[item.categoryId] ?: return item
-        val note = item.description.orEmpty().trim().takeIf { idOf(it) == null }.orEmpty()
+        val note = item.description.orEmpty().trim().takeIf { idOf(it) != item.categoryId }.orEmpty()
         return item.copy(categoryId = BuiltInCategories.POLICY, description = Policy(scope, note).text)
     }
 }

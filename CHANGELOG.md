@@ -5,6 +5,7 @@ Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wyd
 ## 0.018
 
 - Ubezpieczenie to jedna pozycja zamiast pięciu: zaznaczasz, co obejmuje (OC, AC, Assistance, NNW), i wpisujesz cenę za całość. Dotychczasowe wpisy, kopie i pliki CSV przechodzą same, bez zmiany kwot.
+- Statystyki kilku aut naraz: zaznacz auta na górze, a koszty się zsumują. Spalanie i koszt kilometra są osobno dla każdego auta, a słupki miesięcy mają ich kolory.
 
 ## 0.017
 

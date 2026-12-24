@@ -21,7 +21,12 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
     /** Od najczęściej, a przy remisie najpóźniej używanych. */
     private val known: List<Known> = used.filter { it.categoryId in byId }.groupBy { words(it.description) to it.categoryId }.entries
         .sortedWith(compareByDescending<Map.Entry<*, List<UsedCategory>>> { it.value.size }.thenByDescending { e -> e.value.maxOf { it.date } })
-        .map { (key, uses) -> Known(key.first.joinToString(" "), key.first, uses.maxBy { it.date }.description, key.second) }
+        .flatMap { (key, uses) ->
+            val last = uses.maxBy { it.date }.description
+            // Ubezpieczenie poznaje też po dopisku, na przykład po nazwie firmy
+            val note = if (key.second == BuiltInCategories.POLICY) words(Policy.of(last).note) else emptyList()
+            listOf(key.first, note).distinct().map { Known(it.joinToString(" "), it, last, key.second) }
+        }
         .filter { it.words.isNotEmpty() }
 
     private class Phrases(val category: Category, val phrases: List<List<String>>)
@@ -74,9 +79,8 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
         /** „polisa OC PZU” na „OC; polisa OC PZU”, a samo „polisa OC” na „OC”. */
         fun policy(text: String): String? {
             val typed = words(text)
-            val covers = COVERS.filterValues { stem -> typed.any { fits(it, stem) } }.keys
-            val known = KEYWORDS.getValue(BuiltInCategories.POLICY)
-            return Policy(covers, if (typed.all { word -> known.any { fits(word, it) } }) "" else text).text
+            val covers = COVERS.filterValues { stems -> stems.any { stem -> typed.any { fits(it, stem) } } }.keys
+            return Policy(covers, if (typed.all { word -> PLAIN.any { fits(word, it) } }) "" else text).text
         }
 
         /** Czy każde słowo tekstu jest już w nazwie kategorii. */
@@ -99,7 +103,10 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
             else -> word.startsWith(stem) || word.length >= 3 && stem.startsWith(word)
         }
 
-        private val COVERS = mapOf(Cover.OC to "oc", Cover.AC to "ac", Cover.ASSISTANCE to "assistan", Cover.NNW to "nnw")
+        private val COVERS = mapOf(Cover.OC to listOf("oc"), Cover.AC to listOf("ac", "autocasc"), Cover.ASSISTANCE to listOf("assistan", "holowan"), Cover.NNW to listOf("nnw"))
+
+        /** Słowa, które nic nie dodają do nazwy i zakresu ubezpieczenia; „holowanie” dodaje. */
+        private val PLAIN = listOf("ubezpiecz", "polis", "skladk", "oc", "ac", "autocasc", "assistan", "nnw")
 
         private val HINTS = mapOf(
             BuiltInCategories.INSPECTION to "Obowiązkowe, na stacji kontroli pojazdów", BuiltInCategories.SERVICE_CHECK to "Okresowy, u mechanika",
