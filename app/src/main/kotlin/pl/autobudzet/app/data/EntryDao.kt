@@ -12,6 +12,7 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
@@ -138,6 +139,31 @@ abstract class EntryDao {
         putCar(car)
         setFuel(car.id, car.fuel)
         return car.id
+    }
+
+    @Query("UPDATE cars SET formerSince = :since, stillRepaying = :repaying WHERE id = :id")
+    protected abstract suspend fun putFormer(id: Long, since: String?, repaying: Boolean?)
+
+    @Query("UPDATE reminders SET notified = 'NONE' WHERE carId = :carId")
+    protected abstract suspend fun forgetNotified(carId: Long)
+
+    /** Zmienia tylko te pola, żeby nie nadpisać poprawianych właśnie danych auta. Po powrocie auta o terminach trzeba przypomnieć od nowa. */
+    @Transaction
+    open suspend fun setFormer(id: Long, former: Former?) {
+        putFormer(id, former?.since?.toString(), former?.repaying)
+        if (former == null) forgetNotified(id)
+    }
+
+    @Query("DELETE FROM cars WHERE id = :id")
+    protected abstract suspend fun removeCar(id: Long)
+
+    /** Auto razem ze wszystkim, co do niego należy; wszystko albo nic. */
+    @Transaction
+    open suspend fun deleteCar(id: Long) {
+        clearReminders(id)
+        deleteLoan(id)
+        clearEntries(id)
+        removeCar(id)
     }
 
     /** Jedno auto ze wszystkim, co do niego należy; z własnych podkategorii tylko te, których używa. */

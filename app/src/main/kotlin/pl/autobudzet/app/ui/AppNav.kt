@@ -129,6 +129,8 @@ fun AppNav(app: AutoBudzetApp) {
             // Otwarty formularz może mieć niezapisaną treść, więc powiadomienie czeka, aż się zamknie
             app.formOpen.first { open -> !open }
             app.openFromNotification.value = null
+            // Powiadomienie mogło zostać po aucie, które już usunięto
+            if (app.repository.car.first() == null) return@collect
             // Powiadomienie pokazane przez wersję 0.015 nie ma numeru auta
             if (it.startsWith(Notifications.REMINDERS) || it == "terminy") {
                 it.removePrefix(Notifications.REMINDERS).toLongOrNull()?.let(pickCar)
@@ -234,7 +236,15 @@ fun AppNav(app: AutoBudzetApp) {
             if (id == 0L) {
                 NewCarScreen(viewModel { NewCarViewModel(createSavedStateHandle(), app.repository) }, onBack = { nav.popBackStack() }) { nav.startOver() }
             } else {
-                CarScreen(viewModel { CarViewModel(createSavedStateHandle(), app.repository, id) }, onBack = { nav.popBackStack() }) { nav.popBackStack() }
+                val scope = rememberCoroutineScope()
+                CarScreen(
+                    viewModel { CarViewModel(createSavedStateHandle(), app.repository, id, app.backups::keepBeforeDelete, Notifications(app)::hideReminder, Notifications(app)::hideInstallment) },
+                    onBack = { nav.popBackStack() }, onSaved = { nav.popBackStack() },
+                    onDeleted = {
+                        // Bez żadnego auta aplikacja zaczyna od początku
+                        scope.launch { if (app.repository.cars.first().isEmpty()) nav.navigate(StartRoute) { popUpTo(nav.graph.id) { inclusive = true } } else nav.startOver() }
+                    },
+                )
             }
         }
         composable<PurchaseRoute> {

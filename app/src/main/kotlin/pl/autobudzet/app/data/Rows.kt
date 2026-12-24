@@ -16,6 +16,7 @@ import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reading
@@ -43,6 +44,9 @@ data class CarRow(
     val priceGr: Long? = null,
     /** RRRR-MM-DD */
     val boughtOn: String? = null,
+    /** RRRR-MM-DD */
+    val formerSince: String? = null,
+    val stillRepaying: Boolean? = null,
 )
 
 @Entity(tableName = "categories")
@@ -125,11 +129,11 @@ private const val EXPENSE = "WYDATEK"
 
 fun CarRow.toCar() = Car(
     id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(nowDate)) },
-    priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) },
+    priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) }, formerSince?.let { Former(LocalDate.parse(it), stillRepaying ?: false) },
 )
 
 fun Car.toRow() = CarRow(
-    id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(),
+    id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying,
 )
 
 fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)

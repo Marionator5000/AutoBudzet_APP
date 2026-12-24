@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
@@ -189,6 +190,18 @@ class MigrationTest {
         assertEquals("baza robi to samo co odczyt dawnej kopii", items.dropLast(1).map { (id, text) -> OldInsurance.upgrade(ExpenseItem(id, 0, text)).run { categoryId to description } }, now.dropLast(1).map { it.categoryId to it.description })
         assertEquals("dawnych podkategorii i drugiej o tej nazwie już nie ma", BuiltInCategories.all.toSet(), repo.categories.first().toSet())
         assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
+        db.close()
+    }
+
+    @Test fun `wersja 8 przechodzi na obecną, a jej auta są nadal obecne`() = runBlocking {
+        createOld(8) {
+            execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid, priceGr, boughtOn) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1', 8500000, '2025-12-03')")
+            execSQL("INSERT INTO reminders VALUES (4, 1, 'OC/AC', '2027-10-27', NULL, 12, NULL, 'EARLY')")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        assertEquals(Car(1, "Moje auto", FuelType.BENZYNA, 80000, bought = Bought(8500000, LocalDate.of(2025, 12, 3))), repo.car.first())
+        assertEquals(1, repo.reminders.first().size)
         db.close()
     }
 

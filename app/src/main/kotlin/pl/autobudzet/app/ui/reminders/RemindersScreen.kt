@@ -48,6 +48,7 @@ import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.CategorySuggester
+import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Mileage
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.ReminderStage
@@ -58,14 +59,15 @@ import pl.autobudzet.core.sortReminders
 import pl.autobudzet.core.status
 import pl.autobudzet.core.whenText
 
-data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus>)
+/** [formerSince] jest wypełnione przy dawnym aucie, o którym aplikacja już nie przypomina. */
+data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus>, val formerSince: LocalDate? = null)
 
 class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = LocalDate::now) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<RemindersUiState?> = combine(repository.current, repository.reminders) { current, reminders ->
         val (car, entries) = current ?: return@combine null
         val mileage = currentMileage(car, entries, today())
-        RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, today()) }))
+        RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, today()) }), car.former?.since)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
@@ -76,6 +78,12 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
     TabScaffold(AppTab.REMINDERS, actions) {
         if (state != null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
+                state.formerSince?.let {
+                    Text(
+                        "To dawne auto, od ${Dates.full(it)}. O jego terminach już nie przypominam.", Modifier.padding(bottom = 16.dp),
+                        color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
+                    )
+                }
                 val nearest = state.list.firstOrNull()
                 if (nearest == null) {
                     Text(
@@ -83,7 +91,7 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
                         color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
                     )
                 } else {
-                    NotificationsOff(Modifier.padding(bottom = 14.dp))
+                    if (state.formerSince == null) NotificationsOff(Modifier.padding(bottom = 14.dp))
                     Nearest(nearest, { onOpen(nearest.reminder.id) }) { finishing = nearest.reminder.id }
                     state.list.drop(1).forEach { ReminderRow(it) { onOpen(it.reminder.id) } }
                 }

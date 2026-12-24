@@ -41,7 +41,7 @@ import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.lastKm
 
 /** Auto na pasku u góry i na liście; [km] to ostatni znany przebieg. */
-data class CarLine(val id: Long, val name: String, val km: Int, val details: String)
+data class CarLine(val id: Long, val name: String, val km: Int, val details: String, val former: Boolean = false)
 
 data class CarLines(val all: List<CarLine> = emptyList(), val selected: Long? = null) {
     val current: CarLine? get() = all.find { it.id == selected }
@@ -50,7 +50,8 @@ data class CarLines(val all: List<CarLine> = emptyList(), val selected: Long? = 
 /** [entries] to wpisy tego auta. */
 fun carLine(car: Car, entries: List<Entry>): CarLine = CarLine(
     car.id, car.name, lastKm(car, entries),
-    listOfNotNull(car.fuel.label, (car.bought?.date ?: entries.minOfOrNull { it.date })?.let { "od ${Dates.full(it)}" }).joinToString(", "),
+    listOfNotNull(car.fuel.label, (car.bought?.date ?: entries.minOfOrNull { it.date })?.let { "od ${Dates.full(it)}" + car.former?.let { " do ${Dates.full(it.since)}" }.orEmpty() }).joinToString(", "),
+    car.former != null,
 )
 
 class CarLinesViewModel(repository: EntryRepository) : ViewModel() {
@@ -67,7 +68,9 @@ fun CarPanel(cars: CarLines, onPick: (Long) -> Unit, onAdd: () -> Unit) {
         Modifier.fillMaxWidth().background(App.colors.background, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
     ) {
-        cars.all.forEach { car ->
+        val (former, owned) = cars.all.partition { it.former }
+        (owned + former).forEachIndexed { i, car ->
+            if (i == owned.size) Text("Dawne auta", Modifier.padding(top = 12.dp), color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             val on = car.id == cars.selected
             Row(
                 Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { onPick(car.id) }.heightIn(min = 74.dp).padding(vertical = 10.dp),

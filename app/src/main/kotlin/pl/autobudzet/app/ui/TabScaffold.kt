@@ -127,7 +127,7 @@ private fun CarBar(car: CarLine?, open: Boolean, onClick: () -> Unit) {
             )
             Icon(AppIcons.Forward, contentDescription = null, Modifier.size(15.dp).rotate(if (open) -90f else 90f), App.colors.secondary)
         }
-        if (car != null) Text("${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 14.sp, maxLines = 1)
+        if (car != null) Text(if (car.former) "dawne auto" else "${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 14.sp, maxLines = 1)
     }
 }
 

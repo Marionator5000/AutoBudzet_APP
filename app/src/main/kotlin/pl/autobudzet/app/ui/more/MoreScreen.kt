@@ -97,6 +97,7 @@ private fun updateText(state: UpdateState): String = when (state) {
 private fun loanText(purchase: PurchaseUiState?): String {
     val loan = purchase?.loan ?: return "Wpłaty, raty i ile zostało do spłaty"
     if (purchase.repaid?.leftGr == 0L) return "Kredyt spłacony"
+    if (purchase.stopped && loan.nextDate != null) return "Raty zatrzymane, bo to dawne auto"
     val next = loan.nextDate?.let { "następna ${Dates.full(it)}" } ?: "spłacone"
     return "${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}, $next"
 }

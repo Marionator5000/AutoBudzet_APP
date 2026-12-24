@@ -17,6 +17,7 @@ import pl.autobudzet.core.Category
 import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
@@ -31,6 +32,8 @@ data class Snapshot(val car: Car, val categories: List<Category>, val entries: L
 
 data class CarEntries(val car: Car, val entries: List<Entry>)
 
+private fun List<Car>.firstOwned() = find { it.former == null } ?: firstOrNull()
+
 /** [car], [current], [entries], [reminders] i [loan] dotyczą wybranego auta; kategorie są wspólne. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EntryRepository(db: AppDatabase, private val settings: SettingsStore, private val now: () -> Instant = Instant::now) {
@@ -42,8 +45,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Wpisy wszystkich aut. */
     val allEntries: Flow<List<Entry>> = dao.allEntries().map { rows -> rows.map { it.toEntry() } }
 
-    /** Wybrane auto; gdy żadnego nie wybrano, pierwsze. */
-    val car: Flow<Car?> = combine(cars, settings.changes) { cars, _ -> cars.find { it.id == settings.selectedCar } ?: cars.firstOrNull() }.distinctUntilChanged()
+    /** Wybrane auto; gdy żadnego nie wybrano, pierwsze z obecnych. */
+    val car: Flow<Car?> = combine(cars, settings.changes) { cars, _ -> cars.find { it.id == settings.selectedCar } ?: cars.firstOwned() }.distinctUntilChanged()
 
     /** Auto razem z jego wpisami, więc przy przełączaniu jedno nie wyprzedza drugiego. */
     val current: Flow<CarEntries?> = car.flatMapLatest { car -> if (car == null) flowOf(null) else entries(car.id).map { CarEntries(car, it) } }
@@ -82,6 +85,20 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
         val id = changing(setOf(car.uid), save)
         if (car.id == 0L) select(id)
         return id
+    }
+
+    /** Przenosi auto do dawnych albo z powrotem (null). Gdy było wybrane, wybiera obecne, jeśli jakieś jest. */
+    suspend fun setFormer(carId: Long, former: Former?) {
+        val shown = car.first()?.id == carId
+        changingCars(carId) { dao.setFormer(carId, former) }
+        if (former != null && shown) select(cars.first().find { it.former == null }?.id ?: carId)
+    }
+
+    /** Usuwa auto z telefonu razem z całą historią. Kopii nie rusza; obecny stan odkłada wcześniej ten, kto usuwa. */
+    suspend fun deleteCar(carId: Long) {
+        changingCars(carId) { dao.deleteCar(carId) }
+        // Numer może kiedyś dostać następne auto
+        if (settings.selectedCar == carId) select(cars.first().firstOwned()?.id ?: 0)
     }
 
     suspend fun save(entry: Entry): Long = changingCars(entry.carId) { dao.save(entry) }

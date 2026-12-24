@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import pl.autobudzet.core.BuiltInCategories
 
-@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class, LoanRow::class], version = 8)
+@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class, LoanRow::class], version = 9)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): EntryDao
 
@@ -130,9 +130,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Dawne auta; dotychczasowe są obecne. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("formerSince TEXT", "stillRepaying INTEGER").forEach { db.execSQL("ALTER TABLE `cars` ADD COLUMN $it") }
+            }
+        }
+
         // Bez fallbackToDestructiveMigration: brak przejścia między wersjami ma być błędem, a nie skasowaniem danych
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
     }
 }

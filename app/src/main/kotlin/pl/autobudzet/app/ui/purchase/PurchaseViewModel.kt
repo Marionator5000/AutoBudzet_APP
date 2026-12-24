@@ -17,13 +17,17 @@ import pl.autobudzet.core.purchase
 import pl.autobudzet.core.repaid
 
 /** [repaid] jest puste, dopóki nie podano kwoty kredytu. */
-data class PurchaseUiState(val purchase: Purchase, val loan: Loan?, val bought: Bought? = null, val repaid: Repaid? = null)
+data class PurchaseUiState(
+    val purchase: Purchase, val loan: Loan?, val bought: Bought? = null, val repaid: Repaid? = null,
+    /** Dawne auto, którego rat już nikt nie spłaca: plan zostaje, ale nowe nie dochodzą. */
+    val stopped: Boolean = false,
+)
 
 class PurchaseViewModel(private val repository: EntryRepository) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<PurchaseUiState?> = combine(repository.current, repository.categories, repository.loan) { current, categories, loan ->
         val (car, entries) = current ?: return@combine null
-        PurchaseUiState(purchase(entries, categories), loan, car.bought, loan?.repaid(entries))
+        PurchaseUiState(purchase(entries, categories), loan, car.bought, loan?.repaid(entries), car.former?.repaying == false)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun finish() {

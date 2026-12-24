@@ -65,6 +65,14 @@ class PurchaseScreenTest : FormTest() {
         rule.onNodeWithText("Kredyt spłacony w całości, raty już nie dochodzą").assertIsDisplayed()
     }
 
+    @Test fun `raty dawnego auta są zatrzymane, a to, co spłacono, zostaje`() {
+        rule.show {
+            val entries = divided.copy(added = 0).due(today, emptyList()).entries
+            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries), stopped = true), {}, {}, {}, {}, {}, {})
+        }
+        listOf("Raty zatrzymane", "To dawne auto, więc nowe raty nie dochodzą", "Do spłaty zostało 50 046,50 zł kredytu").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+    }
+
     @Test fun `spłacone raty`() {
         open(loan.copy(count = 12))
         rule.onNodeWithText("Raty spłacone").assertIsDisplayed()

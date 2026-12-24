@@ -32,6 +32,7 @@ import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
@@ -425,5 +426,58 @@ class EntryRepositoryTest {
         assertEquals(emptyList<Entry>(), repo.addDueInstallments(1, LocalDate.of(2026, 12, 23)))
         assertNull(state.dirtySince)
         assertEquals(1, repo.loan.first()!!.added)
+    }
+
+    @Test fun `dawne auto zachowuje wszystko i przestaje być wybierane, a cofnięcie przywraca je takie, jakie było`() = runBlocking {
+        val id = second()
+        repo.save(expense.copy(carId = id))
+        repo.save(loan.copy(carId = id, credit = credit), LocalDate.of(2026, 10, 1))
+        val reminder = repo.save(Reminder(0, id, "OC", LocalDate.of(2027, 1, 5), null, 12, null))
+        val before = repo.snapshot(id)!!
+        repo.markNotified(reminder, ReminderStage.DUE)
+        other.markBackedUp(other.changeId, now)
+        val former = Former(LocalDate.of(2026, 12, 20))
+        repo.setFormer(id, former)
+        assertEquals("wybrane jest teraz obecne auto", 1L, repo.carId())
+        assertEquals("także plan rat, kredyt i oprocentowanie", before.loan to before.entries, repo.snapshot(id)!!.run { loan to entries })
+        assertEquals(former, repo.snapshot(id)!!.car.former)
+        assertEquals("trafi do kopii", now, other.dirtySince)
+        assertNull(state.dirtySince)
+        repo.select(id)
+        assertEquals("nadal można je obejrzeć", id, repo.carId())
+        repo.setFormer(id, null)
+        assertEquals("po cofnięciu nic nie zginęło, a o terminach przypomni od nowa", before, repo.snapshot(id))
+    }
+
+    @Test fun `gdy auto przechodzi do dawnych, widać pierwsze z obecnych, a bez obecnych to samo`() = runBlocking {
+        val id = second()
+        settings.selectedCar = 0
+        assertEquals(1L, repo.carId())
+        repo.setFormer(1, Former(LocalDate.of(2026, 12, 21)))
+        assertEquals(id, repo.carId())
+        repo.setFormer(id, Former(LocalDate.of(2026, 12, 22), repaying = true))
+        assertEquals(id, repo.carId())
+        settings.selectedCar = 0
+        repo.setFormer(id, null)
+        assertEquals("bez wyboru pierwsze z obecnych", id, repo.carId())
+    }
+
+    @Test fun `usunięcie auta kasuje tylko jego dane, a wybrane zostaje inne`() = runBlocking {
+        repo.save(refuel)
+        repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null))
+        repo.save(loan, LocalDate.of(2026, 10, 1))
+        val first = repo.snapshot(1)
+        val id = second()
+        repo.save(expense.copy(carId = id))
+        repo.save(Reminder(0, id, "OC", LocalDate.of(2027, 1, 5), null, 12, null))
+        repo.save(loan.copy(carId = id), LocalDate.of(2026, 10, 1))
+        repo.deleteCar(id)
+        assertEquals("pierwsze auto jest nietknięte", first, repo.snapshot(1))
+        assertEquals(listOf(1L) to 1L, repo.cars.first().map { it.id } to repo.carId())
+        assertEquals(1, repo.allEntries.first().size)
+        assertEquals("nic nie zostało po usuniętym", listOf(0, 0, null), listOf(repo.entriesOf(id).size, repo.remindersOf(id).size, repo.snapshot(id)))
+        repo.deleteCar(1)
+        assertNull(repo.car.first())
+        assertEquals("następne auto nie dziedziczy niczego", emptyList<Entry>(), repo.saveCar(Car(0, "Nowe", FuelType.DIESEL, 5, uid = "c")).let { repo.entriesOf(it) })
     }
 }

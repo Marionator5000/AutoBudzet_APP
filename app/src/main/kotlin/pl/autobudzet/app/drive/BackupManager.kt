@@ -159,6 +159,9 @@ class BackupManager(
     /** Odkłada obecny stan aut przed importem z pliku; wraca się do niego jak po odtworzeniu. */
     suspend fun keepOnPhone(carIds: Set<Long>) = mutex.withLock { carIds.forEach { putAside(it) } }
 
+    /** To samo przed usunięciem auta, także pustego: jego danych nie ma już skąd wziąć. */
+    suspend fun keepBeforeDelete(carId: Long) = mutex.withLock { putAside(carId, evenEmpty = true) }
+
     private suspend fun replaceWith(contents: List<BackupContent>): RestoreResult {
         try {
             val uids = contents.map { it.car.uid }
@@ -180,8 +183,8 @@ class BackupManager(
     }
 
     /** Odkłada obecne wpisy auta do pliku w telefonie; zostaje pięć ostatnich stanów każdego auta. */
-    private suspend fun putAside(carId: Long) {
-        val current = repository.snapshot(carId)?.takeIf { it.hasData } ?: return
+    private suspend fun putAside(carId: Long, evenEmpty: Boolean = false) {
+        val current = repository.snapshot(carId)?.takeIf { it.hasData || evenEmpty } ?: return
         withContext(Dispatchers.IO) {
             safetyDir.mkdirs()
             val last = safetyDir.list().orEmpty().mapNotNull { it.substringBefore('.').substringBefore('-').toIntOrNull() }.maxOrNull() ?: 0

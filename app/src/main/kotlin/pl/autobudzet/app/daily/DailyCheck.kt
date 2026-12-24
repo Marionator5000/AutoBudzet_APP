@@ -50,7 +50,10 @@ class DailyCheck(
         cars.forEach { car ->
             // Przy jednym aucie nazwa niczego nie wyjaśnia
             val prefix = if (cars.size > 1) "${car.name}: " else ""
-            askForMileage(repository.addDueInstallments(car.id, today), prefix)
+            // Raty dawnego auta mogą trwać dalej, ale o przebieg i terminy nie ma już co pytać
+            val former = car.former
+            if (former == null || former.repaying) tellInstallments(repository.addDueInstallments(car.id, today), prefix, if (former != null) "Auto jest już dawne, a raty dochodzą dalej." else "Jaki jest teraz przebieg? Dotknij, żeby go wpisać.")
+            if (former != null) return@forEach
             val mileage = currentMileage(car, repository.entriesOf(car.id), today)
             repository.remindersOf(car.id).map { it.status(mileage, today) }.filter { it.stage > it.reminder.notified }.forEach { status ->
                 val reminder = status.reminder
@@ -63,11 +66,11 @@ class DailyCheck(
         settings.lastDailyCheck = today
     }
 
-    /** Po kilku ratach naraz pyta raz, przy ostatniej. */
-    private fun askForMileage(added: List<Entry>, prefix: String) {
+    /** Po kilku ratach naraz jest jedno powiadomienie, przy ostatniej. */
+    private fun tellInstallments(added: List<Entry>, prefix: String, text: String) {
         val last = added.lastOrNull() ?: return
         val total = "${Numbers.money(added.sumOf { it.amountGr })} zł"
         val title = if (added.size == 1) "Dodano ratę $total" else "Dodano ${plural(added.size, "ratę", "raty", "rat")}, razem $total"
-        val _ = notify(Notice(Notifications.INSTALLMENT_TAG, last.id.toInt(), title, prefix + "Jaki jest teraz przebieg? Dotknij, żeby go wpisać.", Notifications.ENTRY + last.id))
+        val _ = notify(Notice(Notifications.INSTALLMENT_TAG, last.id.toInt(), title, prefix + text, Notifications.ENTRY + last.id))
     }
 }

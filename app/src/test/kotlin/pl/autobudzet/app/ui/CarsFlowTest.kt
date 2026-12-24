@@ -3,6 +3,7 @@ package pl.autobudzet.app.ui
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +19,7 @@ import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
@@ -226,5 +228,83 @@ class CarsFlowTest : FlowTest() {
         tap("Zastąp")
         waitForPlus()
         assertEquals(listOf("Moje auto" to 8, "Drugie auto" to 2), runBlocking { app.repository.cars.first().map { it.name to app.repository.entriesOf(it.id).size } })
+    }
+
+    private fun openCarData(km: String) {
+        tap("Więcej")
+        waitFor("Dane auta")
+        tap("Dane auta")
+        waitFor(km)
+    }
+
+    private fun press(text: String) {
+        waitFor(text)
+        rule.onNodeWithText(text).performScrollTo().performClick()
+    }
+
+    @Test fun `sprzedane auto przechodzi do dawnych, zachowuje historię i może wrócić`() {
+        setUpCar()
+        addSecondCar()
+        addRefuel("150200", "300")
+        waitFor("300,00")
+        openCarData("150000")
+        press("Nie mam już tego auta")
+        waitFor("Auto przejdzie na liście do dawnych. Możesz to cofnąć w tym samym miejscu.")
+        assertEquals("bez rat nie pyta o raty", 0, rule.countText("Nadal spłacam raty"))
+        rule.photo("auto-dawne-pytanie")
+        rule.onAllNodesWithText("Zapisz").onLast().performClick()
+        waitFor("Mam je znowu")
+        rule.onNodeWithText("Usuń auto").performScrollTo()
+        rule.photo("auto-dawne")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("80 000 km")
+        rule.onNodeWithText("Moje auto").performClick()
+        waitFor("Dawne auta")
+        rule.photo("auta-lista-dawne")
+        rule.onNodeWithText("Drugie auto").performClick()
+        waitFor("dawne auto")
+        tap("Historia")
+        waitFor("300,00")
+        tap("Terminy")
+        waitFor("To dawne auto, od ${Dates.full(LocalDate.now())}. O jego terminach już nie przypominam.")
+        openCarData("150000")
+        press("Mam je znowu")
+        waitFor("Nie mam już tego auta")
+        assertEquals(null, runBlocking { app.repository.cars.first()[1].former })
+    }
+
+    @Test fun `usunięcie auta pyta, zostawia drugie, a po ostatnim aplikacja zaczyna od początku i można je odzyskać`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        addSecondCar()
+        openCarData("150000")
+        press("Usuń auto")
+        waitFor("Usunąć auto Drugie auto?")
+        waitFor("To auto nie ma jeszcze żadnych wpisów. Obecny stan odłożę w telefonie, a kopie na Dysku zostaną, więc auto wróci przez „Więcej” → „Odtwórz”.")
+        tap("Wróć")
+        waitGone("Usunąć auto Drugie auto?")
+        assertEquals(2, runBlocking { app.repository.cars.first().size })
+        press("Usuń auto")
+        waitFor("Usunąć auto Drugie auto?")
+        rule.onAllNodesWithText("Usuń auto").onLast().performClick()
+        waitFor("240,00")
+        waitFor("Moje auto")
+        assertEquals(1, runBlocking { app.repository.cars.first().size })
+
+        openCarData("80000")
+        press("Usuń auto")
+        waitFor("Z telefonu zniknie cała jego historia: 1 wpis. Obecny stan odłożę w telefonie, a kopie na Dysku zostaną, więc auto wróci przez „Więcej” → „Odtwórz”.")
+        rule.photo("auto-usun")
+        rule.onAllNodesWithText("Usuń auto").onLast().performClick()
+        waitFor("Zacznij od nowa")
+        app.openFromNotification.value = Notifications.ENTRY + 1
+        rule.waitForIdle()
+        assertEquals("powiadomienie po usuniętym aucie niczego nie otwiera", 1, rule.countText("Zacznij od nowa"))
+        tap("Odtwórz z kopii")
+        val copy = "1 wpis, Moje auto. Stan z telefonu, sprzed odtworzenia lub importu"
+        waitFor(copy)
+        tap(copy)
+        waitFor("240,00")
+        assertEquals(listOf("Moje auto"), runBlocking { app.repository.cars.first().map { it.name } })
     }
 }

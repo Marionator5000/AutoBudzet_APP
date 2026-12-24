@@ -36,6 +36,11 @@ Właściciel chce prowadzić kilka aut, każde z osobną historią i kopią, a k
 - CSV ma nową kolumnę `auto`. Starszy plik bez niej wczytuje się do wybranego auta.
 - Przebieg „teraz” jest punktem wyjścia dla terminów i podpowiedzi, dopóki nie ma nowszego wpisu.
 
+## Rozstanie z autem
+
+- **„Nie mam już tego auta”:** od wskazanego dnia to dawne auto. Jest na dole listy, a historia, statystyki, terminy i kopie zostają. O terminach nie przypomina. Raty przestają dochodzić, chyba że właściciel zaznaczy, że nadal je spłaca; ich plan, kredyt i oprocentowanie zostają. Można to cofnąć: nic nie ginie, pominięte raty dochodzą, a o terminach aplikacja przypomina od nowa.
+- **„Usuń auto”:** znika z telefonu ze wszystkim, co do niego należy. Najpierw pytanie, ile czego zniknie, potem odłożenie stanu w telefonie, także pustego auta; bez niego auto zostaje. Kopie na Dysku zostają, więc „Odtwórz wszystkie auta” przywróci też usunięte.
+
 ## Zakup
 
 - **Gotówka:** cena trafia do historii jako „Cena auta” w dniu zakupu.

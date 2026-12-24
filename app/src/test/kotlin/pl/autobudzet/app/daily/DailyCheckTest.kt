@@ -14,6 +14,7 @@ import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
@@ -90,6 +91,28 @@ class DailyCheckTest : FormTest() {
             repo.save(Reminder(0, id, "Olej", null, 150200, null, null))
         }
         assertEquals(listOf("Olej za 200 km|Drugie: 150 200 km"), check())
+    }
+
+    @Test fun `o dawnym aucie nie przypomina, a jego raty dochodzą tylko wtedy, gdy są dalej spłacane`() {
+        add(LocalDate.of(2026, 12, 24))
+        runBlocking { repo.save(Loan(1, 50000, YearMonth.of(2026, 12), day = 23, count = 5), LocalDate.of(2026, 12, 22)) }
+        val since = LocalDate.of(2026, 12, 20)
+        runBlocking { repo.setFormer(1, Former(since, repaying = true)) }
+        assertEquals(listOf("Dodano ratę 500,00 zł|Auto jest już dawne, a raty dochodzą dalej."), check())
+        assertEquals("termin nie jest uznany za pokazany", ReminderStage.NONE, stage())
+        runBlocking { repo.setFormer(1, Former(since)) }
+        assertEquals(emptyList<String>(), check(LocalDateTime.of(2027, 1, 24, 9, 0)))
+        runBlocking { repo.setFormer(1, null) }
+        assertEquals("po cofnięciu dochodzi pominięta rata i wraca przypomnienie", 2, check(LocalDateTime.of(2027, 1, 25, 9, 0)).size)
+    }
+
+    @Test fun `termin pokazany przed rozstaniem przypomni się znowu po powrocie auta`() {
+        add(LocalDate.of(2026, 12, 24))
+        assertEquals(1, check().size)
+        assertEquals(1, check(now.plusDays(1)).size)
+        assertEquals(ReminderStage.DUE, stage())
+        runBlocking { repo.setFormer(1, Former(LocalDate.of(2026, 12, 24))); repo.setFormer(1, null) }
+        assertEquals(listOf("Przegląd: 1 dzień po terminie|24.12.2026"), check(now.plusDays(1)))
     }
 
     @Test fun `wyłączone powiadomienia nie przepadają`() {

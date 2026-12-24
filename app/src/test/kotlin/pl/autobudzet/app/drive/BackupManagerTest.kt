@@ -410,4 +410,50 @@ class BackupManagerTest {
         assertEquals("raty da się odzyskać", RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().single { it.car == "b" }.name) })
         assertEquals(50000L, runBlocking { repo.loan.first() }!!.amountGr)
     }
+
+    private fun delete(id: Long) = runBlocking { manager.keepBeforeDelete(id); repo.deleteCar(id) }
+
+    @Test fun `usunięte auto wraca ze stanu odłożonego w telefonie i z kopii na Dysku, a jego kopii nikt nie kasuje`() {
+        fill()
+        val id = second()
+        backup()
+        runBlocking { repo.save(Expense(0, id, LocalDate.of(2026, 12, 2), null, listOf(ExpenseItem(3001, 200)))) }
+        delete(id)
+        repeat(12) { day ->
+            drive.now = now.plus(Duration.ofDays(day.toLong()))
+            runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 1), null, listOf(ExpenseItem(3001, 100)))) }
+            assertEquals(BackupResult.Done, backup())
+        }
+        assertEquals("także przy sprzątaniu starych kopii pierwszego auta", 1, drive.files.count { it.car == "b" })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().single().name) })
+        fun second() = runBlocking { repo.cars.first().single { it.uid == "b" } }
+        assertEquals("także zmiany, których nie było na Dysku", 2, runBlocking { repo.entriesOf(second().id).size })
+        delete(second().id)
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(drive.files.single { it.car == "b" }.id)) })
+        assertEquals(1, runBlocking { repo.entriesOf(second().id).size })
+        assertEquals("pierwsze auto przez cały czas bez zmian", 20, runBlocking { repo.entriesOf(1).size })
+    }
+
+    @Test fun `auto sprzed obsługi kilku aut też wraca po usunięciu, z kopii w telefonie i z dawnej kopii`() {
+        fill()
+        backup()
+        val old = drive.addFile("autobudzet-stara.json", "DZIENNA", now, drive.files.single().bytes)
+        val before = entries()
+        delete(1)
+        assertNull(runBlocking { repo.car.first() })
+        assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(manager.localCopies().single().name) })
+        assertEquals(before, entries())
+        delete(1)
+        assertEquals(RestoreResult.Done, runBlocking { manager.restore(listOf(old.id)) })
+        assertEquals(before to Car.FIRST, entries() to runBlocking { repo.car.first() }!!.uid)
+    }
+
+    @Test fun `dane pustego auta też są odkładane przed usunięciem`() {
+        val id = runBlocking { repo.saveCar(Car(0, "Puste", FuelType.DIESEL, 5, vin = "VIN0", uid = "b")) }
+        delete(id)
+        val copy = manager.localCopies().single()
+        assertEquals("Puste" to 0, copy.carName to copy.entryCount)
+        assertEquals(RestoreResult.Done, runBlocking { manager.restoreLocal(copy.name) })
+        assertEquals("VIN0", runBlocking { repo.car.first() }!!.vin)
+    }
 }

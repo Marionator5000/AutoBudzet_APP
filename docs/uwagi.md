@@ -31,6 +31,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 23 | Przy dodawaniu auta od razu jakie to auto, przebieg i zakup za gotówkę albo na raty | Trzy kroki. Wkład własny w złotych i procentach, każda rata dzielona na kredyt i odsetki | 5 | ✅ 0.017 |
 | 24 | Kilka aut naraz w raportach | Zaznaczanie aut w statystykach: koszty razem, spalanie i koszt kilometra osobno | 5 | ✅ 0.018 |
 | 25 | Zamiast OC i AC, OC, AC, Assistance i NNW jedna pozycja „Ubezpieczenie” | Zaznacza się, co polisa obejmuje, a cena jest jedna za całość. Dawne wpisy przechodzą same, kwoty się nie zmieniają | od razu po 0.017 | ✅ 0.018 |
+| 26 | Usuwanie auta i osobno: auta już nie mam, bo na przykład sprzedane | „Nie mam już tego auta” zachowuje historię, statystyki i kopie, wyłącza przypomnienia i da się cofnąć. „Usuń auto” kasuje dane z telefonu po pytaniu; stan zostaje odłożony, a kopie na Dysku nietknięte | od razu | ✅ 0.019 |
 
 ## Uwaga 10: kategorie
 

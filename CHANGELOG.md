@@ -2,6 +2,11 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.019
+
+- „Nie mam już tego auta” w „Danych auta”, na przykład po sprzedaży: auto przechodzi do dawnych, historia, statystyki i kopie zostają, a przypomnienia ustają. Raty zatrzymują się albo dochodzą dalej, jeśli są nadal spłacane. Można to cofnąć i nic nie ginie.
+- „Usuń auto”: znika z telefonu razem z historią. Aplikacja pyta przedtem o zgodę i odkłada stan w telefonie, a kopie na Dysku zostają.
+
 ## 0.018
 
 - Ubezpieczenie to jedna pozycja zamiast pięciu: zaznaczasz, co obejmuje (OC, AC, Assistance, NNW), i wpisujesz cenę za całość. Dotychczasowe wpisy, kopie i pliki CSV przechodzą same, bez zmiany kwot.

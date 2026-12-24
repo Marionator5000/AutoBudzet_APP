@@ -67,7 +67,7 @@ fun PurchaseScreen(state: PurchaseUiState?, onBack: () -> Unit, onDetails: () ->
             BigNumber("${Numbers.money(purchase.paidGr)} zł", size = 50)
             if (loan != null) {
                 NotificationsOff(Modifier.padding(top = 12.dp))
-                LoanCard(loan, repaid, onLoan) { finishing = true }
+                LoanCard(loan, repaid, state.stopped, onLoan) { finishing = true }
                 if (repaid == null) {
                     Hint("Podaj cenę auta i kwotę kredytu, a aplikacja podzieli raty na kredyt i odsetki.")
                     PillButton("Uzupełnij zakup", onDetails, Modifier.fillMaxWidth(), minHeight = 52.dp)
@@ -106,13 +106,15 @@ private fun ownShare(payment: Payment, bought: Bought?): String? = bought
 private fun Hint(text: String) = Text(text, Modifier.padding(vertical = 12.dp), color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp)
 
 @Composable
-private fun LoanCard(loan: Loan, repaid: Repaid?, onChange: () -> Unit, onFinish: () -> Unit) {
+private fun LoanCard(loan: Loan, repaid: Repaid?, stopped: Boolean, onChange: () -> Unit, onFinish: () -> Unit) {
     // Po nadpłacie kredyt może się skończyć przed ostatnią zaplanowaną ratą
-    val next = loan.nextDate.takeIf { repaid?.leftGr != 0L }
+    val next = loan.nextDate.takeIf { repaid?.leftGr != 0L && !stopped }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
-        Text(if (next == null) "Raty spłacone" else "Rata co miesiąc", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        val paidOff = loan.nextDate == null || repaid?.leftGr == 0L
+        Text(if (stopped && !paidOff) "Raty zatrzymane" else if (next == null) "Raty spłacone" else "Rata co miesiąc", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         BigNumber("${Numbers.money(loan.amountGr)} zł", size = 40)
         val whenText = when {
+            stopped && !paidOff -> "To dawne auto, więc nowe raty nie dochodzą"
             next == null && repaid?.leftGr == 0L -> "Kredyt spłacony w całości, raty już nie dochodzą"
             next == null -> "Ostatnia ${Dates.full(loan.lastDate)}"
             repaid != null -> "${loan.added} z ${loan.count} zapłaconych, następna ${Dates.full(next)}"
