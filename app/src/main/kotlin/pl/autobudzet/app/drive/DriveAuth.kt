@@ -17,6 +17,9 @@ sealed interface AuthResult {
     data class Failed(val reason: String) : AuthResult
 }
 
+/** Ile milisekund czekać na odpowiedź usług Google; zwykle przychodzi w sekundę. */
+const val GOOGLE_WAIT = 30_000L
+
 /** Dostęp do Dysku. Po pierwszej zgodzie działa bez pytania, także w tle. */
 class DriveAuth(context: Context) {
     private val client = Identity.getAuthorizationClient(context.applicationContext)

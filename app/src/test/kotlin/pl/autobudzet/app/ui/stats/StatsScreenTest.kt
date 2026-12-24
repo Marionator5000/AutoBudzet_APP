@@ -225,7 +225,8 @@ class StatsScreenTest : FormTest() {
         val restored = StatsViewModel(SavedStateHandle(saved.keys().associateWith { saved[it] }), repo) { today }
         assertEquals(true, restored.await { true }.several)
         repo.select(second)
-        assertEquals(listOf(false, true), restored.await { !it.several }.cars.map { it.stats != null })
+        // Przez chwilę może być już jedno auto, ale jeszcze poprzednie; liczy się to, co zostaje
+        assertEquals(false, restored.await { it.cars[1].stats != null && !it.several }.cars[0].stats != null)
         repo.select(1)
         assertEquals("dawne zaznaczenie nie wraca", listOf(true, false), restored.await { it.cars[0].stats != null }.cars.map { it.stats != null })
     }

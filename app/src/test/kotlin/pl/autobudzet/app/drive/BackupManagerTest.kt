@@ -9,8 +9,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +94,29 @@ class BackupManagerTest {
         assertEquals(BackupResult.Done, backup(BackupKind.AKTUALIZACJA, force = true))
         assertEquals("autobudzet-2026-12-23-1840-przed-aktualizacja.json", drive.files.last().name)
         assertEquals("AKTUALIZACJA", drive.files.last().kind)
+    }
+
+    @Test fun `gdy usługi Google nie odpowiadają, kopia się kończy i nie blokuje następnej`() {
+        fill()
+        var silent = true
+        val manager = BackupManager(
+            { if (silent) awaitCancellation() else auth }, {}, DriveApi(OkHttpClient(), drive.server.url("/")), repo, settings, context.filesDir, appVersion = 4, { now }, tokenWait = 50,
+        )
+        assertEquals(
+            BackupResult.Failed("Nie udało się połączyć z kontem Google: usługi Google nie odpowiadają."),
+            runBlocking { withTimeout(5_000) { manager.backup(BackupKind.AKTUALIZACJA, force = true) } },
+        )
+        silent = false
+        assertEquals(BackupResult.Done, runBlocking { manager.backup(BackupKind.AKTUALIZACJA, force = true) })
+    }
+
+    @Test fun `gdy Google nie odpowie na usunięcie starego dostępu, kopia i tak się kończy`() {
+        fill()
+        val manager = BackupManager(
+            { AuthResult.Token("przeterminowany") }, { awaitCancellation() }, DriveApi(OkHttpClient(), drive.server.url("/")), repo, settings, context.filesDir, appVersion = 4, { now },
+            tokenWait = 50,
+        )
+        assertEquals(BackupResult.Failed::class, runBlocking { withTimeout(5_000) { manager.backup(BackupKind.DZIENNA) } }::class)
     }
 
     @Test fun `pusta aplikacja nie robi kopii nawet na żądanie`() {

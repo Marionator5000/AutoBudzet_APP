@@ -51,7 +51,8 @@ private fun Expense.sumOf(category: Long) = items.filter { it.categoryId == cate
 /** Kredyt i odsetki razem. */
 val Expense.installmentGr: Long get() = items.filter { it.isInstallment }.sumOf { it.amountGr }
 
-private val LABEL = Regex("""(\d+) z (\d+)""")
+// Opis raty można wpisać ręcznie, więc liczba bez końca nie może przekroczyć zakresu
+private val LABEL = Regex("""(\d{1,9}) z (\d{1,9})""")
 
 /** Numer raty i liczba rat z opisu „13 z 60”. */
 internal val Expense.label: Pair<Int, Int>?

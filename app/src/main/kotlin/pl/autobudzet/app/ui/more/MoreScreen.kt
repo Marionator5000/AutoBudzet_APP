@@ -58,6 +58,7 @@ fun MoreScreen(
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
     onDrive: () -> Unit,
+    onCrashes: () -> Unit,
     export: ExportViewModel,
     onImport: () -> Unit,
 ) {
@@ -81,6 +82,7 @@ fun MoreScreen(
                 HorizontalDivider(color = App.colors.line)
             }
             MoreRow(AppIcons.Clock, BuiltInCategories.OTHER, "Dziennik połączenia z Dyskiem", "Do sprawdzenia 31 grudnia", onDrive)
+            MoreRow(AppIcons.File, BuiltInCategories.OTHER, "Opis błędów", "Gdy aplikacja sama się wyłącza", onCrashes)
             MoreRow(AppIcons.Up, BuiltInCategories.OTHER, "Aktualizacja", updateText(update), updates::checkNow)
         }
     }

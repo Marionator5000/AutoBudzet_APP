@@ -39,6 +39,14 @@ class LoanSplitTest {
     }
 
     @Test
+    fun `ogromna liczba wpisana w opis raty niczego nie psuje`() {
+        val typed = rata(1, from, description = "999999999999 z 5")
+        assertEquals(null, typed.label)
+        assertEquals(6000000 - 124500, loan.left(listOf(typed)))
+        assertEquals(60, loan.due(later, listOf(typed), creating = true, divide = Divide.ALL).let { it.entries.size + it.divided.size })
+    }
+
+    @Test
     fun `bez kwoty kredytu rata zostaje jedną pozycją`() {
         val due = plain.due(from, emptyList(), divide = Divide.ALL)
         assertEquals(listOf(listOf(BuiltInCategories.INSTALLMENT to 124500L)) to emptyList<Expense>(), due.entries.map { it.parts() } to due.divided)

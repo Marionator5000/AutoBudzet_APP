@@ -12,6 +12,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import pl.autobudzet.app.crash.safeScreen
 import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.app.ui.AppNav
 import pl.autobudzet.app.ui.theme.App
@@ -20,11 +21,20 @@ import pl.autobudzet.app.ui.theme.AppTheme
 class MainActivity : ComponentActivity() {
     private val app get() = application as AutoBudzetApp
 
+    /** Zamiast aplikacji widać ekran awaryjny. */
+    private var stopped = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Ciemne ikony na paskach telefonu także wtedy, gdy telefon jest w trybie ciemnym
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
+        if (app.crashes.isLooping()) {
+            stopped = true
+            // Bez zapamiętanego ekranu, bo może to on zawodzi
+            setContentView(safeScreen(this, app.crashes) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) })
+            return
+        }
         if (savedInstanceState == null) openFrom(intent)
         setContent {
             AppTheme {
@@ -42,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (stopped) return
         // Telefon mógł pominąć sprawdzenie w tle
         lifecycleScope.launch {
             try {

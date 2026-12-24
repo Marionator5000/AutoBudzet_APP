@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.023
+
+- Gdy aplikacja sama się wyłączy, zapisuje techniczny opis błędu w telefonie. Po otwarciu zobaczysz pasek „Pokaż opis”, a później znajdziesz go w „Więcej” → „Opis błędów”. Możesz go skopiować; nic nie wysyła się samo.
+- Opis obejmuje też wcześniejsze wyłączenia, które pamięta telefon.
+- Gdy błąd dwa razy z rzędu wyłączy aplikację zaraz po otwarciu, zamiast niej pokaże się prosty ekran. Można z niego skopiować opis i pobrać najnowszą wersję.
+- Poprawka: gdy usługi Google nie odpowiadają, kopia przed aktualizacją kończy się po chwili i można zaktualizować bez niej. Wcześniej trwała bez końca.
+- Poprawka: bardzo długa liczba wpisana ręcznie w opis raty wyłączała aplikację.
+
 ## 0.022
 
 - Raty uwzględniają zmiany stopy procentowej. Gdy bank zmieni ratę, wpisujesz nową kwotę w tym miesiącu, a następne raty są już takie same. Kredyt i odsetki liczą się z kwoty raty.

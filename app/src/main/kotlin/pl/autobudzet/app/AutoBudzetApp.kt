@@ -1,6 +1,7 @@
 package pl.autobudzet.app
 
 import android.app.Application
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import pl.autobudzet.app.crash.CrashLog
 import pl.autobudzet.app.daily.DailyCheck
 import pl.autobudzet.app.daily.DailyWorker
 import pl.autobudzet.app.daily.Notifications
@@ -47,10 +49,20 @@ open class AutoBudzetApp : Application() {
     /** Ekran wskazany przez dotknięte powiadomienie. */
     val openFromNotification = MutableStateFlow<String?>(null)
     private val driveAuth by lazy { DriveAuth(this) }
+    val crashes by lazy { CrashLog(this) }
+
+    /** Najwcześniejsza chwila, w której da się coś zapisać: przed startem prac w tle. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        watchCrashes()
+    }
+
+    protected open fun watchCrashes() = crashes.install()
 
     override fun onCreate() {
         super.onCreate()
-        scheduleWork()
+        // Gdy zawodzi samo umawianie prac, ekran awaryjny i tak się otworzy
+        if (!crashes.isLooping()) scheduleWork()
     }
 
     protected open fun scheduleWork() {

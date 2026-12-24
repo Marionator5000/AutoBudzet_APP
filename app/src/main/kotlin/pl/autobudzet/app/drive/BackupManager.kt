@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.toByteString
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
@@ -63,6 +64,8 @@ class BackupManager(
     private val appVersion: Int,
     private val now: () -> Instant = Instant::now,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    /** Ile milisekund czekać na usługi Google. Bez odpowiedzi kopia trwałaby bez końca i blokowała aktualizację. */
+    private val tokenWait: Long = GOOGLE_WAIT,
 ) {
     // Kopia z tła i kopia na żądanie nie mogą iść naraz
     private val mutex = Mutex()
@@ -228,7 +231,7 @@ class BackupManager(
     /** Wykonuje [action] z ważnym tokenem. Odrzucony token wymienia raz na nowy. */
     private suspend fun <T> onDrive(action: suspend (String) -> T): Answer<T> {
         repeat(2) { attempt ->
-            val token = when (val auth = token()) {
+            val token = when (val auth = withTimeoutOrNull(tokenWait) { token() } ?: AuthResult.Failed("usługi Google nie odpowiadają")) {
                 is AuthResult.Token -> auth.value
                 is AuthResult.NeedsConsent -> {
                     settings.driveNeedsConsent = true
@@ -243,7 +246,7 @@ class BackupManager(
             } catch (e: DriveException) {
                 val noConsent = e.code == 403 && e.reason == "insufficientPermissions"
                 if (!noConsent && (e.code != 401 || attempt > 0)) return Answer.Failed(describe(e))
-                forgetToken(token)
+                withTimeoutOrNull(tokenWait) { forgetToken(token) }
                 if (noConsent) {
                     settings.driveNeedsConsent = true
                     return Answer.NeedsConsent

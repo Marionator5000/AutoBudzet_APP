@@ -24,6 +24,9 @@ class OfflineApp : AutoBudzetApp() {
 
     override fun scheduleWork() = Unit
 
+    // Obsługa błędów jest wspólna dla wszystkich testów w tym samym procesie
+    override fun watchCrashes() = Unit
+
     override fun openDatabase(): AppDatabase =
         Room.inMemoryDatabaseBuilder(this, AppDatabase::class.java).addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
 

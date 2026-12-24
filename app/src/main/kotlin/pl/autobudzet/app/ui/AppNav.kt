@@ -2,6 +2,8 @@ package pl.autobudzet.app.ui
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +48,8 @@ import pl.autobudzet.app.ui.more.CarViewModel
 import pl.autobudzet.app.ui.more.CategoriesScreen
 import pl.autobudzet.app.ui.more.CategoryReviewScreen
 import pl.autobudzet.app.ui.more.CategoryReviewViewModel
+import pl.autobudzet.app.ui.more.CrashBanner
+import pl.autobudzet.app.ui.more.CrashScreen
 import pl.autobudzet.app.ui.more.ExportViewModel
 import pl.autobudzet.app.ui.more.ImportScreen
 import pl.autobudzet.app.ui.more.ImportViewModel
@@ -104,6 +109,9 @@ import pl.autobudzet.core.Refuel
 
 @Serializable internal object DriveRoute
 
+/** Dlaczego aplikacja się wyłączała. */
+@Serializable internal object CrashRoute
+
 /** [id] równe 0 to nowy wpis. */
 @Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null)
 
@@ -139,10 +147,12 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
+            app.crashes.screen = entry.destination.route.orEmpty().substringBefore('/').substringBefore('?').substringAfterLast('.')
             app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() || hasRoute<PartingRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
+    LaunchedEffect(app) { app.crashes.refresh() }
     // Cofnięcie usunięcia nie może trafić do historii innego auta
     val pickCar = { id: Long -> app.trash.clear(); app.repository.select(id) }
     LaunchedEffect(nav) {
@@ -192,7 +202,13 @@ fun AppNav(app: AutoBudzetApp) {
                     onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
                     onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
                     deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
-                    banner = { UpdateBanner(updates) },
+                    banner = {
+                        val crash by app.crashes.unseen.collectAsStateWithLifecycle()
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            UpdateBanner(updates)
+                            crash?.let { CrashBanner(it, onOpen = { nav.navigate(CrashRoute) { launchSingleTop = true } }, onHide = app.crashes::markSeen) }
+                        }
+                    },
                 )
             }
         }
@@ -248,7 +264,7 @@ fun AppNav(app: AutoBudzetApp) {
                 updates, viewModel { BackupViewModel(app.backupRunner, app.repository, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
                 actions, onCarData = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } }, purchase,
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
-                onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) },
+                onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) }, onCrashes = { nav.navigate(CrashRoute) { launchSingleTop = true } },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
@@ -325,6 +341,7 @@ fun AppNav(app: AutoBudzetApp) {
             ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.of(it).reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
         composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
+        composable<CrashRoute> { CrashScreen(app.crashes) { nav.popBackStack() } }
     }
 }
 

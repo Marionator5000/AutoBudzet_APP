@@ -63,7 +63,9 @@ abstract class FlowTest {
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
         waitFor("Pozostałe")
         rule.onAllNodesWithText(what).onLast().performClick()
-        waitFor(if (what == "Pozostałe") "Wybierz kategorię" else "Zapisz")
+        if (what == "Pozostałe") return waitFor("Wybierz kategorię")
+        // „Zapisz” widać od razu, a aparat dopiero, gdy formularz się wczyta
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Odczytaj aparatem").fetchSemanticsNodes().isNotEmpty() }
     }
 
     protected fun addRefuel(km: String, amount: String) {
