@@ -27,12 +27,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.core.Dates
+import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.installmentGr
 import pl.autobudzet.core.plural
 
 /** „Dodaj 12 rat do historii” albo zwykły zapis, gdy nie ma czego dodać. */
@@ -43,11 +46,15 @@ fun reviewLabel(rows: List<PaidRow>, otherwise: String): String {
 
 const val REVIEW_TITLE = "Sprawdź zapłacone raty"
 
-/** Lista rat, których dzień już minął. [nextGr] to rata na przyszłość, od [nextDate]. Do historii trafiają dopiero po zapisaniu całego formularza. */
+/** Lista rat, których dzień już minął. [nextGr] to rata na przyszłość, od [nextDate], a [unrecognised] to wpłaty z historii, których aplikacja nie umie dopasować. Do historii trafiają dopiero po zapisaniu całego formularza. */
 @Composable
-fun PaidReview(rows: List<PaidRow>, nextGr: Long?, nextDate: LocalDate?, onChange: (PaidChange) -> Unit) {
+fun PaidReview(rows: List<PaidRow>, nextGr: Long?, nextDate: LocalDate?, unrecognised: List<Expense>, onChange: (PaidChange) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     Note("Dotknij raty, która była inna. Zmiana przejdzie na następne.")
+    if (unrecognised.isNotEmpty()) {
+        val entries = unrecognised.joinToString("; ") { "${Dates.full(it.date)}, ${Numbers.money(it.installmentGr)} zł" }
+        FieldNote(null, "W historii są też wpłaty, które nie wyglądają na te raty: $entries. Jeśli któraś jest ratą z listy, zaznacz przy tej racie „Tej raty nie było”, żeby nie dodać jej drugi raz.")
+    }
     Column {
         rows.forEachIndexed { i, row -> PaidLine(row, rows.take(i).lastOrNull { it.gr != null }?.gr) { editing = row.number } }
     }

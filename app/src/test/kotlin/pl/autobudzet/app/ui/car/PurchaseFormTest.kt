@@ -94,8 +94,11 @@ class PurchaseFormTest {
     }
 
     @Test fun `wyjątkowa rata z historii nie staje się przyszłą, a gdy przyszła jest inna, lista to pokazuje`() {
-        fun known(last: Long) = KnownPurchase(today, byHand(*(1..12).map { it to if (it == 12) last else 124500L }.toTypedArray()))
-        assertEquals(124500L to false, math(full, known(200000)).run { nextGr to toReview })
+        fun known(last: Long, day: Int = 12) = KnownPurchase(today, byHand(*(1..12).map { it to if (it == 12) last else 124500L }.toTypedArray()).map { if (it.date.monthValue == 12) it.copy(date = it.date.withDayOfMonth(day)) else it })
+        assertEquals("w dniu raty to na pewno rata", Triple(124500L, false, 0), math(full, known(200000, day = 10)).run { Triple(nextGr, toReview, unrecognised.size) })
+        val unsure = math(full, known(200000))
+        assertEquals("innego dnia lista mówi, że jest taka wpłata", Triple(124500L, true, listOf(200000L)), unsure.run { Triple(nextGr, toReview, unrecognised.map { it.amountGr }) })
+        assertEquals("po zaznaczeniu nic nie dochodzi", 0, math(full.with(PaidChange(12, null), 12), known(200000)).due().entries.size)
         assertEquals("podobna do zmiany stopy", 121000L to true, math(full, known(121000)).run { nextGr to toReview })
         val fee = byHand(1 to 124500).map { it.copy(items = it.items + ExpenseItem(BuiltInCategories.COMMISSION, 50000)) }
         assertEquals("sama rata, bez prowizji", 124500L, math(full, KnownPurchase(today, fee)).run { rows[0].gr.also { assertEquals(it, nextGr) } })

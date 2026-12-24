@@ -132,7 +132,10 @@ class PurchaseFormViewModelTest : FormTest() {
     }
 
     @Test fun `raty zakładane przy obecnym aucie też są najpierw do sprawdzenia, a te z historii się nie powtarzają`() {
-        runBlocking { repo.save(expense(0, LocalDate.of(2026, 1, 12), 124500, BuiltInCategories.INSTALLMENT)) }
+        runBlocking {
+            repo.save(expense(0, LocalDate.of(2026, 1, 12), 124500, BuiltInCategories.INSTALLMENT))
+            repo.save(expense(0, LocalDate.of(2026, 5, 4), 300000, BuiltInCategories.INSTALLMENT))
+        }
         val model = model()
         model.change { it.copy(kind = PurchaseKind.LOAN, price = "85000", date = "2025-12-03", own = "25000", amount = "1245", count = "60", first = "2026-01-10") }
         model.now()
@@ -141,16 +144,18 @@ class PurchaseFormViewModelTest : FormTest() {
         rule.onNodeWithText("Dalej: sprawdź raty").performClick()
         rule.waitUntil { rule.countText("Dodaj 11 rat do historii") == 1 }
         rule.onNodeWithText("już jest w historii").assertIsDisplayed()
+        rule.onNodeWithText("4.05.2026, 3 000,00 zł", substring = true).assertIsDisplayed()
+        rule.photo("raty-lista-nierozpoznane")
         rule.onNodeWithContentDescription("Wróć").performClick()
         rule.waitUntil { rule.countText("Dalej: sprawdź raty") == 1 }
-        assertEquals("powrót z listy nie zamyka formularza", 0 to 1, left to installments().size)
+        assertEquals("powrót z listy nie zamyka formularza", 0 to 1, left to installments().size - 1)
         rule.onNodeWithText("Dalej: sprawdź raty").performClick()
         rule.waitUntil { rule.countText("Dodaj 11 rat do historii") == 1 }
         rule.onNodeWithText("Dodaj 11 rat do historii").performClick()
         rule.onNodeWithText("Podziel i zapisz").performClick()
         rule.waitUntil(5_000) { left == 1 }
-        assertEquals(12, installments().size)
-        assertEquals(List(12) { 2 }, installments().map { it.items.size })
+        assertEquals("dwanaście rat i tamta wpłata", 13, installments().size)
+        assertEquals(12, installments().count { it.items.size == 2 })
         assertEquals("wpisana ręcznie dostała numer", "1 z 60", installments().first().items[0].description)
     }
 }

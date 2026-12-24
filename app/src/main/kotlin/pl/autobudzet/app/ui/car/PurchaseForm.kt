@@ -190,6 +190,15 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
     }
     private var proposedGr: Long? = null
 
+    /** Wpłaty z historii w podkategorii „Rata” z tego samego czasu, które nie wyglądają na raty z listy. Mogą nimi być, więc właściciel musi o nich wiedzieć. */
+    val unrecognised: List<Expense>
+        get() {
+            val first = rows.firstOrNull()?.date ?: return emptyList()
+            val known = rows.mapNotNull { it.entryId }.toSet()
+            return this.known.entries.filterIsInstance<Expense>()
+                .filter { entry -> entry.id !in known && !entry.isEarly && YearMonth.from(entry.date) >= YearMonth.from(first) && entry.items.any { it.categoryId == BuiltInCategories.INSTALLMENT } }.sortedBy { it.date }
+        }
+
     /** Czy pokazać listę przed zapisem: są raty do sprawdzenia albo z historii wynika inna rata, niż wpisano. */
     val toReview: Boolean get() = rows.any { !it.known } || rows.isNotEmpty() && nextGr != amount
 

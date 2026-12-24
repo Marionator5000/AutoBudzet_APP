@@ -48,6 +48,7 @@ data class PurchaseFormUiState(
     val problem: String? = null,
     /** Raty zapłacone przed ich założeniem w aplikacji; do sprawdzenia, gdy jakieś są nowe ([toReview]). */
     val paid: List<PaidRow> = emptyList(), val nextGr: Long? = null, val nextDate: LocalDate? = null, val toReview: Boolean = false,
+    val unrecognised: List<Expense> = emptyList(),
     /** Ile rat z historii zmieni się na kredyt i odsetki; trzeba o to zapytać. */
     val toDivide: Int = 0,
     /** Podział był, ale zmieniła się kwota kredytu. */
@@ -66,7 +67,7 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
         val due = if (form.kind != PurchaseKind.LOAN || math.problem != null) null else math.due()
         PurchaseFormUiState(
             form, true, isChanged(form), known, math.problem,
-            math.rows, if (math.rows.isEmpty()) null else math.nextGr, math.nextDate, math.toReview,
+            math.rows, if (math.rows.isEmpty()) null else math.nextGr, math.nextDate, math.toReview, math.unrecognised,
             toDivide = due?.divided?.size ?: 0, again = math.divide == Divide.ALL, save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PurchaseFormUiState())
@@ -124,7 +125,7 @@ fun PurchaseFormScreen(model: PurchaseFormViewModel, today: LocalDate = LocalDat
         ) {
             val known = state.known ?: return@FormScaffold
             if (reviewing) {
-                PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.change { it.with(change, state.paid.last().number) } }
+                PaidReview(state.paid, state.nextGr, state.nextDate, state.unrecognised) { change -> model.change { it.with(change, state.paid.last().number) } }
                 return@FormScaffold
             }
             val kinds = if (known.loan != null) listOf(PurchaseKind.LOAN) else listOf(PurchaseKind.CASH, PurchaseKind.LOAN)

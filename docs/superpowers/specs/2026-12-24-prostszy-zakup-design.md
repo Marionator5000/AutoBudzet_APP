@@ -25,6 +25,7 @@ Rata kredytu zmienia się razem ze stopą procentową, a dziś aplikacja zakład
 - Gdy od pierwszej raty minął już jakiś termin, po „Dalej” jest lista rat z datami i kwotami. Do historii trafiają dopiero po „Dodaj … do historii”, razem z autem i wpłatą własną albo wcale.
 - Dotknięcie raty pozwala zmienić kwotę, domyślnie razem z następnymi, albo zaznaczyć, że jej nie było.
 - Raty, które już są w historii, są na liście oznaczone i nie dodadzą się drugi raz. Za ratę uchodzi też wpis z tego samego miesiąca, inny najwyżej o jedną czwartą. Wpisane ręcznie dostają numery.
+- Wpłaty z historii w podkategorii „Rata”, których aplikacja nie umie dopasować, są wymienione nad listą, żeby nie dodać ich drugi raz.
 - Pod listą widać, ile wyniesie następna rata.
 - To samo działa w „Uzupełnij zakup” dla obecnego auta.
 
