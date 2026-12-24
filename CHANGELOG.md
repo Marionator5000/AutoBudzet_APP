@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.025
+
+- Przeprowadzka: ta wersja instaluje się obok dotychczasowej aplikacji, a nie na niej. W starej nie dotykaj „Zaktualizuj”, tylko pobierz nową przez przeglądarkę. Starą usuń dopiero, gdy historia będzie w nowej.
+- Historię odtworzysz z kopii na Dysku, a jeśli jej tam nie widać, przyciskiem „Wybierz plik kopii”.
+- Nazwa na telefonie się nie zmienia. Nowa nazwa techniczna jest zarejestrowana w Google.
+- Znika próbny dziennik połączenia z Dyskiem.
+
 ## 0.024
 
 - Poprawka: nieoczekiwany błąd usług Google nie wyłącza już aplikacji przy kopii ani przy aktualizacji. Zamiast tego widać komunikat, a nową wersję można zainstalować bez kopii.
