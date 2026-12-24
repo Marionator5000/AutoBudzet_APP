@@ -38,13 +38,17 @@ data class EarlyForm(val date: String, val amount: String = "", /** Niższa rata
 data class Outcome(val installments: Int, val amountGr: Long, val lastDate: LocalDate?, val savedGr: Long)
 
 /** Wszystko, co wynika z formularza nadpłaty albo ([payOff]) spłaty całości. Raty muszą mieć podaną kwotę kredytu. */
-class EarlyMath(private val form: EarlyForm, private val payOff: Boolean, stored: Loan, current: CarEntries, today: LocalDate) {
+class EarlyMath(
+    private val form: EarlyForm, private val payOff: Boolean, stored: Loan, current: CarEntries, today: LocalDate,
+    /** Spłata przy rozstaniu z autem, na innym ekranie. */
+    private val parting: Boolean = false,
+) {
     private val until = current.car.installmentsUntil(today)
     private val upToDate = stored.upToDate(current.entries, until)
     private val loan = upToDate.first
     private val entries = upToDate.second
     private val boughtOn = current.car.bought?.date
-    private val stopped = current.car.former?.repaying == false
+    private val stopped = parting || current.car.former?.repaying == false
     private val interestGr = loan.allInterestGr(entries)
     private val date = LocalDate.parse(form.date)
     val leftGr = loan.repaid(entries)!!.leftGr
@@ -71,7 +75,7 @@ class EarlyMath(private val form: EarlyForm, private val payOff: Boolean, stored
         get() = when {
             leftGr == 0L -> "Kredyt jest już spłacony"
             !payOff && form.amount.isBlank() -> "Wpisz kwotę nadpłaty"
-            gr == null -> "Popraw liczbę w polu „${if (payOff) "Kwota z banku" else "Kwota nadpłaty"}”"
+            gr == null -> "Popraw liczbę w polu „${if (parting) "Kwota spłaty z banku" else if (payOff) "Kwota z banku" else "Kwota nadpłaty"}”"
             gr == 0L -> "Kwota musi być większa od zera"
             !inTime -> "Auto kupiono ${Dates.full(boughtOn!!)}, więc wybierz późniejszy dzień"
             payOff -> payOffProblem(gr)

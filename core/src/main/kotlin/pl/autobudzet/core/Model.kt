@@ -6,8 +6,11 @@ import java.time.LocalTime
 /** Odczyt licznika. */
 data class Reading(val km: Int, val date: LocalDate)
 
-/** Od kiedy auta już nie ma i czy jego raty są dalej spłacane; jeśli nie, plan rat zostaje, ale nowe nie dochodzą. */
-data class Former(val since: LocalDate, val repaying: Boolean = false)
+/**
+ * Od kiedy auta już nie ma i czy jego raty są dalej spłacane; jeśli nie, plan rat zostaje, ale nowe nie dochodzą.
+ * [saleGr] jest puste, gdy auta nie sprzedano, tylko na przykład oddano. [km] to przebieg z tego dnia.
+ */
+data class Former(val since: LocalDate, val repaying: Boolean = false, val saleGr: Long? = null, val km: Int? = null)
 
 /** Do którego dnia dochodzą raty: gdy auta już nie ma i nikt go nie spłaca, następne nie dochodzą. */
 fun Car.installmentsUntil(today: LocalDate): LocalDate = former?.takeIf { !it.repaying }?.let { minOf(it.since, today) } ?: today

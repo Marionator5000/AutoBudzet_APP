@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.021
+
+- Sprzedaż auta: „Więcej” → „Dane auta” → „Nie mam już tego auta”. Podajesz cenę, datę i przebieg, a gdy trwa kredyt, także co z nim dalej. Spłata całości zapisze się od razu.
+- Podsumowanie sprzedanego auta: ile naprawdę kosztowało, na miesiąc i na kilometr, z podziałem na utratę wartości, odsetki oraz jazdę i utrzymanie.
+- Sprzedaż można poprawić albo cofnąć w „Dane auta”, a na liście aut widać, za ile auto sprzedano.
+
 ## 0.020
 
 - Nadpłata kredytu: „Więcej” → „Zakup auta i raty” → „Nadpłać”. Wybierasz krótszy kredyt albo niższą ratę i przed zapisem widać, ile rat zostanie i ile mniej odsetek będzie.

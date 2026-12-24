@@ -20,6 +20,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.PAYOFF
 import pl.autobudzet.core.Reminder
 
 class CarViewModelTest : FormTest() {
@@ -80,37 +81,33 @@ class CarViewModelTest : FormTest() {
         assertEquals(Car(id, "drugie", FuelType.DIESEL, 7, uid = "b"), runBlocking { repo.car.first() })
     }
 
-    @Test fun `mówi, co zniknie razem z autem i czy raty jeszcze trwają`() {
+    @Test fun `mówi, co zniknie razem z autem i czy kredyt spłacono`() {
         runBlocking {
             repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null))
             repo.save(Loan(1, 50000, YearMonth.of(2027, 1), 10, 5), today)
         }
-        assertEquals(CarContents(7, 1, loan = true, repaying = true), runBlocking { model().contents() })
-        runBlocking { repo.save(Loan(1, 50000, YearMonth.of(2027, 1), 10, 5, added = 5), today) }
-        assertEquals("spłacone raty", CarContents(7, 1, loan = true, repaying = false), runBlocking { model().contents() })
+        assertEquals(CarContents(7, 1, loan = true, paidOff = false), runBlocking { model().contents() })
+        runBlocking { repo.save(expense(0, today, 250000, BuiltInCategories.INSTALLMENT, PAYOFF)) }
+        assertEquals(CarContents(8, 1, loan = true, paidOff = true), runBlocking { model().contents() })
     }
 
-    @Test fun `dawne auto od wskazanego dnia, a niezapisane poprawki zostają w formularzu`() {
-        val hidden = mutableListOf<Long>()
-        val id = runBlocking { repo.save(Loan(1, 50000, YearMonth.of(2027, 1), 10, 5), today); repo.save(Reminder(0, 1, "Przegląd", LocalDate.of(2027, 1, 5), null, 12, null)) }
-        val model = CarViewModel(SavedStateHandle(), repo, 1, hideReminder = { hidden += it }) { today }
+    @Test fun `zapis danych nie cofa rozstania, a „Mam je znowu” usuwa cenę`() {
+        val former = Former(LocalDate.of(2026, 12, 20), saleGr = 7200000, km = 84500)
+        val model = CarViewModel(SavedStateHandle(), repo, 1) { today }
         model.state.await { it.ready }
         model.change { it.copy(name = "Poprawiona") }
-        model.makeFormer(LocalDate.of(2026, 12, 20), stillRepaying = false)
-        val state = model.state.await { it.formerSince != null }
-        assertEquals(LocalDate.of(2026, 12, 20) to "Poprawiona", state.formerSince to state.form.name)
-        model.fate.await { it == CarFate.Here }
-        assertEquals(listOf(id), hidden)
-        assertEquals("plan rat zostaje", 5, runBlocking { repo.loan.first() }!!.count)
+        runBlocking { repo.setFormer(1, former) }
+        assertEquals("niezapisane poprawki zostają", "Poprawiona", model.state.await { it.former == former }.form.name)
         model.change { it.copy(name = "") }
         assertEquals("pytanie o usunięcie zna zapisaną nazwę", "Moje auto", model.state.await { it.form.name.isEmpty() }.name)
         model.change { it.copy(name = "Poprawiona") }
         model.state.await { it.problem == null && it.form.name == "Poprawiona" }
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
-        assertEquals("zapis formularza nie cofa rozstania", Former(LocalDate.of(2026, 12, 20)), runBlocking { repo.car.first() }!!.former)
+        assertEquals("Poprawiona" to former, runBlocking { repo.car.first() }!!.run { name to this.former })
         model.makeOwned()
-        model.state.await { it.formerSince == null }
+        model.state.await { it.former == null }
+        assertNull(runBlocking { repo.car.first() }!!.former)
     }
 
     @Test fun `gdy nie da się odłożyć stanu, auto zostaje`() {
@@ -125,8 +122,6 @@ class CarViewModelTest : FormTest() {
         val working = CarViewModel(SavedStateHandle(), repo, 1, putAside = { backupEnded.await(); aside += it }, hideInstallment = { hidden += it }) { today }
         working.delete()
         assertEquals("czeka na kopię i to widać", CarFate.Working, working.fate.await { it != CarFate.Here })
-        working.makeFormer(today, stillRepaying = false)
-        assertEquals("w tym czasie nic innego nie da się zrobić", null, runBlocking { repo.car.first() }!!.former)
         backupEnded.complete(Unit)
         working.fate.await { it == CarFate.Deleted }
         assertEquals(listOf(1L) to listOf(rate), aside to hidden)

@@ -38,7 +38,7 @@ private const val EARLY_KM = 300
 private const val SAME_ANNIVERSARY_DAYS = 30L
 
 /** Odczyty licznika od najstarszego: z wpisów i ten podany przy dodawaniu auta. Tego samego dnia nowszy jest wpis. */
-private fun readings(car: Car, entries: List<Entry>): List<Reading> =
+internal fun readings(car: Car, entries: List<Entry>): List<Reading> =
     (listOfNotNull(car.now) + entries.filter { it.odometerKm != null }.sortedWith(entryOrder).map { Reading(it.odometerKm!!, it.date) }).sortedBy { it.date }
 
 /** Ostatni znany przebieg. */

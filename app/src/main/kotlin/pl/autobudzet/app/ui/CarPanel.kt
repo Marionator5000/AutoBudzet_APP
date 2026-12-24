@@ -49,8 +49,8 @@ data class CarLines(val all: List<CarLine> = emptyList(), val selected: Long? = 
 
 /** [entries] to wpisy tego auta. */
 fun carLine(car: Car, entries: List<Entry>): CarLine = CarLine(
-    car.id, car.name, lastKm(car, entries),
-    listOfNotNull(car.fuel.label, (car.bought?.date ?: entries.minOfOrNull { it.date })?.let { "od ${Dates.full(it)}" + car.former?.let { " do ${Dates.full(it.since)}" }.orEmpty() }).joinToString(", "),
+    car.id, car.name, car.former?.km ?: lastKm(car, entries),
+    car.former?.saleGr?.let { "Sprzedane za ${Numbers.money(it).removeSuffix(",00")} zł" } ?: listOfNotNull(car.fuel.label, (car.bought?.date ?: entries.minOfOrNull { it.date })?.let { "od ${Dates.full(it)}" + car.former?.let { " do ${Dates.full(it.since)}" }.orEmpty() }).joinToString(", "),
     car.former != null,
 )
 

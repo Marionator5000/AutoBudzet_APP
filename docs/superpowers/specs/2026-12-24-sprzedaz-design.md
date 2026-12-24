@@ -1,6 +1,6 @@
 # Sprzedaż auta i podsumowanie kosztów (uwaga 28)
 
-Stan: **czeka na zatwierdzenie właściciela.** Makiety: strona „Sprzedaż auta” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`SprzForma`, `SprzPodsumowanie`, `SprzDane`, `SprzLista`).
+Stan: **zatwierdzone przez właściciela, wydane w 0.021.** Makiety: strona „Sprzedaż auta” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`SprzForma`, `SprzPodsumowanie`, `SprzDane`, `SprzLista`).
 
 ## Po co
 
@@ -14,15 +14,18 @@ Po sprzedaży właściciel chce zapisać cenę i zobaczyć, ile auto naprawdę k
   - **Spłacam całość:** kwota jak w „Spłata całości”, do poprawienia według banku. Spłata trafia do historii. Widać, ile zostanie ze sprzedaży, a gdy cena nie pokryje długu, ile trzeba dopłacić.
   - **Dalej spłacam raty:** dochodzą jak dotąd.
   - **Raty już mnie nie dotyczą:** nie dochodzą, a ich plan zostaje.
+  - Bez kwoty kredytu nie ma „Spłacam całość”, bo nie wiadomo, ile zostało; ekran mówi, gdzie ją podać.
 - Auto, spłata i cena zapisują się razem albo wcale. Potem od razu otwiera się podsumowanie.
 
 ## Podsumowanie
 
 - Koszt auta to wszystkie wydatki minus cena sprzedaży.
 - Podział: utrata wartości (cena zakupu minus cena sprzedaży), odsetki, jazda i utrzymanie z kategoriami. Części zawsze sumują się do kosztu.
-- Na miesiąc: od zakupu do rozstania. Na kilometr: od przebiegu na początku do przebiegu przy rozstaniu; bez przebiegu tej liczby nie ma.
+- Na miesiąc: od zakupu do rozstania. Na kilometr: od przebiegu na początku do przebiegu przy rozstaniu, a gdy go nie podano, do ostatniego znanego. Przed upływem miesiąca nie ma kosztu miesięcznego.
 - Gdy raty są dalej spłacane, do kosztu dochodzi pozostały kredyt z odsetkami, w osobnym wierszu. Gdy dług przejął kupujący, liczy się jak część ceny sprzedaży.
-- Bez ceny zakupu nie ma utraty wartości: zostają kategorie i przycisk „Uzupełnij zakup”.
+- To, co zapłacono za auto ponad cenę (na przykład prowizja), to osobna część „Opłaty przy zakupie”. Gdy nie podano kwoty kredytu, są tam też odsetki.
+- Gdy w historii brakuje części ceny auta, podsumowanie dolicza ją w osobnym wierszu. Różnica do 1% ceny to zaokrąglenia banku i zmniejsza utratę wartości.
+- Bez ceny zakupu nie ma utraty wartości: zostają odsetki, jazda i przycisk „Uzupełnij zakup”.
 
 ## Później
 

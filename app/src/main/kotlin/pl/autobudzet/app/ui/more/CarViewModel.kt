@@ -25,7 +25,7 @@ import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Reading
 import pl.autobudzet.core.isInstallment
-import pl.autobudzet.core.repaid
+import pl.autobudzet.core.isPayOff
 
 @Serializable
 data class CarForm(
@@ -49,13 +49,14 @@ data class CarUiState(
     val changed: Boolean = false,
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
-    val formerSince: LocalDate? = null,
+    /** Wypełnione, gdy auta już nie ma. */
+    val former: Former? = null,
     /** Zapisana nazwa; w formularzu może stać właśnie poprawiana albo pusta. */
     val name: String = "",
 )
 
-/** Co zniknie z telefonu razem z autem. [repaying] mówi, że raty jeszcze trwają. */
-data class CarContents(val entries: Int = 0, val reminders: Int = 0, val loan: Boolean = false, val repaying: Boolean = false)
+/** Co zniknie z telefonu razem z autem. [paidOff] mówi, że w historii jest spłata całego kredytu. */
+data class CarContents(val entries: Int = 0, val reminders: Int = 0, val loan: Boolean = false, val paidOff: Boolean = false)
 
 sealed interface CarFate {
     data object Here : CarFate
@@ -82,7 +83,7 @@ class CarViewModel(
     val state: StateFlow<CarUiState> = combine(form, repository.cars, saving) { form, cars, saving ->
         others = cars.filter { it.id != id }.map { it.name }
         val car = cars.find { it.id == id }
-        if (form == null) CarUiState() else CarUiState(form, true, isChanged(form), problem(form), saving, car?.former?.since, car?.name.orEmpty())
+        if (form == null) CarUiState() else CarUiState(form, true, isChanged(form), problem(form), saving, car?.former, car?.name.orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CarUiState())
 
     init {
@@ -118,16 +119,10 @@ class CarViewModel(
 
     suspend fun contents(): CarContents {
         val snapshot = repository.snapshot(id) ?: return CarContents()
-        val loan = snapshot.loan
-        return CarContents(snapshot.entries.size, snapshot.reminders.size, loan != null, loan?.nextDate != null && loan.repaid(snapshot.entries)?.leftGr != 0L)
+        return CarContents(snapshot.entries.size, snapshot.reminders.size, snapshot.loan != null, snapshot.entries.any { it is Expense && it.isPayOff })
     }
 
-    /** Auta już nie ma, ale jego historia zostaje. Raty przestają dochodzić, chyba że dalej są spłacane; ich plan zostaje. */
-    fun makeFormer(since: LocalDate, stillRepaying: Boolean) = changeCar {
-        repository.setFormer(id, Former(since, stillRepaying))
-        repository.remindersOf(id).forEach { hideReminder(it.id) }
-    }
-
+    /** Auto znowu jest w użyciu. Cena sprzedaży znika, a wpisy zostają. */
     fun makeOwned() = changeCar { repository.setFormer(id, null) }
 
     fun delete() = changeCar {

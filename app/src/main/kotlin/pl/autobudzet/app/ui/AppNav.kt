@@ -35,6 +35,8 @@ import pl.autobudzet.app.ui.entry.RefuelViewModel
 import pl.autobudzet.app.ui.history.HistoryScreen
 import pl.autobudzet.app.ui.history.HistoryViewModel
 import pl.autobudzet.app.ui.more.BackupViewModel
+import pl.autobudzet.app.ui.more.CarCostScreen
+import pl.autobudzet.app.ui.more.CarCostViewModel
 import pl.autobudzet.app.ui.more.CarScreen
 import pl.autobudzet.app.ui.more.CarViewModel
 import pl.autobudzet.app.ui.more.CategoriesScreen
@@ -44,6 +46,8 @@ import pl.autobudzet.app.ui.more.ExportViewModel
 import pl.autobudzet.app.ui.more.ImportScreen
 import pl.autobudzet.app.ui.more.ImportViewModel
 import pl.autobudzet.app.ui.more.MoreScreen
+import pl.autobudzet.app.ui.more.PartingScreen
+import pl.autobudzet.app.ui.more.PartingViewModel
 import pl.autobudzet.app.ui.more.RestoreScreen
 import pl.autobudzet.app.ui.more.RestoreViewModel
 import pl.autobudzet.app.ui.more.UpdateBanner
@@ -82,6 +86,12 @@ import pl.autobudzet.core.Refuel
 
 /** [id] równe 0 to nowe auto. */
 @Serializable internal data class CarRoute(val id: Long)
+
+/** Rozstanie z autem i jego poprawianie. */
+@Serializable internal data class PartingRoute(val id: Long)
+
+/** Ile kosztowało auto, którego już nie ma. */
+@Serializable internal data class CarCostRoute(val id: Long)
 
 @Serializable internal object CategoriesRoute
 
@@ -126,7 +136,7 @@ fun AppNav(app: AutoBudzetApp) {
     val updates = viewModel { app.updateViewModel() }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() }
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() || hasRoute<PartingRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -248,11 +258,27 @@ fun AppNav(app: AutoBudzetApp) {
                 CarScreen(
                     viewModel { CarViewModel(createSavedStateHandle(), app.repository, id, app.backups::keepBeforeDelete, Notifications(app)::hideReminder, Notifications(app)::hideInstallment) },
                     onBack = { nav.popBackStack() }, onSaved = { nav.popBackStack() },
+                    onPart = { nav.navigate(PartingRoute(id)) { launchSingleTop = true } }, onCost = { nav.navigate(CarCostRoute(id)) { launchSingleTop = true } },
                     onDeleted = {
                         // Bez żadnego auta aplikacja zaczyna od początku
                         scope.launch { if (app.repository.cars.first().isEmpty()) nav.navigate(StartRoute) { popUpTo(nav.graph.id) { inclusive = true } } else nav.startOver() }
                     },
                 )
+            }
+        }
+        composable<PartingRoute> { entry ->
+            val id = entry.toRoute<PartingRoute>().id
+            PartingScreen(viewModel { PartingViewModel(createSavedStateHandle(), app.repository, id, Notifications(app)::hideReminder) }, onBack = { nav.popBackStack() }) {
+                nav.navigate(CarCostRoute(id)) { popUpTo<PartingRoute> { inclusive = true }; launchSingleTop = true }
+            }
+        }
+        composable<CarCostRoute> { entry ->
+            val id = entry.toRoute<CarCostRoute>().id
+            val state by viewModel { CarCostViewModel(app.repository, id) }.state.collectAsStateWithLifecycle()
+            CarCostScreen(state, onBack = { nav.popBackStack() }) {
+                // Formularz zakupu dotyczy wybranego auta, a po rozstaniu wybrane bywa inne
+                app.repository.select(id)
+                nav.navigate(PurchaseFormRoute) { launchSingleTop = true }
             }
         }
         composable<PurchaseRoute> {

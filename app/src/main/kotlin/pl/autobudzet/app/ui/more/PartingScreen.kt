@@ -1,0 +1,75 @@
+package pl.autobudzet.app.ui.more
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import pl.autobudzet.app.ui.car.Note
+import pl.autobudzet.app.ui.entry.Chip
+import pl.autobudzet.app.ui.entry.EntrySaveState
+import pl.autobudzet.app.ui.entry.FormScaffold
+import pl.autobudzet.app.ui.entry.OdometerNote
+import pl.autobudzet.app.ui.entry.SAVE_FAILED
+import pl.autobudzet.app.ui.entry.SectionTitle
+import pl.autobudzet.app.ui.purchase.Choice
+import pl.autobudzet.app.ui.purchase.Line
+import pl.autobudzet.app.ui.theme.DateField
+import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.core.Numbers
+
+/** Rozstanie z autem: sprzedaż albo coś innego, a gdy trwają raty, także co z nimi. */
+@Composable
+fun PartingScreen(model: PartingViewModel, today: LocalDate = LocalDate.now(), onBack: () -> Unit, onSaved: () -> Unit) {
+    val state by model.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
+    val math = state.math
+    FormScaffold(
+        if (state.again) "Rozstanie z autem" else "Nie mam już tego auta", state.changed, if (state.save == EntrySaveState.Failed) SAVE_FAILED else math?.problem, math == null || math.problem != null,
+        math?.doubt, onBack, model::save, doubtTitle = "Zapisać taką kwotę?",
+    ) {
+        if (math == null) return@FormScaffold
+        val form = state.form
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(true to "Sprzedane", false to "Inaczej").forEach { (sold, label) ->
+                val picked = form.sold == sold
+                Chip(label, picked, Modifier.semantics { selected = picked }) { model.change { it.copy(sold = sold) } }
+            }
+        }
+        if (form.sold) {
+            FieldBox("Cena sprzedaży, zł", form.price, { v -> model.change { it.copy(price = v) } }, keyboard = KeyboardType.Decimal, big = true)
+        } else {
+            Note("Na przykład oddane, zezłomowane albo skradzione.")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DateField("Data", LocalDate.parse(form.date), today, { date -> model.change { it.copy(date = date.toString()) } }, Modifier.weight(1f))
+            FieldBox("Przebieg, km", form.km, { v -> model.change { it.copy(km = v) } }, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie", last = true)
+        }
+        OdometerNote(math.kmHint, math.kmNotice)
+        if (math.asksAboutLoan) LoanChoices(form, math, model::change)
+    }
+}
+
+@Composable
+private fun LoanChoices(form: PartingForm, math: PartingMath, onChange: ((PartingForm) -> PartingForm) -> Unit) {
+    fun pick(fate: LoanFate) = onChange { it.copy(loan = fate) }
+    SectionTitle("Co z kredytem?")
+    if (math.canPayOff) {
+        Choice("Spłacam całość", "Spłata trafi do historii, a raty przestaną dochodzić.", math.fate == LoanFate.PAID_OFF, { pick(LoanFate.PAID_OFF) }) {
+            math.leftFromSaleGr?.let { if (it >= 0) Line("Zostanie Ci ze sprzedaży", "${Numbers.money(it)} zł") else Line("Trzeba dopłacić", "${Numbers.money(-it)} zł") }
+        }
+        if (math.fate == LoanFate.PAID_OFF) {
+            FieldBox("Kwota spłaty z banku, zł", form.bank, { v -> onChange { it.copy(bank = v) } }, keyboard = KeyboardType.Decimal, computed = math.estimateGr?.let(Numbers::money), last = true)
+        }
+    }
+    Choice("Dalej spłacam raty", "Raty będą dochodzić jak dotąd.", math.fate == LoanFate.REPAYING, { pick(LoanFate.REPAYING) })
+    Choice("Raty już mnie nie dotyczą", "Na przykład przejął je kupujący.", math.fate == LoanFate.GONE, { pick(LoanFate.GONE) })
+    if (!math.canPayOff) Note("Żeby zapisać spłatę całości, najpierw podaj kwotę kredytu: „Więcej” → „Zakup auta i raty” → „Uzupełnij zakup”.")
+}

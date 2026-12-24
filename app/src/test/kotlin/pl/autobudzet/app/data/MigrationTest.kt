@@ -27,6 +27,7 @@ import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.OldInsurance
@@ -202,6 +203,19 @@ class MigrationTest {
         val repo = EntryRepository(db, SettingsStore(context))
         assertEquals(Car(1, "Moje auto", FuelType.BENZYNA, 80000, bought = Bought(8500000, LocalDate.of(2025, 12, 3))), repo.car.first())
         assertEquals(1, repo.reminders.first().size)
+        db.close()
+    }
+
+    @Test fun `wersja 9 przechodzi na obecną, a dawne auto nie ma ceny sprzedaży`() = runBlocking {
+        createOld(9) {
+            execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid, formerSince, stillRepaying) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1', '2026-12-20', 1), (2, 'Drugie', 'DIESEL', 5, 'b', NULL, NULL)")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        assertEquals(listOf(Former(LocalDate.of(2026, 12, 20), repaying = true), null), repo.cars.first().map { it.former })
+        val sold = Former(LocalDate.of(2026, 12, 21), saleGr = 7200000, km = 84500)
+        repo.setFormer(1, sold)
+        assertEquals(sold, repo.cars.first()[0].former)
         db.close()
     }
 

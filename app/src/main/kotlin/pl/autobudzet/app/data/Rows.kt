@@ -47,6 +47,9 @@ data class CarRow(
     /** RRRR-MM-DD */
     val formerSince: String? = null,
     val stillRepaying: Boolean? = null,
+    val saleGr: Long? = null,
+    /** Przebieg z dnia rozstania. */
+    val endKm: Int? = null,
 )
 
 @Entity(tableName = "categories")
@@ -129,11 +132,12 @@ private const val EXPENSE = "WYDATEK"
 
 fun CarRow.toCar() = Car(
     id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(nowDate)) },
-    priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) }, formerSince?.let { Former(LocalDate.parse(it), stillRepaying ?: false) },
+    priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) }, formerSince?.let { Former(LocalDate.parse(it), stillRepaying ?: false, saleGr, endKm) },
 )
 
 fun Car.toRow() = CarRow(
     id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying,
+    former?.saleGr, former?.km,
 )
 
 fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)

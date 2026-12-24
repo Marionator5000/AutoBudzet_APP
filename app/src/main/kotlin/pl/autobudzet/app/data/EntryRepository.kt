@@ -55,7 +55,10 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     private val carId = car.map { it?.id }.distinctUntilChanged()
     val entries: Flow<List<Entry>> = carId.flatMapLatest { if (it == null) flowOf(emptyList()) else entries(it) }
     val reminders: Flow<List<Reminder>> = carId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.reminders(id).map { rows -> rows.map { it.toReminder() } } }
-    val loan: Flow<Loan?> = carId.flatMapLatest { id -> if (id == null) flowOf(null) else dao.loan(id).map { it?.toLoan() } }
+    val loan: Flow<Loan?> = carId.flatMapLatest { id -> if (id == null) flowOf(null) else loan(id) }
+
+    /** Raty dowolnego auta, także innego niż wybrane. */
+    fun loan(carId: Long): Flow<Loan?> = dao.loan(carId).map { it?.toLoan() }
 
     private fun entries(carId: Long) = dao.entries(carId).map { rows -> rows.map { it.toEntry() } }
 
@@ -89,9 +92,14 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     }
 
     /** Przenosi auto do dawnych albo z powrotem (null). Gdy było wybrane, wybiera obecne, jeśli jakieś jest. */
-    suspend fun setFormer(carId: Long, former: Former?) {
+    suspend fun setFormer(carId: Long, former: Former?) = changeFormer(carId, former) { dao.setFormer(carId, former) }
+
+    /** To samo przy rozstaniu, razem ze spłatą kredytu ([payOff]) albo bez niej; wszystko albo nic. */
+    suspend fun part(carId: Long, former: Former, payOff: EarlyRepayment?, today: LocalDate) = changeFormer(carId, former) { dao.part(carId, former, payOff, today) }
+
+    private suspend fun changeFormer(carId: Long, former: Former?, change: suspend () -> Unit) {
         val shown = car.first()?.id == carId
-        changingCars(carId) { dao.setFormer(carId, former) }
+        changingCars(carId) { change() }
         if (former != null && shown) select(cars.first().find { it.former == null }?.id ?: carId)
     }
 

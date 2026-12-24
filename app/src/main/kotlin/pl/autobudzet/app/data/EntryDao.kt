@@ -10,6 +10,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Divide
+import pl.autobudzet.core.EarlyRepayment
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Former
@@ -159,8 +160,8 @@ abstract class EntryDao {
         return car.id
     }
 
-    @Query("UPDATE cars SET formerSince = :since, stillRepaying = :repaying WHERE id = :id")
-    protected abstract suspend fun putFormer(id: Long, since: String?, repaying: Boolean?)
+    @Query("UPDATE cars SET formerSince = :since, stillRepaying = :repaying, saleGr = :saleGr, endKm = :km WHERE id = :id")
+    protected abstract suspend fun putFormer(id: Long, since: String?, repaying: Boolean?, saleGr: Long?, km: Int?)
 
     @Query("UPDATE reminders SET notified = 'NONE' WHERE carId = :carId")
     protected abstract suspend fun forgetNotified(carId: Long)
@@ -168,8 +169,15 @@ abstract class EntryDao {
     /** Zmienia tylko te pola, żeby nie nadpisać poprawianych właśnie danych auta. Po powrocie auta o terminach trzeba przypomnieć od nowa. */
     @Transaction
     open suspend fun setFormer(id: Long, former: Former?) {
-        putFormer(id, former?.since?.toString(), former?.repaying)
+        putFormer(id, former?.since?.toString(), former?.repaying, former?.saleGr, former?.km)
         if (former == null) forgetNotified(id)
+    }
+
+    /** Rozstanie z autem razem ze spłatą jego kredytu ([payOff]), jeśli jakaś jest. */
+    @Transaction
+    open suspend fun part(id: Long, former: Former, payOff: EarlyRepayment?, today: LocalDate) {
+        if (payOff != null) repayEarly(payOff.loan, payOff.numbered, payOff.entry, today)
+        setFormer(id, former)
     }
 
     @Query("DELETE FROM cars WHERE id = :id")

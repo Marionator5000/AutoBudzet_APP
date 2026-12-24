@@ -89,15 +89,16 @@ private fun Common(outcome: Outcome) {
 }
 
 @Composable
-private fun Line(label: String, value: String) {
+internal fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         Text(value, color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
+/** Jedna z możliwości do wyboru, ze skutkami w [lines]. */
 @Composable
-private fun Choice(title: String, text: String, picked: Boolean, onPick: () -> Unit, lines: @Composable () -> Unit) {
+internal fun Choice(title: String, text: String, picked: Boolean, onPick: () -> Unit, lines: @Composable () -> Unit = {}) {
     val shape = RoundedCornerShape(22.dp)
     val look = if (picked) Modifier.border(2.5.dp, App.colors.ink, shape) else Modifier.background(App.colors.surface, shape)
     Column(Modifier.fillMaxWidth().clip(shape).then(look).selectable(picked, role = Role.RadioButton, onClick = onPick).padding(16.dp), Arrangement.spacedBy(8.dp)) {
