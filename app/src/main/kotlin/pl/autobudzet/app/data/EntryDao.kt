@@ -17,9 +17,11 @@ import pl.autobudzet.core.Former
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.divideAgain
 import pl.autobudzet.core.due
 import pl.autobudzet.core.installmentsUntil
+import pl.autobudzet.core.numbered
 
 @Dao
 abstract class EntryDao {
@@ -92,20 +94,21 @@ abstract class EntryDao {
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null): List<Entry> {
+    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, paid: Map<Int, Long?>? = null): List<Entry> {
         val loan = currentLoan(carId)?.toLoan() ?: return emptyList()
         val until = currentCar(carId)!!.toCar().installmentsUntil(today)
-        val due = loan.due(until, currentEntries(carId).map { it.toEntry() }, creating, divide, after)
+        val due = loan.due(until, currentEntries(carId).map { it.toEntry() }, creating, divide, after, paid)
         due.divided.forEach { save(it) }
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
     }
 
     @Transaction
-    open suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE) {
-        val creating = currentLoan(loan.carId) == null
+    open suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE, paid: Map<Int, Long?>? = null) {
+        val before = currentLoan(loan.carId)?.toLoan()
+        if (before != null && before.amountGr != loan.amountGr) before.numbered(currentEntries(loan.carId).map { it.toEntry() }).forEach { save(it) }
         putLoan(loan.toRow())
-        addDueInstallments(loan.carId, today, creating, divide)
+        addDueInstallments(loan.carId, today, creating = before == null, divide, paid = paid)
     }
 
     /**
@@ -125,10 +128,10 @@ abstract class EntryDao {
 
     /** Auto, wpisy o zakupie i raty: wszystko albo nic. Numer auta w [payments] i [loan] uzupełnia sam. */
     @Transaction
-    open suspend fun savePurchase(car: CarRow, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate): Long {
+    open suspend fun savePurchase(car: CarRow, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate, paid: Map<Int, Long?>? = null): Long {
         val id = save(car)
         payments.forEach { save(it.copy(carId = id)) }
-        if (loan != null) save(loan.copy(carId = id), today, divide)
+        if (loan != null) save(loan.copy(carId = id), today, divide, paid)
         return id
     }
 
@@ -259,6 +262,18 @@ abstract class EntryDao {
         val id = save(entry)
         divideAgain(entry.carId, before, entry)
         return id
+    }
+
+    /** Rata ze zmienioną kwotą, a z nią plan i raty, które zmieniają się tak samo. Gdy to nie rata obecnego planu, zapisuje sam wpis. */
+    @Transaction
+    open suspend fun saveInstallment(entry: Expense, lasting: Boolean, typedInterest: Boolean) {
+        val change = currentLoan(entry.carId)?.toLoan()?.changeInstallment(entry, lasting, typedInterest, currentEntries(entry.carId).map { it.toEntry() })
+        if (change == null) {
+            save(entry)
+        } else {
+            (change.others + change.entry).forEach { save(it) }
+            putLoan(change.loan.toRow())
+        }
     }
 
     @Transaction

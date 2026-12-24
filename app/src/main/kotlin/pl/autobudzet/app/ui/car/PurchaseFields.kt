@@ -13,11 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,11 +39,12 @@ import pl.autobudzet.app.ui.theme.PastDateField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.plural
 
 /** Pola zakupu, wspólne dla nowego i obecnego auta. [kinds] to możliwe formy zakupu. */
 @Composable
 fun PurchaseFields(
-    form: PurchaseForm, known: KnownPurchase, notes: List<String>, kinds: List<PurchaseKind>, today: LocalDate, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit,
+    form: PurchaseForm, known: KnownPurchase, kinds: List<PurchaseKind>, today: LocalDate, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit,
 ) {
     val math = PurchaseMath(form, known)
     if (kinds.size > 1) {
@@ -74,47 +82,41 @@ fun PurchaseFields(
             )
         }
     }
-    val asking = known.contract == null
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, Modifier.weight(1f), KeyboardType.Decimal, computed = math.computedCredit, last = !asking)
+    if (known.contract == null) {
         // Raty już trwają, ale z historii nie wynika, na ile je zaplanowano
-        if (asking) FieldBox(if (known.loan != null) "Liczba rat z umowy" else "Liczba równych rat", form.count, { v -> onChange { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number)
-    }
-    if (asking) {
+        val asking = known.loan != null
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldBox(
-                if (math.computedInterest != null) "Odsetki, zł (policzone)" else "Odsetki razem, zł", form.interest, { v -> onChange { it.copy(interest = v, amount = "") } }, Modifier.weight(1f), KeyboardType.Decimal,
-                placeholder = "z umowy", computed = math.computedInterest,
-            )
-            FieldBox(
-                if (math.computedAmount != null) "Rata, zł (policzona)" else if (known.loan != null) "Rata z umowy, zł" else "Rata, zł", form.amount, { v -> onChange { it.copy(amount = v, interest = "") } }, Modifier.weight(1f), KeyboardType.Decimal,
-                placeholder = "z umowy", computed = math.computedAmount, last = true,
-            )
+            FieldBox(if (asking) "Rata z umowy, zł" else "Pierwsza rata, zł", form.amount, { v -> onChange { it.copy(amount = v) } }, Modifier.weight(1f), KeyboardType.Decimal)
+            FieldBox(if (asking) "Liczba rat z umowy" else "Liczba rat", form.count, { v -> onChange { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
         }
-        Note("Wpisz odsetki albo ratę, zależnie od tego, co masz w umowie. Drugie policzy się samo.")
     }
     if (known.loan == null) {
-        FutureDateField("Pierwsza rata", form.first?.let(LocalDate::parse), today, { date -> onChange { it.copy(first = date?.toString()) } }, Modifier.fillMaxWidth())
+        FutureDateField("Data pierwszej raty", form.first?.let(LocalDate::parse), today, { date -> onChange { it.copy(first = date?.toString()) } }, Modifier.fillMaxWidth())
     }
-    known.contract?.let { (amount, count) -> Note("Raty z historii: $count po ${Numbers.money(amount)} zł. Ich zmianę wpiszesz przez „Zmień raty”.") }
-    math.figures()?.let { figures ->
-        Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Figure(figures.creditGr, "zł kredytu", Modifier.weight(1f))
-                Figure(figures.interestGr, "zł odsetek", Modifier.weight(1f))
-            }
-            SplitBar(figures.creditGr, figures.interestGr)
-            Text(figures.text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)
-        }
-        notes.forEach { Note(it) }
-    }
+    CreditCard(form, math, onChange)
+    if (known.loan == null) Note("Bank zmieni ratę? Poprawisz ją w miesiącu, w którym się zmieni.") else Note("Kwoty rat z historii zostają. Zmienisz je w samej racie albo przez „Zmień raty”.")
+    val left = math.rows.count { !it.known }
+    if (left > 0) Note("Od zakupu ${plural(left, "minęła już", "minęły już", "minęło już").substringAfter(' ')} ${plural(left, "rata. Pokażę ją", "raty. Pokażę je", "rat. Pokażę je")} na następnym ekranie do sprawdzenia.")
 }
 
+/** Kwota kredytu: zwykle cena minus wkład, ale bank czasem dolicza prowizję. */
 @Composable
-private fun Figure(gr: Long, label: String, modifier: Modifier) {
-    Column(modifier) {
-        BigNumber(Numbers.money(gr), size = 26)
-        Text(label, color = App.colors.secondary, fontSize = 14.sp)
+private fun CreditCard(form: PurchaseForm, math: PurchaseMath, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit) {
+    var fixing by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(start = 18.dp, top = 14.dp, end = 8.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Text("Kredyt", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            BigNumber(math.creditGr?.let { "${Numbers.money(it)} zł" } ?: "–", size = 30)
+            Text(if (form.credit.isBlank() || form.credit == math.priceMinusOwn) "Cena minus wkład własny" else "Kwota podana przez Ciebie", color = App.colors.secondary, fontSize = 14.sp)
+        }
+        if (!fixing) TextButton({ fixing = true }) { Text("Popraw", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    }
+    if (fixing) {
+        FieldBox("Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, keyboard = KeyboardType.Decimal, computed = math.computedCredit, last = true)
+        Note("Na przykład razem z prowizją, jeśli bank doliczył ją do kredytu.")
     }
 }
 

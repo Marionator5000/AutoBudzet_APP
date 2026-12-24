@@ -150,7 +150,7 @@ fun ReminderRow.toReminder() =
 fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
 
 fun LoanRow.toLoan() = Loan(
-    carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano!!) },
+    carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano) },
 )
 
 fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano)

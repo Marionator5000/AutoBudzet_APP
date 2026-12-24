@@ -113,7 +113,7 @@ class EarlyRepaymentTest {
     fun `rata bez odsetek dzieli kredyt po równo`() {
         assertEquals(100000L, installmentGr(6000000, 0, 60))
         assertEquals("w górę, żeby starczyło", 33334L, installmentGr(100000, 0, 3))
-        assertEquals(124500L, installmentGr(6000000, plan.credit!!.rateNano, 60))
+        assertEquals(124500L, installmentGr(6000000, plan.credit!!.rateNano!!, 60))
     }
 
     @Test

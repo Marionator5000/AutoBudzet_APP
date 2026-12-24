@@ -81,9 +81,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Auto z numerem 0 jest nowe i od razu zostaje wybrane. */
     suspend fun saveCar(car: Car): Long = selectNew(car) { dao.save(car.toRow()) }
 
-    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divide] mówi, które raty z historii podzielić. */
-    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate): Long =
-        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divide, today) }
+    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divide] mówi, które raty z historii podzielić, a [paid] to kwoty zapłaconych już rat. */
+    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate, paid: Map<Int, Long?>? = null): Long =
+        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divide, today, paid) }
 
     private suspend fun selectNew(car: Car, save: suspend () -> Long): Long {
         val id = changing(setOf(car.uid), save)
@@ -112,6 +112,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     }
 
     suspend fun save(entry: Entry): Long = changingCars(entry.carId) { dao.saveAndDivide(entry) }
+
+    /** Rata ze zmienioną kwotą; [lasting] mówi, że następne są takie same, a [typedInterest], że odsetki wpisano ręcznie. */
+    suspend fun saveInstallment(entry: Expense, lasting: Boolean, typedInterest: Boolean) = changingCars(entry.carId) { dao.saveInstallment(entry, lasting, typedInterest) }
 
     /** Zwraca usunięty wpis, żeby można go było przywrócić przez [save]. */
     suspend fun delete(id: Long): Entry? {

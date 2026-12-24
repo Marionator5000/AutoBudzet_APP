@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.022
+
+- Raty uwzględniają zmiany stopy procentowej. Gdy bank zmieni ratę, wpisujesz nową kwotę w tym miesiącu, a następne raty są już takie same. Kredyt i odsetki liczą się z kwoty raty.
+- Prostszy zakup: cena, wkład własny, pierwsza rata, liczba rat i daty. Kwota kredytu wynika z ceny i wkładu, a pod „Popraw” można ją zmienić.
+- Gdy dodajesz auto jakiś czas po zakupie, aplikacja robi listę zapłaconych już rat do sprawdzenia. Do historii trafiają dopiero po akceptacji.
+- Zmianę kwoty dawnej raty można od razu przenieść na późniejsze raty z historii.
+- Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią ratę.
+
 ## 0.021
 
 - Sprzedaż auta: „Więcej” → „Dane auta” → „Nie mam już tego auta”. Podajesz cenę, datę i przebieg, a gdy trwa kredyt, także co z nim dalej. Spłata całości zapisze się od razu.

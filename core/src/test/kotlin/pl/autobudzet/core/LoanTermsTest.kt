@@ -1,0 +1,209 @@
+package pl.autobudzet.core
+
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Kredyt o zmiennej stopie. Aplikacja zna tylko kwoty rat, a porównuje się ją z bankiem prowadzonym obok. */
+class LoanTermsTest {
+    /** Bank zna stopę. Po jej zmianie liczy ratę od nowa na tyle samo rat. */
+    private class Bank(var left: Long, var yearly: Double, var remaining: Int) {
+        var amount = annuity()
+        private fun annuity() = (yearly / 12).let { rate -> (left * rate / (1 - (1 + rate).pow(-remaining))).roundToLong() }
+
+        fun change(yearly: Double) { this.yearly = yearly; amount = annuity() }
+
+        /** Zwraca zapłaconą kwotę i odsetki. */
+        fun pay(extra: Long = 0): Pair<Long, Long> {
+            val interest = (left * yearly / 12).roundToLong()
+            val paid = if (remaining == 1) left + interest else amount + extra
+            left -= paid - interest
+            remaining--
+            if (extra > 0) shorten()
+            return paid to interest
+        }
+
+        fun overpay(gr: Long, lower: Boolean) { left -= gr; if (lower) amount = annuity() else shorten() }
+
+        private fun shorten() {
+            var rest = left
+            var needed = 0
+            while (rest > 0 && needed < remaining) { needed++; rest -= amount - (rest * yearly / 12).roundToLong() }
+            remaining = needed
+        }
+    }
+
+    private val first = LocalDate.of(2026, 1, 10)
+    private fun plan(amount: Long, count: Int = 60) = Loan(1, amount, YearMonth.of(2026, 1), day = 10, count = count, credit = Credit(6000000, first))
+    private fun rata(number: Int, gr: Long, count: Int = 60, description: String? = "$number z $count") =
+        Expense(number.toLong(), 1, first.plusMonths(number - 1L), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, gr, description)))
+
+    /** Historia dzielona od początku, tak jak po wpisaniu kwoty kredytu. */
+    private fun Loan.divided(history: List<Expense>): List<Expense> {
+        val divided = due(dateOf(added), history, divide = Divide.ALL).divided.associateBy { it.id }
+        return history.map { divided[it.id] ?: it }
+    }
+
+    private val rates = listOf(0.0898, 0.0748, 0.0798)
+    private fun changing(months: Int): Pair<List<Expense>, Bank> {
+        val bank = Bank(6000000, rates[0], 60)
+        return (1..months).map { month ->
+            if (month == 7) bank.change(rates[1])
+            if (month == 10) bank.change(rates[2])
+            rata(month, bank.pay().first)
+        } to bank
+    }
+
+    @Test
+    fun `po zmianie stopy odsetki wynikają z nowej kwoty raty`() {
+        val (history, bank) = changing(12)
+        assertEquals(listOf(124492L, 120561L, 121796L), listOf(history[0], history[6], history[11]).map { it.amountGr })
+        val loan = plan(121796).copy(added = 12)
+        val divided = loan.divided(history)
+        assertEquals("siódma rata", listOf(86194L, 34367L), divided[6].items.map { it.amountGr })
+        assertTrue(abs(loan.repaid(divided)!!.leftGr - bank.left) <= 5)
+        assertEquals("7,98% i tyle samo rat", 798 to Forecast(48, 847564, 0), loan.yearlyBasisPoints(divided) to loan.forecast(divided)!!.copy(interestGr = 847564))
+        assertEquals("kwoty rat z historii się nie zmieniają", history.map { it.amountGr }, divided.map { it.amountGr })
+    }
+
+    @Test
+    fun `stała rata liczy się tak samo jak dotąd`() {
+        val before = plan(124500).copy(credit = Credit(6000000, first, rateNano(6000000, 124500, 60)))
+        val until = LocalDate.of(2031, 1, 1)
+        assertEquals(before.due(until, emptyList()).entries, plan(124500).due(until, emptyList()).entries)
+    }
+
+    @Test
+    fun `jedna inna rata nie zmienia oprocentowania, a ostatnia zmiana dotyczy przyszłości`() {
+        val history = (1..12).map { rata(it, if (it == 5) 200000 else 124500) }
+        val loan = plan(124500).copy(added = 12)
+        assertEquals(898, loan.yearlyBasisPoints(loan.divided(history)))
+        val last = (1..12).map { rata(it, if (it == 12) 120000 else 124500) }
+        assertEquals("tylko w grudniu", 898, loan.yearlyBasisPoints(loan.divided(last)))
+        assertTrue("na stałe", loan.copy(amountGr = 120000).run { yearlyBasisPoints(divided(last)) }!! < 800)
+        assertEquals("nowa rata od stycznia", 60, loan.copy(amountGr = 120000).run { schedule(divided(last)) }.size)
+    }
+
+    @Test
+    fun `pierwsza rata za mała na cały kredyt i rata, która go nie spłaci`() {
+        val history = listOf(rata(1, 50000)) + (2..4).map { rata(it, 124500) }
+        assertEquals("oprocentowanie z drugiej", true, plan(124500).copy(added = 4).run { yearlyBasisPoints(divided(history)) }!! in 850..950)
+        val low = plan(90000).copy(added = 4)
+        assertTrue("dług zostanie i widać ile", low.forecast(low.divided((1..4).map { rata(it, 124500) }))!!.unpaidGr > 90000)
+        assertEquals("sto razy większa kwota to pomyłka, a nie stopa", 898, plan(12450000).copy(added = 4).run { yearlyBasisPoints(divided((1..4).map { rata(it, 124500) })) })
+    }
+
+    @Test
+    fun `losowe kredyty o zmiennej stopie zgadzają się z bankiem`() {
+        for (seed in 1..1500) {
+            val random = Random(seed)
+            val count = random.nextInt(12, 97)
+            val credit = random.nextLong(1_000_000, 15_000_000)
+            val bank = Bank(credit, random.nextDouble(0.03, 0.14), count)
+            val history = mutableListOf<Expense>()
+            val interest = mutableListOf<Long>()
+            var month = 0
+            val until = random.nextInt(3, count)
+            while (month < until && bank.remaining > 3 && bank.left > bank.amount * 3) {
+                month++
+                // Po nadpłacie bank zmienia stopę najwcześniej po następnej racie, bo dwóch zmian naraz nie da się rozdzielić
+                val calm = history.lastOrNull()?.isEarly != true
+                if (month > 1 && calm && random.nextInt(6) == 0) bank.change(random.nextDouble(0.03, 0.14))
+                val (paid, part) = bank.pay()
+                history += rata(month, paid, count)
+                interest += part
+                if (random.nextInt(8) == 0) {
+                    val lower = random.nextBoolean()
+                    val gr = random.nextLong(10_000, bank.left / 4)
+                    bank.overpay(gr, lower)
+                    history += Expense(1000L + month, 1, first.plusMonths(month - 1L).plusDays(3), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, gr, if (lower) LOWERED else OVERPAYMENT)))
+                }
+            }
+            val loan = Loan(1, bank.amount, YearMonth.of(2026, 1), 10, count, month, Credit(credit, first))
+            val divided = loan.divided(history)
+            val app = divided.filter { !it.isEarly }.map { it.items[1].amountGr }
+            // Rata ma pełne grosze, więc stopę zna się z dokładnością do ułamka grosza na racie
+            assertTrue("odsetki, seed $seed: ${app.zip(interest).maxOf { (a, b) -> abs(a - b) }}", app.zip(interest).all { (a, b) -> abs(a - b) <= 5 })
+            assertTrue("dług, seed $seed", abs(loan.repaid(divided)!!.leftGr - bank.left) <= 3L * month)
+            val forecast = loan.forecast(divided)!!
+            assertEquals("ile rat zostało, seed $seed", bank.remaining, forecast.installments)
+            assertEquals("kredyt się spłaci, seed $seed", 0L, forecast.unpaidGr)
+        }
+    }
+
+    @Test
+    fun `raty sprawdzone przez właściciela mają jego kwoty, a brakującej nie ma`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val (history, bank) = changing(12)
+        val paid = history.associate { it.id.toInt() to it.amountGr as Long? }
+        val due = plan(121796).due(today, emptyList(), creating = true, paid = paid)
+        assertEquals(history.map { it.amountGr } to 12, due.entries.map { it.amountGr } to due.added)
+        assertTrue(abs(due.entries.sumOf { it.items[1].amountGr } - (history.sumOf { it.amountGr } - (6000000 - bank.left))) <= 5)
+        val without = plan(121796).due(today, emptyList(), creating = true, paid = paid + (4 to null))
+        assertEquals("czwartej nie było", (1..12).filter { it != 4 }.map { "$it z 60" } to 12, without.entries.map { it.items[0].description } to without.added)
+        val all = plan(124500).due(LocalDate.of(2031, 1, 1), emptyList(), creating = true, paid = (1..60).associateWith { 124500L })
+        assertEquals("ostatnia wyrównuje grosze", 0L, plan(124500).repaid(all.entries)!!.leftGr)
+        assertEquals(60 * 124500L, all.entries.sumOf { it.amountGr })
+    }
+
+    private fun InstallmentChange.after(entries: List<Expense>) = (others + entry).associateBy { it.id }.let { new -> entries.map { new[it.id] ?: it } }
+
+    @Test
+    fun `zmiana ostatniej raty przechodzi na następne albo zostaje tylko w niej`() {
+        val loan = plan(124500).copy(added = 12)
+        val history = loan.divided((1..12).map { rata(it, 124500) })
+        val changed = history[11].copy(odometerKm = 84500, items = listOf(history[11].items[0].copy(amountGr = 120000 - history[11].items[1].amountGr), history[11].items[1]))
+        val lasting = loan.changeInstallment(changed, lasting = true, typedInterest = false, history)!!
+        assertEquals(listOf(120000L, 120000L), listOf(lasting.loan.amountGr, lasting.entry.amountGr))
+        assertEquals(84500 to emptyList<Expense>(), lasting.entry.odometerKm to lasting.others)
+        val rate = rateNano(loan.repaid(history.take(11))!!.leftGr, 120000, 49)!!
+        assertEquals("odsetki z nowej raty", (loan.repaid(history.take(11))!!.leftGr * (rate / 1e9)).roundToLong(), lasting.entry.items[1].amountGr)
+        assertEquals("nadal 48 rat", 48, lasting.loan.forecast(lasting.after(history))!!.installments)
+        val once = loan.changeInstallment(changed, lasting = false, typedInterest = false, history)!!
+        assertEquals("odsetki jak dotąd, reszta spłaca kredyt", Triple(124500L, 120000L, history[11].items[1].amountGr), Triple(once.loan.amountGr, once.entry.amountGr, once.entry.items[1].amountGr))
+        val typed = changed.copy(items = listOf(changed.items[0].copy(amountGr = 90000), changed.items[1].copy(amountGr = 30000)))
+        assertEquals("wpisane ręcznie", 30000L, loan.changeInstallment(typed, lasting = true, typedInterest = true, history)!!.entry.items[1].amountGr)
+        assertEquals("ta sama kwota", null, loan.changeInstallment(history[11].copy(odometerKm = 5), lasting = true, typedInterest = false, history))
+    }
+
+    @Test
+    fun `zmiana dawnej raty obejmuje późniejsze o tej samej kwocie`() {
+        val loan = plan(124500).copy(added = 12)
+        val byHand = loan.divided((1..12).map { rata(it, 124500, description = null) })
+        val changed = byHand[6].copy(items = listOf(byHand[6].items[0].copy(amountGr = 120561 - byHand[6].items[1].amountGr), byHand[6].items[1]))
+        val change = loan.changeInstallment(changed, lasting = true, typedInterest = false, byHand)!!
+        val after = change.after(byHand)
+        assertEquals(5 to 120561L, change.following to change.loan.amountGr)
+        assertEquals(List(6) { 124500L } + List(6) { 120561L }, after.map { it.amountGr })
+        assertEquals("raty wpisane ręcznie dostają numery", (1..12).map { "$it z 60" }, after.map { it.items[0].description })
+        assertEquals("nic już nie ma do przeliczenia", emptyList<Expense>(), change.loan.due(loan.dateOf(12), after, divide = Divide.ALL).divided)
+        val once = loan.changeInstallment(changed, lasting = false, typedInterest = false, byHand)!!
+        assertEquals(1, once.after(byHand).count { it.amountGr == 120561L })
+        val again = after.map { if (it.id == 11L) it.copy(items = listOf(it.items[0].copy(amountGr = it.items[0].amountGr + 1000), it.items[1])) else it }
+        val middle = change.loan.copy(amountGr = 121561).changeInstallment(after[6].copy(items = listOf(after[6].items[0].copy(amountGr = 85000), after[6].items[1])), lasting = true, typedInterest = false, again)!!
+        assertEquals("tylko do następnej zmiany, a przyszłe zostają", 3 to 121561L, middle.following to middle.loan.amountGr)
+    }
+
+    @Test
+    fun `usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val loan = plan(124500).copy(added = 12)
+        val history = loan.divided((1..12).map { rata(it, 124500) })
+        val amount = loan.lowerAmountGr(history, loan.overpay(1000000, LocalDate.of(2026, 12, 20), history, today))!!
+        val lower = loan.overpay(1000000, LocalDate.of(2026, 12, 20), history, today, amount)
+        val entry = lower.entry.copy(id = 60)
+        assertEquals(listOf(99623L, 60L), listOf(lower.loan.amountGr, lower.loan.count.toLong()))
+        assertEquals(48, lower.forecast.installments)
+        assertEquals("po usunięciu", loan, lower.loan.divideAgain(entry, null, history)!!.first)
+        assertEquals("po cofnięciu usunięcia", lower.loan, loan.divideAgain(null, entry, history + entry)!!.first)
+        val next = lower.loan.due(LocalDate.of(2027, 1, 10), history + entry).entries.single().copy(id = 61)
+        val later = lower.loan.copy(added = 13)
+        assertEquals("gdy była już niższa rata, zostaje", later, later.divideAgain(entry, null, history + next)!!.first)
+    }
+}

@@ -36,10 +36,7 @@ fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave
                 if (form.added == 0) "Pierwsza rata" else "Następna rata", form.date?.let(LocalDate::parse), today,
                 { date -> model.change { it.copy(date = date?.toString()) } }, Modifier.weight(1f),
             )
-            FieldBox("Liczba rat", form.count, { v -> model.change { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = form.rate == null)
-        }
-        form.rate?.let { rate ->
-            FieldBox("Oprocentowanie, % rocznie", rate, { v -> model.change { it.copy(rate = v) } }, keyboard = KeyboardType.Decimal, last = true)
+            FieldBox("Liczba rat", form.count, { v -> model.change { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
         }
         state.summary?.let { summary ->
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {

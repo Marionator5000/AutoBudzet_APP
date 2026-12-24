@@ -13,7 +13,10 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.due
+import pl.autobudzet.core.forecast
 import pl.autobudzet.core.rateNano
+import pl.autobudzet.core.repaid
+import pl.autobudzet.core.yearlyBasisPoints
 
 class PurchaseFormTest {
     private val full = PurchaseForm(PurchaseKind.LOAN, "85 000,00", "2025-12-03", own = "25000", amount = "1245", count = "60", first = "2026-01-10")
@@ -21,16 +24,50 @@ class PurchaseFormTest {
 
     private fun math(form: PurchaseForm = full, known: KnownPurchase = KnownPurchase(today)) = PurchaseMath(form, known)
 
+    /** Kredyt i wszystkie odsetki, także przyszłe. */
+    private fun PurchaseMath.totals(known: List<Expense> = emptyList()): Pair<Long, Long> {
+        val due = due()
+        val loan = loan().copy(added = due.added)
+        val changed = due.divided.associateBy { it.id }
+        val after = known.map { changed[it.id] ?: it } + due.entries
+        return loan.credit!!.amountGr to loan.repaid(after)!!.interestGr + loan.forecast(after)!!.interestGr
+    }
+
     @Test fun `raty jak na makiecie`() {
-        val figures = math().figures()!!
-        assertEquals(6000000L to 1470000L, figures.creditGr to figures.interestGr)
-        assertEquals("Razem z wkładem 99 700,00 zł. Ostatnia rata 10.12.2030. Oprocentowanie około 9,0% rocznie.", figures.text)
+        assertEquals(6000000L to 1470000L, math().totals())
+        assertEquals(898, math().loan().yearlyBasisPoints(emptyList()))
         val result = math().result(62100)
         assertEquals(Bought(8500000, date), result.bought)
         assertEquals(listOf(Expense(0, 0, date, 62100, listOf(ExpenseItem(BuiltInCategories.OWN_PAYMENT, 2500000)))), result.payments)
         val loan = result.loan!!
         assertEquals(Loan(0, 124500, YearMonth.of(2026, 1), 10, 60), loan.copy(credit = null))
-        assertEquals(6000000L to LocalDate.of(2026, 1, 10), loan.credit!!.amountGr to loan.credit!!.from)
+        assertEquals("oprocentowanie wynika z rat", Credit(6000000, LocalDate.of(2026, 1, 10)), loan.credit)
+    }
+
+    @Test fun `lista zapłaconych rat - zmiana przechodzi na następne, a brakującej nie ma`() {
+        val start = math()
+        assertEquals((1..12).toList() to true, start.rows.map { it.number } to start.toReview)
+        assertEquals(setOf(124500L), start.rows.map { it.gr }.toSet())
+        val changed = full.copy(changes = listOf(PaidChange(7, 120561, following = true), PaidChange(10, 121796, following = true), PaidChange(3, 130000), PaidChange(5, null)))
+        val rows = math(changed).rows.map { it.gr }
+        assertEquals(listOf(124500L, 124500, 130000, 124500, null, 124500, 120561, 120561, 120561, 121796, 121796, 121796), rows)
+        val result = math(changed).result(0)
+        assertEquals("przyszłe raty mają ostatnią kwotę", 121796L, result.loan!!.amountGr)
+        assertEquals(12 to null, result.paid!!.size to result.paid[5])
+        assertEquals("późniejsza poprawka zastępuje wcześniejsze", listOf(124500L, 119000L), math(changed.copy(changes = changed.changes + PaidChange(7, 119000, following = true))).run { listOf(this.rows[5].gr, result(0).loan!!.amountGr) })
+        assertEquals("tylko ostatnia, więc następne jak umowa", 124500L, math(full.copy(changes = listOf(PaidChange(12, 100000)))).result(0).loan!!.amountGr)
+        assertEquals("rata wraca na listę", 124500L, math(full.copy(changes = listOf(PaidChange(5, null), PaidChange(5, 124500)))).rows[4].gr)
+        assertEquals("raty dopiero będą", emptyList<PaidRow>() to null, math(full.copy(first = "2027-01-10")).let { it.rows to it.result(0).paid })
+        assertEquals("poprawki rat, których już nie ma na liście", 124500L, math(full.copy(first = "2027-01-10", changes = changed.changes)).result(0).loan!!.amountGr)
+    }
+
+    @Test fun `raty, które są już w historii, nie wchodzą na listę drugi raz`() {
+        val known = KnownPurchase(today, installments.take(3))
+        val math = math(full, known)
+        assertEquals(listOf(true, true, true, false), math.rows.take(4).map { it.known })
+        assertEquals((4..12).toList(), math.result(0).paid!!.keys.toList())
+        assertEquals(9, math.due().entries.size)
+        assertEquals("wszystkie już są", false to null, math(full, KnownPurchase(today, installments)).run { toReview to result(0).paid })
     }
 
     @Test fun `wkład w złotych liczy procent, a w procentach złote`() {
@@ -44,22 +81,9 @@ class PurchaseFormTest {
         assertEquals("sama cena, jeszcze bez liczb", listOf(null, null, null), math(PurchaseForm()).run { listOf(computedOwn, computedPercent, computedCredit) })
     }
 
-    @Test fun `odsetki z umowy liczą ratę, a rata odsetki`() {
-        assertEquals("14 700,00" to null, math().computedInterest to math().computedAmount)
-        val interest = math(full.copy(amount = "", interest = "14700"))
-        assertEquals(null to "1 245,00", interest.computedInterest to interest.computedAmount)
-        assertEquals("te same raty i oprocentowanie", math().loan(), interest.loan())
-        assertEquals("po zmianie liczby rat", "1 556,25", math(full.copy(amount = "", interest = "14700", count = "48")).computedAmount)
-        val odd = math(full.copy(amount = "", interest = "14700,40"))
-        assertEquals("rata ma pełne grosze", "1 245,01" to 1470060L, odd.computedAmount to odd.figures()!!.interestGr)
-        val none = math(full.copy(amount = "", interest = "0", credit = "1000", count = "3"))
-        assertEquals("bez odsetek rata musi starczyć na kredyt", "333,34" to null, none.computedAmount to none.problem)
-        assertEquals("zanim jest co liczyć", null to null, math(full.copy(count = "")).computedInterest to math(full.copy(amount = "", interest = "5", count = "")).computedAmount)
-    }
-
     @Test fun `kwotę kredytu da się poprawić, na przykład o prowizję`() {
-        val figures = math(full.copy(credit = "61200")).figures()!!
-        assertEquals(6120000L to 1350000L, figures.creditGr to figures.interestGr)
+        assertEquals(6120000L to 1350000L, math(full.copy(credit = "61200")).totals())
+        assertEquals("60 000,00" to 6120000L, math(full.copy(credit = "61200")).run { priceMinusOwn to creditGr })
         assertEquals("wpłata własna bez zmian", 2500000L, math(full.copy(credit = "61200")).result(0).payments.single().amountGr)
     }
 
@@ -81,15 +105,14 @@ class PurchaseFormTest {
         assertEquals("Wkład własny jest większy niż cena", problem(full.copy(own = "90000")))
         assertEquals("Przy takim wkładzie nie ma czego spłacać. Wybierz „Gotówka”", problem(full.copy(own = "85000")))
         assertEquals("Popraw liczbę w polu „Kwota kredytu”", problem(full.copy(credit = "x")))
-        assertEquals("Wpisz ratę albo odsetki", problem(full.copy(amount = "")))
-        assertEquals("Popraw liczbę w polu „Rata”", problem(full.copy(amount = "x")))
-        assertEquals("Popraw liczbę w polu „Odsetki razem”", problem(full.copy(amount = "", interest = "x")))
+        assertEquals("Wpisz kwotę pierwszej raty", problem(full.copy(amount = "")))
+        assertEquals("Popraw liczbę w polu „Pierwsza rata”", problem(full.copy(amount = "x")))
         assertEquals("Wpisz liczbę rat", problem(full.copy(count = "")))
         assertEquals("Popraw liczbę rat", problem(full.copy(count = "601")))
         assertEquals("Wybierz datę pierwszej raty", problem(full.copy(first = null)))
         assertEquals("Raty dają razem 48 000,00 zł, mniej niż kredyt. Popraw liczby", problem(full.copy(amount = "800")))
         assertEquals("zero odsetek jest w porządku", null, problem(full.copy(amount = "1000")))
-        assertEquals("Bez odsetek.", math(full.copy(amount = "1000")).figures()!!.text.takeLast(12))
+        assertEquals("bez odsetek", 6000000L to 0L, math(full.copy(amount = "1000")).totals())
         assertEquals(null, problem(full))
     }
 
@@ -103,7 +126,7 @@ class PurchaseFormTest {
             val math = math(price, KnownPurchase(today, installments + paid(category, 2500000), loan.copy(added = 12)))
             assertEquals(null, math.problem)
             assertEquals("29,4", math.computedPercent)
-            assertEquals(6000000L to 1470000L, math.figures()!!.run { creditGr to interestGr })
+            assertEquals(6000000L to 1470000L, math.totals(installments))
             val result = math.result(0)
             assertEquals("także wpłata zapisana jako cena auta", emptyList<Expense>(), result.payments)
             assertEquals("raty zostają, dochodzi tylko kredyt", loan.copy(added = 12), result.loan!!.copy(credit = null))
@@ -132,7 +155,7 @@ class PurchaseFormTest {
         assertEquals("wpisane ręcznie zostaje", Divide.ALL to 9583333L, more.divide to more.loan().credit!!.rateNano)
         val counted = saved.copy(credit = credit.copy(rateNano = rateNano(6000000, 124500, 60)!!))
         val fromContract = math(price.copy(credit = "61200"), KnownPurchase(today, known.entries, counted))
-        assertEquals("policzone liczy się od nowa z umowy, a nie z obecnej raty", 814 to 12, fromContract.loan().credit!!.yearlyBasisPoints to fromContract.due().divided.size)
+        assertEquals("policzone wynika z rat, więc liczy się od nowa", null to 12, fromContract.loan().credit!!.rateNano to fromContract.due().divided.size)
         assertEquals(listOf(82989L, 41511L), fromContract.due().divided.minBy { it.date }.items.map { it.amountGr })
     }
 
@@ -140,8 +163,9 @@ class PurchaseFormTest {
         val overpayment = Expense(99, 1, LocalDate.of(2026, 12, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 2000000, "nadpłata")))
         val math = math(price, KnownPurchase(today, installments + overpayment + paid(BuiltInCategories.OWN_PAYMENT, 2500000), loan.copy(added = 12, count = 39)))
         assertEquals(null, math.problem)
-        assertEquals(898, math.loan().credit!!.yearlyBasisPoints)
-        assertEquals("Ostatnia rata 10.03.2029.", math.figures()!!.text.substringAfter("zł. ").substringBefore(" Oprocentowanie"))
+        val history = (installments + overpayment).let { all -> math.due().divided.associateBy { it.id }.let { new -> all.map { new[it.id] ?: it } } }
+        val plan = math.loan()
+        assertEquals("ostatnia rata 10.03.2029", 27 to 0L, plan.forecast(history)!!.run { installments to unpaidGr })
     }
 
     @Test fun `rata obniżona po nadpłacie nie blokuje poprawiania zakupu`() {
@@ -169,10 +193,10 @@ class PurchaseFormTest {
         val known = KnownPurchase(today, byHand + paid(BuiltInCategories.OWN_PAYMENT, 2500000), loan.copy(added = 12, count = 39))
         assertEquals(null, known.contract)
         assertEquals("Wpisz liczbę rat", math(price, known).problem)
-        assertEquals("Wpisz ratę albo odsetki", math(price.copy(count = "60"), known).problem)
+        assertEquals("Wpisz kwotę pierwszej raty", math(price.copy(count = "60"), known).problem)
         assertEquals("Raty dają razem 48 555,00 zł, mniej niż kredyt. Popraw liczby", math(price.copy(amount = "1245", count = "39"), known).problem)
         val math = math(price.copy(amount = "1245", count = "60"), known)
-        assertEquals(null to 898, math.problem to math.loan().credit!!.yearlyBasisPoints)
+        assertEquals("z umowy podanej teraz", null to rateNano(6000000, 124500, 60), math.problem to math.loan().credit!!.rateNano)
         assertEquals("plan rat się nie zmienia", 39 to 12, math.loan().count to math.due().divided.size)
     }
 }

@@ -52,7 +52,7 @@ class DailyCheck(
             val prefix = if (cars.size > 1) "${car.name}: " else ""
             // Raty dawnego auta mogą trwać dalej, ale o przebieg i terminy nie ma już co pytać
             val former = car.former
-            if (former == null || former.repaying) tellInstallments(repository.addDueInstallments(car.id, today), prefix, if (former != null) "Auto jest już dawne, a raty dochodzą dalej." else "Jaki jest teraz przebieg? Dotknij, żeby go wpisać.")
+            if (former == null || former.repaying) tellInstallments(repository.addDueInstallments(car.id, today), prefix, if (former != null) "Auto jest już dawne, a raty dochodzą dalej." else "Inna kwota albo nowy przebieg? Dotknij, żeby poprawić.")
             if (former != null) return@forEach
             val mileage = currentMileage(car, repository.entriesOf(car.id), today)
             repository.remindersOf(car.id).map { it.status(mileage, today) }.filter { it.stage > it.reminder.notified }.forEach { status ->

@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui.purchase
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
@@ -17,6 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.car.PurchaseKind
+import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.expense
@@ -127,5 +129,27 @@ class PurchaseFormViewModelTest : FormTest() {
         rule.waitUntil(5_000) { left == 1 }
         assertEquals(List(12) { 2 }, installments().map { it.items.size })
         assertEquals(12, runBlocking { repo.loan.first() }!!.added)
+    }
+
+    @Test fun `raty zakładane przy obecnym aucie też są najpierw do sprawdzenia, a te z historii się nie powtarzają`() {
+        runBlocking { repo.save(expense(0, LocalDate.of(2026, 1, 10), 124500, BuiltInCategories.INSTALLMENT)) }
+        val model = model()
+        model.change { it.copy(kind = PurchaseKind.LOAN, price = "85000", date = "2025-12-03", own = "25000", amount = "1245", count = "60", first = "2026-01-10") }
+        model.now()
+        var left = 0
+        rule.show { PurchaseFormScreen(model, today) { left++ } }
+        rule.onNodeWithText("Dalej: sprawdź raty").performClick()
+        rule.waitUntil { rule.countText("Dodaj 11 rat do historii") == 1 }
+        rule.onNodeWithText("już jest w historii").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        rule.waitUntil { rule.countText("Dalej: sprawdź raty") == 1 }
+        assertEquals("powrót z listy nie zamyka formularza", 0 to 1, left to installments().size)
+        rule.onNodeWithText("Dalej: sprawdź raty").performClick()
+        rule.waitUntil { rule.countText("Dodaj 11 rat do historii") == 1 }
+        rule.onNodeWithText("Dodaj 11 rat do historii").performClick()
+        rule.onNodeWithText("Podziel i zapisz").performClick()
+        rule.waitUntil(5_000) { left == 1 }
+        assertEquals(12, installments().size)
+        assertEquals(List(12) { 2 }, installments().map { it.items.size })
     }
 }

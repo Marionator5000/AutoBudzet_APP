@@ -13,11 +13,9 @@ import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormViewModel
 import pl.autobudzet.app.ui.entry.OdometerInput
-import pl.autobudzet.app.ui.purchase.loanNotes
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Reading
-import pl.autobudzet.core.due
 
 /** Trzy kroki: jakie auto, przebieg, zakup. */
 @Serializable
@@ -33,7 +31,8 @@ data class NewCarUiState(
     val form: NewCarForm = NewCarForm(), val ready: Boolean = false, val changed: Boolean = false,
     /** Czego brakuje w bieżącym kroku. */
     val problem: String? = null,
-    val notes: List<String> = emptyList(), val save: EntrySaveState = EntrySaveState.Editing,
+    /** Raty zapłacone przed dodaniem auta. */
+    val paid: List<PaidRow> = emptyList(), val save: EntrySaveState = EntrySaveState.Editing,
 )
 
 class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepository, private val today: () -> LocalDate = LocalDate::now) :
@@ -42,7 +41,7 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
 
     val state: StateFlow<NewCarUiState> = combine(form, repository.cars, saving) { form, cars, saving ->
         others = cars.map { it.name }
-        if (form == null) NewCarUiState() else NewCarUiState(form, true, isChanged(form), problem(form, form.step), notes(form), saving)
+        if (form == null) NewCarUiState() else NewCarUiState(form, true, isChanged(form), problem(form, form.step), math(form).rows, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, NewCarUiState())
 
     init {
@@ -57,7 +56,7 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
     fun next() {
         val form = currentForm ?: return
         if (problem(form, form.step) != null) return
-        if (form.step < STEPS) edit { it.copy(step = it.step + 1) } else save(form)
+        if (form.step < STEPS || form.step == STEPS && math(form).toReview) edit { it.copy(step = it.step + 1) } else save(form)
     }
 
     fun back() = edit { it.copy(step = (it.step - 1).coerceAtLeast(1)) }
@@ -66,13 +65,13 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
         if ((1..STEPS).any { problem(form, it) != null }) return
         fun String.orNull() = trim().ifEmpty { null }
         val start = OdometerInput.parse(form.start)!!
-        val result = PurchaseMath(form.purchase, KnownPurchase(today())).result(start)
+        val result = math(form).result(start)
         val car = Car(
             id = 0, name = form.name.trim(), fuel = form.fuel, startOdometerKm = start, make = form.make.orNull(), model = form.model.orNull(),
             year = form.year.orNull()?.toInt(), plate = form.plate.orNull()?.uppercase(), uid = UUID.randomUUID().toString(),
             now = OdometerInput.parse(form.now)?.let { Reading(it, today()) }, bought = result.bought,
         )
-        submit { repository.savePurchase(car, result.payments, result.loan, result.divide, today()) }
+        submit { repository.savePurchase(car, result.payments, result.loan, result.divide, today(), result.paid) }
     }
 
     private fun problem(form: NewCarForm, step: Int): String? = when (step) {
@@ -84,15 +83,15 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
         }
         2 -> OdometerInput.problem(form.start) ?: OdometerInput.problem(form.now, required = false)
             ?: "Teraz nie może być mniej niż na początku".takeIf { (OdometerInput.parse(form.now) ?: Int.MAX_VALUE) < OdometerInput.parse(form.start)!! }
-        else -> PurchaseMath(form.purchase, KnownPurchase(today())).problem
+        else -> math(form).problem
     }
 
-    private fun notes(form: NewCarForm): List<String> {
-        val math = PurchaseMath(form.purchase, KnownPurchase(today()))
-        return if (math.figures() == null) emptyList() else loanNotes(math.loan(), math.due(), added = 0)
-    }
+    private fun math(form: NewCarForm) = PurchaseMath(form.purchase, KnownPurchase(today()))
 
     companion object {
         const val STEPS = 3
+
+        /** Dodatkowy krok: lista zapłaconych rat. */
+        const val REVIEW = 4
     }
 }

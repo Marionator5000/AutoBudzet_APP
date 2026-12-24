@@ -16,12 +16,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
-import pl.autobudzet.app.ui.car.KnownPurchase
-import pl.autobudzet.app.ui.car.PurchaseFields
-import pl.autobudzet.app.ui.car.PurchaseForm
-import pl.autobudzet.app.ui.car.PurchaseKind
 import pl.autobudzet.app.ui.countText
-import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.show
@@ -85,16 +80,5 @@ class EarlyScreenTest : FormTest() {
         rule.show { ScheduleScreen(schedule()) {} }
         shown("Raty zatrzymane", "Spłacony kredyt", "12. rata, 10.12.2026")
         assertEquals(0, rule.countText("13. rata, 10.01.2027"))
-    }
-
-    @Test fun `odsetki zamiast raty jak na makiecie`() {
-        val form = PurchaseForm(PurchaseKind.LOAN, "85000,00", "2025-12-03", own = "25000,00", count = "60", first = "2026-01-10", interest = "14700,00")
-        rule.show {
-            FormScaffold("Zakup", changed = false, problem = null, blocked = false, doubt = null, onBack = {}, onSave = {}) {
-                PurchaseFields(form, KnownPurchase(today), emptyList(), PurchaseKind.entries, today) {}
-            }
-        }
-        shown("Odsetki razem, zł", "Rata, zł (policzona)", "1 245,00", "Wpisz odsetki albo ratę, zależnie od tego, co masz w umowie. Drugie policzy się samo.")
-        rule.photo("zakup-odsetki")
     }
 }

@@ -16,7 +16,9 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.forecast
 import pl.autobudzet.core.rateNano
+import pl.autobudzet.core.yearlyBasisPoints
 
 class LoanViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle()) = LoanViewModel(saved, repo) { today }.also { it.state.await { s -> s.ready } }
@@ -47,7 +49,7 @@ class LoanViewModelTest : FormTest() {
                 "74 700,00", "zł razem", "10.12.2030",
                 listOf(
                     "Dodam od razu 12 rat, które już minęły: od 10.01.2026 do 10.12.2026, razem 14 940,00 zł.",
-                    "Następne dodadzą się same, zawsze 10. dnia miesiąca. Dostaniesz wtedy powiadomienie z pytaniem o przebieg.",
+                    "Następne dodadzą się same, zawsze 10. dnia miesiąca. Dostaniesz wtedy powiadomienie, z którego poprawisz kwotę albo przebieg.",
                 ),
             ),
             model.now().summary,
@@ -60,7 +62,7 @@ class LoanViewModelTest : FormTest() {
     @Test fun `raty w przyszłości, spłacone i wpisane już ręcznie`() {
         fun notes(date: String, count: String) = model().fill(date = date, count = count).now().summary!!.notes
         assertEquals(
-            listOf("Raty dodadzą się same, zawsze 31. dnia miesiąca, a w krótszym miesiącu ostatniego dnia. Dostaniesz wtedy powiadomienie z pytaniem o przebieg."),
+            listOf("Raty dodadzą się same, zawsze 31. dnia miesiąca, a w krótszym miesiącu ostatniego dnia. Dostaniesz wtedy powiadomienie, z którego poprawisz kwotę albo przebieg."),
             notes("2027-01-31", "12"),
         )
         assertEquals(listOf("Dodam od razu ratę, która już minęła: 10.12.2026, 1 245,00 zł."), notes("2026-12-10", "1"))
@@ -129,23 +131,26 @@ class LoanViewModelTest : FormTest() {
     private val credit = Credit(6000000, LocalDate.of(2026, 1, 10), rateNano(6000000, 124500, 60)!!)
     private val divided = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, credit = credit)
 
-    @Test fun `oprocentowanie jest jawne i zmienia je tylko wpisanie nowego`() {
+    @Test fun `nowa rata mówi, jakie jest nowe oprocentowanie, a liczba rat zostaje`() {
         stored(divided)
         model().saveNow()
-        assertEquals("sam podgląd", credit, loan()!!.credit)
+        assertEquals("sam podgląd niczego nie zmienia", credit, loan()!!.credit)
         val model = model()
-        assertEquals("8,98", model.now().form.rate)
         assertEquals(Triple("50 046,50", "zł kredytu zostało", "10.12.2030"), model.now().summary!!.run { Triple(money, moneyLabel, lastDate) })
+        assertEquals("Z kwoty raty wynika oprocentowanie około 9,0% rocznie.", model.now().summary!!.notes.last())
         model.change { it.copy(amount = "1000") }
-        assertEquals("Po ostatniej racie zostanie do spłaty 14 087,59 zł. Jeśli bank zmienił oprocentowanie, wpisz nowe.", model.now().summary!!.notes.last())
+        assertEquals("Po ostatniej racie zostanie do spłaty 14 087,59 zł. Sprawdź kwotę raty.", model.now().summary!!.notes.let { it[it.lastIndex - 1] })
         model.change { it.copy(amount = "1305") }
-        assertEquals("Przy tym oprocentowaniu kredyt spłaci się wcześniej, po 46 ratach. Jeśli bank zmienił oprocentowanie, wpisz nowe.", model.now().summary!!.notes.last())
-        assertEquals("10.10.2030", model.now().summary!!.lastDate)
-        model.change { it.copy(rate = "x") }
-        assertEquals("Popraw oprocentowanie", model.now().problem)
-        model.change { it.copy(rate = "11,5") }
+        assertEquals("Z kwoty raty wynika oprocentowanie około 11,5% rocznie." to "10.12.2030", model.now().summary!!.run { notes.last() to lastDate })
         model.saveNow()
-        assertEquals(Credit(6000000, credit.from, 9583333) to 130500L, loan()!!.run { this.credit to amountGr })
+        assertEquals("od teraz oprocentowanie wynika z rat", credit.copy(rateNano = null) to 130500L, loan()!!.run { this.credit to amountGr })
+    }
+
+    @Test fun `oprocentowanie wpisane kiedyś ręcznie ustępuje nowej racie`() {
+        stored(divided.copy(credit = credit.copy(rateNano = 9583333)))
+        model().apply { change { it.copy(amount = "1200") } }.saveNow()
+        assertEquals("niższe niż wpisane, bo rata jest niższa", true, loan()!!.yearlyBasisPoints(entries())!! < 1150)
+        assertEquals("kredyt spłaci się w terminie", 48 to 0L, loan()!!.forecast(entries())!!.run { installments to unpaidGr })
     }
 
     @Test fun `przesunięcie terminu rat nie gubi kredytu`() {

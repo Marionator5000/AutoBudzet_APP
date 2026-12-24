@@ -80,7 +80,7 @@ class DailyCheckTest : FormTest() {
         runBlocking { check.runIfDue() }
         val rate = runBlocking { repo.entriesOf(second).single().id }
         assertEquals(
-            listOf("Przegląd jutro|Moje auto: 24.12.2026", "Dodano ratę 500,00 zł|Drugie: Jaki jest teraz przebieg? Dotknij, żeby go wpisać.", "OC za 2 dni|Drugie: 25.12.2026"), shown,
+            listOf("Przegląd jutro|Moje auto: 24.12.2026", "Dodano ratę 500,00 zł|Drugie: Inna kwota albo nowy przebieg? Dotknij, żeby poprawić.", "OC za 2 dni|Drugie: 25.12.2026"), shown,
         )
         assertEquals(listOf("terminy/1", "wpis/$rate", "terminy/$second"), open)
     }
@@ -127,7 +127,7 @@ class DailyCheckTest : FormTest() {
     @Test fun `w dniu raty dodaje ją i pyta o przebieg, a po przerwie pyta raz`() {
         runBlocking { repo.save(Loan(1, 124500, YearMonth.of(2026, 12), day = 24, count = 5), now.toLocalDate()) }
         assertEquals(emptyList<String>(), check())
-        val ask = "Jaki jest teraz przebieg? Dotknij, żeby go wpisać."
+        val ask = "Inna kwota albo nowy przebieg? Dotknij, żeby poprawić."
         assertEquals(listOf("Dodano ratę 1 245,00 zł|$ask"), check(now.plusDays(1)))
         assertEquals(emptyList<String>(), check(now.plusHours(2)))
         assertEquals(listOf("Dodano 3 raty, razem 3 735,00 zł|$ask"), check(LocalDateTime.of(2027, 3, 25, 9, 0)))

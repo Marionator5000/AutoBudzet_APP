@@ -18,6 +18,7 @@ import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
+import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
@@ -74,7 +75,7 @@ class PurchaseFlowTest : FlowTest() {
 
         waitFor("Zakończ")
         tap("Nadpłać")
-        waitFor("Kwota kredytu, zł")
+        waitFor("Kredyt")
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Zakończ")
         tap("Zakończ")
@@ -94,11 +95,10 @@ class PurchaseFlowTest : FlowTest() {
         }
         val notification = notifications.allNotifications.single()
         assertEquals("Dodano ratę 1 245,00 zł", shadowOf(notification).contentTitle)
-        assertEquals("Jaki jest teraz przebieg? Dotknij, żeby go wpisać.", shadowOf(notification).contentText)
+        assertEquals("Inna kwota albo nowy przebieg? Dotknij, żeby poprawić.", shadowOf(notification).contentText)
         waitFor("Rata 13 z 60")
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, shadowOf(notification.contentIntent).savedIntent) }
         waitFor("Usuń")
-        waitFor("Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.")
         rule.photo("rata")
         assertEquals("przy racie nie ma kategorii do zmiany", 0, rule.countText("Zmień"))
         assertEquals("otwarta rata zdejmuje powiadomienie", 0, notifications.size())
@@ -180,5 +180,27 @@ class PurchaseFlowTest : FlowTest() {
         assertEquals(0, rule.countText("Zapisz"))
         runBlocking { app.dailyCheck.run() }
         assertEquals("usunięta rata nie wraca", 0, entries().size)
+    }
+
+    @Test fun `bank zmienił ratę - nowa kwota przechodzi na następne miesiące`() {
+        setUpCar()
+        val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1))
+        runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
+        waitFor("Rata 13 z 60")
+        tap("Rata 13 z 60")
+        waitFor("374,63 zł")
+        assertEquals("dopóki kwota jest ta sama, nie ma o co pytać", 0, rule.countText("Od teraz taka rata co miesiąc"))
+        rule.onNodeWithContentDescription("Kwota, zł").performTextClearance()
+        type("Kwota, zł", "1210")
+        waitFor("Od teraz taka rata co miesiąc")
+        waitFor("47 rat, do ${Dates.full(YearMonth.from(today).plusMonths(47).atDay(1))}")
+        rule.photo("rata-zmiana")
+        tap("Zapisz")
+        waitForPlus()
+        val last = entries().maxBy { it.date } as Expense
+        assertEquals(121000L to 2, last.amountGr to last.items.size)
+        assertEquals(121000L, runBlocking { app.repository.loan.first() }!!.amountGr)
+        openPurchase()
+        waitFor("1 210,00 zł")
     }
 }

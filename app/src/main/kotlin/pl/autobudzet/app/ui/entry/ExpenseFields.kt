@@ -32,8 +32,10 @@ import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.purchase.SplitRow
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.PillButton
@@ -42,13 +44,20 @@ import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Cover
+import pl.autobudzet.core.Dates
+import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
+import pl.autobudzet.core.plural
 
 /** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji. */
 @Composable
 fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onList: () -> Unit) {
     val form = state.form
+    if (state.plan != null || form.stored != null) {
+        InstallmentFields(state, today, on)
+        return
+    }
     FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, placeholder = "opcjonalnie", big = true)
     OdometerNote(state.odometerHint, state.odometerNotice)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -72,6 +81,49 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
     }
     PillButton("Dodaj pozycję", on::addItem, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
     FieldBox("Gdzie", form.place, on::setPlace, placeholder = "opcjonalnie, np. warsztat", last = true)
+}
+
+/** Rata obecnego planu. Kwota jest pierwsza, bo przy zmiennej stopie to ona się zmienia. */
+@Composable
+private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput) {
+    val form = state.form
+    val plan = state.plan
+    FieldBox("Kwota, zł", form.whole ?: form.items[0].amount, if (form.whole != null) on::setWhole else on::setAmount, keyboard = KeyboardType.Decimal, big = true)
+    plan?.change?.let { LastingRow(form.lasting, plan, it, on::setLasting) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
+        FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie")
+    }
+    OdometerNote(state.odometerHint, state.odometerNotice)
+    if (form.whole == null) return
+    FieldBox("W tym odsetki, zł", form.items[1].amount, on::setInterest, keyboard = KeyboardType.Decimal, computed = plan?.interestGr?.let(Numbers::money), last = true)
+    val gr = Numbers.parse(form.whole, 2) ?: return
+    val interest = plan?.interestGr ?: return
+    Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+        SplitRow("Kredyt", gr - interest, creditColor)
+        SplitRow("Odsetki", interest, App.colors.accent)
+        SplitBar(gr - interest, interest)
+    }
+    plan.leftGr?.let { left ->
+        Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(5.dp)) {
+            Text("Po tej racie zostanie", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            BigNumber("${Numbers.money(left)} zł", size = 32)
+            plan.lastDate?.let { Text("${plural(plan.remaining, "rata", "raty", "rat")}, do ${Dates.full(it)}", color = App.colors.secondary, fontSize = 15.sp) }
+        }
+    }
+    FieldNote("Kredyt i odsetki liczą się same z kwoty raty. Gdy bank podał inny podział, popraw odsetki.", warning = null)
+}
+
+@Composable
+private fun LastingRow(lasting: Boolean, plan: InstallmentPlan, change: InstallmentChange, onChange: (Boolean) -> Unit) {
+    val before = Numbers.money(plan.beforeGr)
+    val detail = when {
+        !lasting -> "Zmieni się tylko ta rata. Pozostałe zostaną bez zmian."
+        change.following > 0 -> "Zmienią się też późniejsze raty z historii: ${change.following}. Dotąd $before zł."
+        plan.nextDate != null -> "Dotąd $before zł. Następna, ${Dates.full(plan.nextDate)}, będzie za ${Numbers.money(plan.nextGr)} zł."
+        else -> "Dotąd $before zł."
+    }
+    CheckRow(if (change.following > 0) "Następne raty też takie" else "Od teraz taka rata co miesiąc", lasting, onChange, detail = detail)
 }
 
 /** Rata podzielona na kredyt i odsetki. */

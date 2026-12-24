@@ -27,7 +27,7 @@ class LoanSplitTest {
 
     @Test
     fun `raty dzielą się na kredyt i odsetki, a razem spłacają dokładnie cały kredyt`() {
-        assertEquals("8,98% rocznie", 898, loan.credit!!.yearlyBasisPoints)
+        assertEquals("8,98% rocznie", 898, loan.yearlyBasisPoints(emptyList()))
         assertEquals(60, whole.size)
         assertEquals(split(87037, 37463), whole[12].parts())
         assertEquals("13 z 60", whole[12].items[0].description)
@@ -106,7 +106,7 @@ class LoanSplitTest {
     @Test
     fun `przy zakładaniu rat wpisanych już ręcznie dzieli je i dodaje tylko brakujące`() {
         val byHand = listOf(rata(1, LocalDate.of(2026, 1, 8)), rata(2, LocalDate.of(2026, 2, 10)), rata(3, LocalDate.of(2026, 3, 2), 50000))
-        val new = plain.copy(credit = Credit(6000000, plain.creditStart(byHand, today, creating = true), loan.credit!!.rateNano))
+        val new = plain.copy(credit = Credit(6000000, plain.creditStart(byHand, today, creating = true), loan.credit!!.rateNano!!))
         val due = new.due(LocalDate.of(2026, 3, 20), byHand, creating = true, divide = Divide.UNDIVIDED)
         assertEquals("50 000 z marca to nadpłata", listOf(1L, 2L), due.divided.map { it.id })
         assertEquals(listOf("3 z 60") to 3, due.entries.map { it.items[0].description } to due.added)
@@ -164,8 +164,8 @@ class LoanSplitTest {
         assertEquals("po nadpłacie i drobnej zmianie odsetki są od tego, co zostało", split(102508, 22492), now.copy(amountGr = 125000).due(LocalDate.of(2027, 1, 10), overpaid).entries.single().parts())
         assertEquals(27, now.copy(amountGr = 125000).forecast(overpaid)!!.installments)
         assertEquals("plan skrócony po nadpłacie spłaca kredyt", 0L, now.copy(count = 39).forecast(overpaid)!!.unpaidGr)
-        val bank = now.copy(amountGr = 130500, credit = loan.credit!!.copy(rateNano = Credit.monthlyNano(1150)))
-        assertEquals("oprocentowanie z banku", split(82539, 47961) to 1150, bank.due(LocalDate.of(2027, 1, 10), twelve).entries.single().parts() to bank.credit!!.yearlyBasisPoints)
+        val bank = now.copy(amountGr = 130500, credit = loan.credit!!.copy(rateNano = 9583333))
+        assertEquals("oprocentowanie z banku", split(82539, 47961) to 1150, bank.due(LocalDate.of(2027, 1, 10), twelve).entries.single().parts() to bank.yearlyBasisPoints(twelve))
     }
 
     @Test

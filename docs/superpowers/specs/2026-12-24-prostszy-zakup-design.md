@@ -1,6 +1,6 @@
 # Prostszy zakup i raty ze zmienną stopą (uwaga 29)
 
-Stan: **czeka na zatwierdzenie właściciela.** Makiety: strona „Prostszy zakup i raty” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`ZakProsty`, `ZakLista`, `ZakJedna`, `ZakRata`).
+Stan: **zatwierdzone przez właściciela, wydane w 0.022.** Makiety: strona „Prostszy zakup i raty” na [planszy](https://claude.ai/artifact/T8QoDzcQhfRWpJdz4pYLZ2) (`ZakProsty`, `ZakLista`, `ZakJedna`, `ZakRata`).
 
 ## Po co
 
@@ -10,8 +10,9 @@ Rata kredytu zmienia się razem ze stopą procentową, a dziś aplikacja zakład
 
 - Rata jest propozycją na dany miesiąc. Zmieniona kwota obowiązuje od tej raty, aż ktoś zmieni ją znowu.
 - Po zmianie stopy bank liczy ratę od nowa na tyle samo rat. Dlatego oprocentowanie wynika z długu, kwoty raty i liczby pozostałych rat i nikt go nie wpisuje.
-- Sprawdzone na symulacji kredytu z trzema stopami: odsetki różnią się od bankowych najwyżej o 1 grosz na racie. Prawdziwy bank liczy odsetki za dni, więc różnica może sięgnąć kilku złotych na racie; suma raty jest zawsze dokładna.
-- Kwota zmieniona tylko w jednej racie nie zmienia oprocentowania. Nadpłaty zostają osobno i działają jak dotąd.
+- Sprawdzone na 1500 losowych kredytach ze zmianami stopy i nadpłatami: odsetki różnią się od wyliczonych przez bank najwyżej o 4 grosze na racie. Prawdziwy bank liczy odsetki za dni, więc różnica może sięgnąć kilku złotych na racie; suma raty jest zawsze dokładna.
+- Kwota zmieniona tylko w jednej racie nie zmienia oprocentowania. Nadpłaty zostają osobno. Ta, która skraca kredyt, i ta, po której bank obniżył ratę, mają inny opis, bo inaczej wpływają na liczbę rat.
+- Zmiana stopy większa niż do 40% rocznie to raczej pomyłka w kwocie, więc nie zmienia oprocentowania.
 
 ## Zakup
 
@@ -30,11 +31,12 @@ Rata kredytu zmienia się razem ze stopą procentową, a dziś aplikacja zakład
 
 - W dniu raty aplikacja dodaje ją jak dotąd, z ostatnią kwotą, i wysyła powiadomienie.
 - Po jego dotknięciu można zmienić kwotę. „Od teraz taka rata co miesiąc” jest zaznaczone, gdy kwota się zmieniła; bez tego zmiana dotyczy tylko tej raty.
+- Zmiana dawnej raty obejmuje też późniejsze raty z historii, które miały tę samą kwotę, a ekran mówi, ile ich jest.
 - Od razu widać nowy podział na kredyt i odsetki oraz ile zostało.
 
 ## Dotychczasowe dane
 
-Raty z historii i ich podział zostają bez zmian. Obecne raty działają dalej z tą samą kwotą.
+Raty z historii i ich podział zostają bez zmian. Obecne raty działają dalej z tą samą kwotą. Oprocentowanie wpisane kiedyś ręcznie zostaje do najbliższej zmiany raty.
 
 ## Czego nie robi
 

@@ -223,12 +223,15 @@ private fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toE
 private fun day(utcMillis: Long): LocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
 
 @Composable
-fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null) {
     Row(
         modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f).padding(end = 10.dp), Arrangement.spacedBy(2.dp)) {
+            Text(label, color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+        }
         Checkbox(
             checked, onCheckedChange = null,
             colors = CheckboxDefaults.colors(checkedColor = App.colors.accent, checkmarkColor = Color.White, uncheckedColor = App.colors.secondary),

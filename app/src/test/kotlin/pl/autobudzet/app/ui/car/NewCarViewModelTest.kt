@@ -2,9 +2,14 @@ package pl.autobudzet.app.ui.car
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -27,6 +32,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Reading
+import pl.autobudzet.core.installment
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -45,17 +51,15 @@ class NewCarViewModelTest : FormTest() {
         now()
     }
 
-    private fun NewCarViewModel.saveNow() { next(); state.await { it.save == EntrySaveState.Saved } }
+    private fun NewCarViewModel.saveNow() {
+        next()
+        if (now().form.step == NewCarViewModel.REVIEW) next()
+        state.await { it.save == EntrySaveState.Saved }
+    }
 
     @Test fun `auto na raty zapisuje się z wpłatą, zaległymi ratami i podziałem`() {
         val model = model().fill()
-        assertEquals(
-            listOf(
-                "Dodam od razu 12 rat, które już minęły: od 10.01.2026 do 10.12.2026, razem 14 940,00 zł.",
-                "Następne dodadzą się same, zawsze 10. dnia miesiąca. Dostaniesz wtedy powiadomienie z pytaniem o przebieg.",
-            ),
-            model.now().notes,
-        )
+        assertEquals(12, model.now().paid.size)
         model.saveNow()
         val car = runBlocking { repo.car.first() }!!
         assertNotEquals(Car.FIRST, car.uid)
@@ -66,6 +70,26 @@ class NewCarViewModelTest : FormTest() {
         assertEquals("wpłata ma przebieg z dnia zakupu", 62100, history[0].odometerKm)
         assertEquals("rata 12 według harmonogramu", listOf(86390L, 38110L), (history.last() as Expense).items.map { it.amountGr })
         assertEquals("pierwsze auto bez zmian", 7, runBlocking { repo.entriesOf(1).size })
+    }
+
+    @Test fun `zapłacone raty trafiają do historii dopiero po sprawdzeniu, z poprawionymi kwotami`() {
+        val model = model().fill()
+        model.next()
+        assertEquals(NewCarViewModel.REVIEW, model.now().form.step)
+        assertEquals("nic się jeszcze nie zapisało", 1, runBlocking { repo.cars.first() }.size)
+        model.back()
+        assertEquals(3, model.now().form.step)
+        model.next()
+        model.changePurchase { it.copy(changes = listOf(PaidChange(7, 120561, following = true), PaidChange(2, null))) }
+        model.now()
+        model.saveNow()
+        val rates = entries().filterIsInstance<Expense>().filter { it.installment()?.startsWith("Rata") == true }.sortedBy { it.date }
+        assertEquals(List(5) { 124500L } + List(6) { 120561L }, rates.map { it.amountGr })
+        assertEquals("numery bez brakującej", listOf("1 z 60", "3 z 60"), rates.take(2).map { it.items[0].description })
+        val plan = runBlocking { repo.loan.first() }!!
+        assertEquals(120561L to 12, plan.amountGr to plan.added)
+        runBlocking { repo.addDueInstallments(plan.carId, LocalDate.of(2027, 1, 10)) }
+        assertEquals("następna w nowej wysokości", 120561L, entries().maxBy { it.date }.amountGr)
     }
 
     @Test fun `przebieg teraz działa w podpowiedziach i ostrzeżeniach, a pomyłkę da się poprawić`() {
@@ -120,16 +144,45 @@ class NewCarViewModelTest : FormTest() {
     @Test fun `trzeci krok jak na makiecie`() {
         val model = model().fill()
         rule.show { NewCarScreen(model, today, {}) {} }
-        assertEquals("policzona kwota kredytu i podsumowanie", 2, rule.countText("60 000,00"))
-        assertEquals("policzone odsetki i podsumowanie", 2, rule.countText("14 700,00"))
-        listOf("29,4", "zł kredytu", "zł odsetek", "Zapisz auto").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf(
+            "29,4", "60 000,00 zł", "Cena minus wkład własny", "Popraw", "Od zakupu minęło już 12 rat. Pokażę je na następnym ekranie do sprawdzenia.", "Dalej: sprawdź raty",
+        ).forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("auto-krok-3")
     }
 
     @Test fun `trzeci krok przy dużej czcionce`() {
         val model = model().fill()
         rule.show(1.3f) { NewCarScreen(model, today, {}) {} }
-        rule.onNodeWithText("zł odsetek").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Cena minus wkład własny").performScrollTo().assertIsDisplayed()
         rule.photo("auto-krok-3-duza-czcionka")
+        rule.onNodeWithText("Popraw").performClick()
+        rule.onNodeWithContentDescription("Kwota kredytu, zł").performScrollTo().performTextInput("61200")
+        rule.waitUntil { rule.countText("61 200,00 zł") == 1 }
+        rule.onNodeWithText("Kwota podana przez Ciebie").assertExists()
+    }
+
+    @Test fun `lista zapłaconych rat jak na makiecie`() {
+        val model = model().fill(loan.copy(amount = "1244,92"))
+        model.next()
+        model.now()
+        rule.show { NewCarScreen(model, today, {}) {} }
+        rule.onNodeWithText("Sprawdź zapłacone raty").assertIsDisplayed()
+        rule.onNodeWithText("7. rata, 10.07.2026").performClick()
+        rule.onNodeWithText("Od 8. do 12. i wszystkie przyszłe").assertIsDisplayed()
+        rule.photo("raty-lista-pytanie")
+        rule.onNodeWithContentDescription("Kwota, zł").performTextClearance()
+        rule.onNodeWithContentDescription("Kwota, zł").performTextInput("1205,61")
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitUntil { rule.countText("niższa niż poprzednia") == 1 }
+        model.changePurchase { it.copy(changes = it.changes + PaidChange(10, 121796, following = true)) }
+        rule.waitUntil { rule.countText("wyższa niż poprzednia") == 1 }
+        rule.onNodeWithText("14 740,23 zł").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Dodaj 12 rat do historii").assertIsDisplayed()
+        rule.photo("raty-lista")
+        rule.onNodeWithText("4. rata, 10.04.2026").performScrollTo().performClick()
+        rule.onNodeWithText("Tej raty nie było").performClick()
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitUntil { rule.countText("nie było") == 1 }
+        rule.onNodeWithText("Dodaj 11 rat do historii").assertIsDisplayed()
     }
 }

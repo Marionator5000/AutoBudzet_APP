@@ -8,6 +8,7 @@ import java.time.LocalTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -16,17 +17,24 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
 import pl.autobudzet.core.Cover
+import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Frequent
+import pl.autobudzet.core.InstallmentChange
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Policy
 import pl.autobudzet.core.Suggestion
+import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.installment
 import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.isEarly
+import pl.autobudzet.core.isInstallment
 import pl.autobudzet.core.isPayOff
 import pl.autobudzet.core.mainId
+import pl.autobudzet.core.numberOf
+import pl.autobudzet.core.schedule
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
 @Serializable
@@ -63,6 +71,11 @@ data class ExpenseForm(
     val whole: String? = null,
     /** Kredyt z wpisu o spłacie całości: poprawka kwoty zmienia odsetki, a nie jego. */
     val principal: String? = null,
+    /** Kwota i odsetki raty sprzed poprawek; wypełnione w racie obecnego planu. */
+    val stored: String? = null,
+    val storedInterest: String = "",
+    /** Bank zmienił ratę na stałe, a nie tylko tę jedną. */
+    val lasting: Boolean = true,
 ) {
     /** Zwykły wydatek ma jedną pozycję i jej kwota jest na górze formularza. */
     val single get() = items.size == 1
@@ -86,9 +99,19 @@ data class ExpenseUiState(
     val installment: String? = null,
     /** Nadpłata albo spłata całości, a nie zwykła rata. */
     val early: Boolean = false,
+    /** Rata obecnego planu: co się zmieni razem z jej kwotą i co po niej zostanie. */
+    val plan: InstallmentPlan? = null,
 ) {
     val canSave get() = ready && problem == null
 }
+
+/**
+ * [interestGr] to odsetki tej raty, a [leftGr], [remaining] i [lastDate] mówią, ile po niej zostanie; bez kwoty kredytu są puste.
+ * [nextGr] i [nextDate] to następna rata, a [change] jest puste, dopóki kwota jest taka jak zapisana.
+ */
+data class InstallmentPlan(
+    val interestGr: Long?, val leftGr: Long?, val remaining: Int, val lastDate: LocalDate?, val beforeGr: Long, val nextGr: Long, val nextDate: LocalDate?, val change: InstallmentChange?,
+)
 
 interface ExpenseInput {
     fun setDate(date: LocalDate)
@@ -103,6 +126,9 @@ interface ExpenseInput {
     /** Dotyczą raty podzielonej na kredyt i odsetki: kredyt to zawsze reszta. */
     fun setWhole(text: String)
     fun setInterest(text: String)
+
+    /** Czy zmieniona kwota dotyczy też następnych rat. */
+    fun setLasting(lasting: Boolean)
     fun pick(suggestion: Suggestion)
     /** [description] puste zostawia dotychczasowy opis. */
     fun setCategory(id: Long, description: String? = null)
@@ -126,10 +152,10 @@ class ExpenseViewModel(
     private val presetText: String? = null,
     private val now: () -> LocalDateTime = LocalDateTime::now,
 ) : FormViewModel<ExpenseForm>(saved, ExpenseForm.serializer()), ExpenseInput {
-    private class Data(val categories: List<Category>, val suggester: CategorySuggester)
+    private class Data(val categories: List<Category>, val suggester: CategorySuggester, val loan: Loan?)
 
-    private val data = combine(repository.categories, repository.entries) { categories, entries ->
-        Data(categories, CategorySuggester(categories, Frequent.used(entries)))
+    private val data = combine(repository.categories, repository.entries, repository.loan) { categories, entries, loan ->
+        Data(categories, CategorySuggester(categories, Frequent.used(entries)), loan)
     }
 
     val state: StateFlow<ExpenseUiState> = combine(form, repository.entries, repository.car, data, saving) { form, entries, car, data, saving ->
@@ -148,17 +174,20 @@ class ExpenseViewModel(
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.installment(), early = stored?.isEarly == true,
+            plan = if (stored == null || form.stored == null) null else data.loan?.takeIf { it.carId == stored.carId }?.let { plan(form, stored, it, entries) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))
 
     init {
         start {
             val expense = entryId?.let { repository.entry(it) } as? Expense
+            val planned = expense != null && repository.loan(expense.carId).first()?.numberOf(expense, repository.entriesOf(expense.carId)) != null
             expense?.run {
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
                     items = items.map { ItemForm(amount = Numbers.money(it.amountGr)).placed(it.categoryId, it.description.orEmpty()) }.ifEmpty { listOf(ItemForm()) },
                     whole = Numbers.money(amountGr).takeIf { isDivided }, principal = Numbers.money(items[0].amountGr).takeIf { isDivided && isPayOff },
+                    stored = Numbers.money(amountGr).takeIf { planned && items.all { it.isInstallment } }, storedInterest = if (isDivided) Numbers.money(items[1].amountGr) else "",
                 )
             } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty()).let { if (presetCategory == null) it else it.placed(presetCategory, null) }))
         }
@@ -181,10 +210,20 @@ class ExpenseViewModel(
     override fun setWhole(text: String) = edit { form ->
         val principal = form.principal?.let { Numbers.parse(it, 2) }
         val whole = Numbers.parse(text, 2)
-        form.divided(text, if (principal == null || whole == null) form.items[1].amount else Numbers.money((whole - principal).coerceAtLeast(0)))
+        form.divided(
+            text,
+            when {
+                principal != null && whole != null -> Numbers.money((whole - principal).coerceAtLeast(0))
+                // Odsetki, których nikt nie poprawił, liczą się z nowej kwoty raty
+                form.stored != null && form.items[1].amount in listOf("", form.storedInterest) -> if (whole == Numbers.parse(form.stored, 2)) form.storedInterest else ""
+                else -> form.items[1].amount
+            },
+        )
     }
 
     override fun setInterest(text: String) = edit { it.divided(it.whole.orEmpty(), text) }
+
+    override fun setLasting(lasting: Boolean) = edit { it.copy(lasting = lasting) }
 
     private fun ExpenseForm.divided(whole: String, interest: String): ExpenseForm {
         val credit = Numbers.parse(whole, 2)?.let { all -> Numbers.parse(interest.ifBlank { "0" }, 2)?.let { all - it } }?.takeIf { it >= 0 }
@@ -224,8 +263,30 @@ class ExpenseViewModel(
             items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.description) }, place = form.place.orNull(),
             time = form.time.ifEmpty { null }?.let(LocalTime::parse),
         )
-        // Poprawiony wpis zostaje w swoim aucie
-        submit { repository.save(expense.copy(carId = entryId?.let { repository.entry(it) }?.carId ?: repository.carId())) }
+        submit {
+            // Poprawiony wpis zostaje w swoim aucie
+            val whole = expense.copy(carId = entryId?.let { repository.entry(it) }?.carId ?: repository.carId())
+            if (form.stored != null && Numbers.parse(form.stored, 2) != whole.amountGr) repository.saveInstallment(whole, form.lasting, form.typedInterest) else repository.save(whole)
+        }
+    }
+
+    /** Odsetki wpisane ręcznie, a nie policzone z kwoty raty. */
+    private val ExpenseForm.typedInterest: Boolean get() = whole != null && items[1].amount.isNotBlank()
+
+    private fun plan(form: ExpenseForm, stored: Expense, loan: Loan, entries: List<Entry>): InstallmentPlan? {
+        val number = loan.numberOf(stored, entries) ?: return null
+        val gr = Numbers.parse(form.whole ?: form.items[0].amount, 2)?.takeIf { it > 0 } ?: return null
+        val interest = if (form.whole == null) null else Numbers.parse(form.items[1].amount.ifBlank { "0" }, 2)?.takeIf { it <= gr } ?: return null
+        val items = if (interest == null) listOf(stored.items[0].copy(amountGr = gr)) else listOf(stored.items[0].copy(amountGr = gr - interest), stored.items[1].copy(amountGr = interest))
+        val edited = stored.copy(date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer), items = items)
+        val change = loan.changeInstallment(edited, form.lasting, form.typedInterest, entries)
+        val changed = (change?.others.orEmpty() + (change?.entry ?: edited)).associateBy { it.id }
+        val now = change?.loan ?: loan
+        val rows = now.schedule(entries.map { changed[it.id] ?: it })
+        val at = rows.indexOfFirst { it.number == number }
+        val later = rows.drop(at + 1).filter { it.number != null }
+        val interestNow = (change?.entry ?: edited).items.getOrNull(1)?.amountGr
+        return InstallmentPlan(interestNow, rows.getOrNull(at)?.leftGr, later.size, later.lastOrNull()?.date, stored.amountGr, now.amountGr, now.nextDate, change)
     }
 
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */

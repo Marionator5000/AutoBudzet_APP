@@ -41,18 +41,25 @@ fun NewCarScreen(model: NewCarViewModel, today: LocalDate = LocalDate.now(), onB
     // Każdy krok zaczyna się od góry
     key(step) {
         FormScaffold(
-            listOf("Nowe auto", "Przebieg", "Zakup")[step - 1], changed = step == 1 && state.changed, problem, !state.ready || state.problem != null, doubt = null,
-            onBack = { if (step > 1) model.back() else onBack() }, onSave = model::next, saveLabel = if (step < NewCarViewModel.STEPS) "Dalej" else "Zapisz auto",
-            header = { Progress(step) },
+            listOf("Nowe auto", "Przebieg", "Zakup", REVIEW_TITLE)[step - 1], changed = step == 1 && state.changed, problem, !state.ready || state.problem != null, doubt = null,
+            onBack = { if (step > 1) model.back() else onBack() }, onSave = model::next, saveLabel = label(step, state.paid),
+            header = { if (step < NewCarViewModel.REVIEW) Progress(step) },
         ) {
             if (!state.ready) return@FormScaffold
             when (step) {
                 1 -> WhichCar(form, model)
                 2 -> Mileage(form, model)
-                else -> PurchaseFields(form.purchase, KnownPurchase(today), state.notes, PurchaseKind.entries, today, model::changePurchase)
+                NewCarViewModel.REVIEW -> PaidReview(state.paid) { change -> model.changePurchase { it.copy(changes = it.changes + change) } }
+                else -> PurchaseFields(form.purchase, KnownPurchase(today), PurchaseKind.entries, today, model::changePurchase)
             }
         }
     }
+}
+
+private fun label(step: Int, paid: List<PaidRow>) = when {
+    step < NewCarViewModel.STEPS -> "Dalej"
+    step == NewCarViewModel.STEPS && paid.isNotEmpty() -> "Dalej: sprawdź raty"
+    else -> reviewLabel(paid, "Zapisz auto")
 }
 
 @Composable

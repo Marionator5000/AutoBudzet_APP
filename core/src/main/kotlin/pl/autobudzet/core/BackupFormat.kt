@@ -29,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 10
+    const val VERSION = 11
     private const val TWO_LEVELS = 4
     private const val ONE_POLICY = 8
 
@@ -100,7 +100,7 @@ object BackupFormat {
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
         oldCategories = formatVersion < TWO_LEVELS,
         loan = loan?.run {
-            val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), requireNotNull(rateNano)) }
+            val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), rateNano) }
             Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added, credit)
         },
     )
