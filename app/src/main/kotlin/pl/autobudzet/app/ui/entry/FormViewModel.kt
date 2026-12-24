@@ -54,13 +54,15 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
     protected fun isChanged(form: F): Boolean = form != initial
 
     /** Drugie dotknięcie „Zapisz” nic nie robi. */
-    protected fun submit(write: suspend () -> Unit) {
+    protected fun submit(write: suspend () -> Unit) = submitIf { write(); true }
+
+    /** To samo, gdy tuż przed zapisem może się okazać, że nie da się już zapisać: wtedy [write] zwraca false, a formularz zostaje otwarty. */
+    protected fun submitIf(write: suspend () -> Boolean) {
         if (_saving.value == EntrySaveState.Saving || _saving.value == EntrySaveState.Saved) return
         _saving.value = EntrySaveState.Saving
         viewModelScope.launch {
             _saving.value = try {
-                write()
-                EntrySaveState.Saved
+                if (write()) EntrySaveState.Saved else EntrySaveState.Editing
             } catch (_: SQLException) {
                 EntrySaveState.Failed
             }

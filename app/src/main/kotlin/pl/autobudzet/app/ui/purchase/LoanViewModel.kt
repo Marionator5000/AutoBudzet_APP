@@ -13,14 +13,18 @@ import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormViewModel
+import pl.autobudzet.core.Car
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.DueInstallments
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.due
 import pl.autobudzet.core.forecast
+import pl.autobudzet.core.installmentsUntil
+import pl.autobudzet.core.isEarly
 import pl.autobudzet.core.plural
 import pl.autobudzet.core.repaid
 
@@ -53,7 +57,7 @@ data class LoanUiState(
 
 /** Nowe raty albo zmiana obecnych, zależnie od tego, czy jakieś są. */
 /** Co się stanie z ratami: które dojdą od razu, które już są i kiedy przyjdą następne. [added] to liczba rat dodanych wcześniej. */
-fun loanNotes(loan: Loan, due: DueInstallments, added: Int): List<String> = buildList {
+fun loanNotes(loan: Loan, due: DueInstallments, added: Int, stopped: Boolean = false, paidOff: Boolean = false): List<String> = buildList {
     val overdue = due.entries
     val repeated = due.added - loan.added - overdue.size
     if (added > 0) add("Dodane już raty (${added}) zostają bez zmian.")
@@ -66,7 +70,11 @@ fun loanNotes(loan: Loan, due: DueInstallments, added: Int): List<String> = buil
         val are = plural(repeated, "jest", "są", "jest").substringAfter(' ')
         add("W historii $are już ${plural(repeated, "rata", "raty", "rat")} z tego okresu, więc nie dodam ${if (repeated == 1) "jej" else "ich"} drugi raz.")
     }
-    if (due.added < loan.count) {
+    if (paidOff) {
+        add("Kredyt jest spłacony, więc raty nie dochodzą.")
+    } else if (stopped) {
+        add("To dawne auto, więc nowe raty nie dochodzą.")
+    } else if (due.added < loan.count) {
         val who = if (due.added > loan.added || added > 0) "Następne" else "Raty"
         val short = if (loan.day > 28) ", a w krótszym miesiącu ostatniego dnia" else ""
         add("$who dodadzą się same, zawsze ${loan.day}. dnia miesiąca$short. Dostaniesz wtedy powiadomienie z pytaniem o przebieg.")
@@ -79,7 +87,7 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
     val state: StateFlow<LoanUiState> = combine(form, repository.current, repository.loan, saving) { form, current, before, saving ->
         if (form == null || current == null) return@combine LoanUiState()
         val problem = problem(form)
-        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before, current.car.id), current.entries, creating = before == null) else null, problem, saving)
+        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before, current.car.id), current.car, current.entries, creating = before == null) else null, problem, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LoanUiState())
 
     init {
@@ -127,15 +135,19 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
         }
     }
 
-    private fun summary(form: LoanForm, loan: Loan, entries: List<Entry>, creating: Boolean): LoanSummary {
-        val due = loan.due(today(), entries, creating)
+    private fun summary(form: LoanForm, loan: Loan, car: Car, entries: List<Entry>, creating: Boolean): LoanSummary {
+        val due = loan.due(car.installmentsUntil(today()), entries, creating)
         val forecast = loan.forecast(entries)
         val left = loan.count - loan.added
-        val notes = loanNotes(loan, due, form.added) + listOfNotNull(
+        val paidOff = loan.repaid(entries)?.leftGr == 0L
+        val notes = loanNotes(loan, due, form.added, stopped = car.former?.repaying == false, paidOff) + listOfNotNull(
             forecast?.takeIf { it.unpaidGr > 0 }?.let { "Po ostatniej racie zostanie do spłaty ${Numbers.money(it.unpaidGr)} zł. $NEW_RATE" },
-            forecast?.takeIf { it.installments < left }?.let { "Przy tym oprocentowaniu kredyt spłaci się wcześniej, po ${plural(it.installments, "racie", "ratach", "ratach")}. $NEW_RATE" },
+            forecast?.takeIf { it.installments < left && !paidOff }?.let {
+                val sooner = "kredyt spłaci się wcześniej, po ${plural(it.installments, "racie", "ratach", "ratach")}."
+                if (entries.any { entry -> entry is Expense && entry.isEarly }) "Dzięki nadpłacie $sooner" else "Przy tym oprocentowaniu $sooner $NEW_RATE"
+            },
         )
-        val lastDate = if (forecast != null && forecast.installments > 0) loan.dateOf(loan.added + forecast.installments) else loan.lastDate
+        val lastDate = if (forecast != null && loan.added + forecast.installments > 0) loan.dateOf(loan.added + forecast.installments) else loan.lastDate
         val (money, label) = when {
             form.planned == null -> loan.amountGr * loan.count to "zł razem"
             forecast == null -> loan.leftGr to "zł zostało"

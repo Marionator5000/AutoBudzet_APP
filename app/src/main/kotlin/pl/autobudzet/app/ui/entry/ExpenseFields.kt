@@ -56,12 +56,15 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
         TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
     }
     if (form.whole != null) {
-        DividedInstallment(form, on)
+        DividedInstallment(form, state.early, on)
         return
     }
     if (form.single) FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, keyboard = KeyboardType.Decimal) else ValueBox("Razem, zł", state.total)
     if (state.installment != null) {
-        FieldNote("Kwotę można poprawić tylko w tej racie, na przykład przy nadpłacie. Pozostałe raty się nie zmienią.", warning = null)
+        FieldNote(
+            if (state.early) "Gdy zmienisz kwotę albo datę, podział późniejszych rat na kredyt i odsetki policzy się od nowa. Kwoty rat zostaną." else "Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.",
+            warning = null,
+        )
         return
     }
     form.items.forEachIndexed { i, item ->
@@ -73,7 +76,7 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
 
 /** Rata podzielona na kredyt i odsetki. */
 @Composable
-private fun DividedInstallment(form: ExpenseForm, on: ExpenseInput) {
+private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInput) {
     val (credit, interest) = form.items
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FieldBox("Kwota, zł", form.whole.orEmpty(), on::setWhole, Modifier.weight(1f), KeyboardType.Decimal)
@@ -88,7 +91,10 @@ private fun DividedInstallment(form: ExpenseForm, on: ExpenseInput) {
             SplitBar(creditGr, interestGr)
         }
     }
-    FieldNote("Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.", warning = null)
+    FieldNote(
+        if (early) "Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić." else "Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.",
+        warning = null,
+    )
 }
 
 @Composable

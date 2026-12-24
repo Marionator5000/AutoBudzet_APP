@@ -52,6 +52,8 @@ fun FormScaffold(
     onScan: (() -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
     saveLabel: String = "Zapisz",
+    /** Pytanie nad powodem [doubt]. */
+    doubtTitle: String = "Zapisać taki przebieg?",
     /** Stałe miejsce pod tytułem, na przykład na postęp. */
     header: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -83,7 +85,7 @@ fun FormScaffold(
         PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
     }
     if (doubting && doubt != null) {
-        Question("Zapisać taki przebieg?", doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }
+        Question(doubtTitle, doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }
     }
     if (asking) {
         Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }

@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.020
+
+- Nadpłata kredytu: „Więcej” → „Zakup auta i raty” → „Nadpłać”. Wybierasz krótszy kredyt albo niższą ratę i przed zapisem widać, ile rat zostanie i ile mniej odsetek będzie.
+- Wcześniejsza spłata całości. Aplikacja podpowiada kwotę, a po zapisie raty przestają dochodzić.
+- Harmonogram rat: kredyt, odsetki i to, co zostanie, w każdej racie.
+- Przy zakupie można wpisać wszystkie odsetki z umowy zamiast raty. Rata policzy się sama.
+- Poprawka: zmiana ceny albo rat dawnego auta nie dodaje rat, których nikt już nie płaci.
+
 ## 0.019
 
 - „Nie mam już tego auta” w „Danych auta”, na przykład po sprzedaży: auto przechodzi do dawnych, historia, statystyki i kopie zostają, a przypomnienia ustają. Raty zatrzymują się albo dochodzą dalej, jeśli są nadal spłacane. Można to cofnąć i nic nie ginie.

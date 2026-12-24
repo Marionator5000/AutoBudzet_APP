@@ -23,7 +23,7 @@ import pl.autobudzet.core.repaid
 
 enum class PurchaseKind(val label: String) { CASH("Gotówka"), LOAN("Raty"), SKIP("Pomiń") }
 
-/** Wkład własny jest wpisany w złotych ([own]) albo w procentach ([percent]), nigdy tu i tu; drugie się liczy. Puste [credit] to cena minus wkład. */
+/** Wkład własny jest wpisany w złotych ([own]) albo w procentach ([percent]), nigdy tu i tu; drugie się liczy. Tak samo wszystkie odsetki ([interest]) i rata ([amount]). Puste [credit] to cena minus wkład. */
 @Serializable
 data class PurchaseForm(
     val kind: PurchaseKind = PurchaseKind.LOAN,
@@ -35,6 +35,7 @@ data class PurchaseForm(
     val count: String = "",
     val first: String? = null,
     val credit: String = "",
+    val interest: String = "",
 )
 
 /** Co o zakupie wiadomo już z historii ([entries]) i z rat, więc formularz tego nie zmienia i nie dodaje drugi raz. */
@@ -67,13 +68,25 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
     }
     private val credit: Long? = if (form.credit.isNotBlank()) Numbers.parse(form.credit, 2) else if (price == null || own == null) null else price - own
     // Oprocentowanie wynika z umowy, więc przy ratach, które już trwają, liczą się pierwsza kwota i liczba, a nie obecne
-    private val amount = known.contract?.first ?: Numbers.parse(form.amount, 2)
     private val count = known.contract?.second ?: form.count.trim().toIntOrNull()
+    private val interest = Numbers.parse(form.interest, 2)
+    private val amount = known.contract?.first ?: if (form.interest.isNotBlank()) fromInterest() else Numbers.parse(form.amount, 2)
+
+    /** Rata do pełnego grosza, ale nie tak mała, żeby nie starczyło na kredyt. */
+    private fun fromInterest(): Long? =
+        if (interest == null || credit == null || credit <= 0 || count == null || count !in 1..MAX_COUNT) null else maxOf((credit + interest + count / 2) / count, (credit + count - 1) / count)
+
+    /** Oprocentowanie, które nie wynika z umowy, bo ktoś je wpisał albo bank obniżył ratę; zostaje także po poprawieniu kwoty kredytu. */
+    private val ownRate: Long? = if (amount == null || count == null) null else known.loan?.credit?.takeIf { it.rateNano != rateNano(it.amountGr, amount, count) }?.rateNano
 
     /** Policzone wartości do pokazania w pustych polach. */
     val computedOwn: String? get() = own?.takeIf { form.own.isBlank() && form.percent.isNotBlank() }?.let(Numbers::money)
     val computedPercent: String? get() = own?.takeIf { it > 0 && form.percent.isBlank() && price != null && price > 0 }?.let { tenths(it * 1000, price!!) }
     val computedCredit: String? get() = credit?.takeIf { form.credit.isBlank() && it > 0 && price != null && price > 0 }?.let(Numbers::money)
+    val computedAmount: String? get() = amount?.takeIf { known.contract == null && form.interest.isNotBlank() }?.let(Numbers::money)
+    val computedInterest: String?
+        get() = if (form.interest.isNotBlank() || form.amount.isBlank() || amount == null || credit == null || credit <= 0 || count == null || count !in 1..MAX_COUNT) null
+        else (amount * count - credit).takeIf { it >= 0 }?.let(Numbers::money)
 
     val problem: String?
         get() {
@@ -88,13 +101,13 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
                 own > price -> if (known.ownGr != null) "W historii jest już więcej wpłat, niż wynosi cena" else "Wkład własny jest większy niż cena"
                 credit == null -> "Popraw liczbę w polu „Kwota kredytu”"
                 credit <= 0 -> "Przy takim wkładzie nie ma czego spłacać. Wybierz „Gotówka”"
-                form.amount.isBlank() && known.contract == null -> "Wpisz kwotę raty"
-                amount == null -> "Popraw liczbę w polu „Rata”"
-                amount == 0L -> "Rata musi być większa od zera"
                 form.count.isBlank() && known.contract == null -> "Wpisz liczbę rat"
                 count == null || count !in 1..MAX_COUNT -> "Popraw liczbę rat"
+                form.amount.isBlank() && form.interest.isBlank() && known.contract == null -> "Wpisz ratę albo odsetki"
+                amount == null -> if (form.interest.isNotBlank()) "Popraw liczbę w polu „Odsetki razem”" else "Popraw liczbę w polu „Rata”"
+                amount == 0L -> "Rata musi być większa od zera"
                 form.first == null && known.loan == null -> "Wybierz datę pierwszej raty"
-                amount * count < credit -> "Raty dają razem ${Numbers.money(amount * count)} zł, mniej niż kredyt. Popraw liczby"
+                ownRate == null && amount * count < credit -> "Raty dają razem ${Numbers.money(amount * count)} zł, mniej niż kredyt. Popraw liczby"
                 else -> null
             }
         }
@@ -118,11 +131,10 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
     fun loan(): Loan {
         val before = known.loan
         if (before?.credit != null && before.credit!!.amountGr == credit) return before
-        val fromContract = rateNano(credit!!, amount!!, count!!)!!
-        // Oprocentowanie wpisane ręcznie zostaje także po poprawieniu kwoty kredytu
-        val rate = before?.credit?.takeIf { it.rateNano != rateNano(it.amountGr, amount, count) }?.rateNano ?: fromContract
-        val plan = before ?: LocalDate.parse(form.first).let { Loan(0, amount, YearMonth.from(it), it.dayOfMonth, count) }
-        return plan.copy(credit = Credit(credit, plan.creditStart(known.entries, known.today, creating = before == null), rate))
+        val rate = ownRate ?: rateNano(credit!!, amount!!, count!!)!!
+        val plan = before ?: LocalDate.parse(form.first).let { Loan(0, amount!!, YearMonth.from(it), it.dayOfMonth, count!!) }
+        val start = plan.creditStart(known.entries, known.today, creating = before == null)
+        return plan.copy(credit = Credit(credit!!, minOf(start, before?.credit?.from ?: start), rate))
     }
 
     /** Co się zmieni w historii po zapisaniu; tylko dla rat bez błędów. */

@@ -74,23 +74,29 @@ fun PurchaseFields(
             )
         }
     }
-    if (known.contract == null) {
-        // Raty już trwają, ale z historii nie wynika, na ile je zaplanowano
-        val asking = known.loan != null
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldBox(if (asking) "Rata z umowy, zł" else "Rata, zł", form.amount, { v -> onChange { it.copy(amount = v) } }, Modifier.weight(1f), KeyboardType.Decimal)
-            FieldBox(if (asking) "Liczba rat z umowy" else "Liczba rat", form.count, { v -> onChange { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number)
-        }
-    }
+    val asking = known.contract == null
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (known.loan == null) {
-            FutureDateField("Pierwsza rata", form.first?.let(LocalDate::parse), today, { date -> onChange { it.copy(first = date?.toString()) } }, Modifier.weight(1f))
-        }
-        FieldBox(
-            "Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, Modifier.weight(1f), KeyboardType.Decimal, computed = math.computedCredit, last = true,
-        )
+        FieldBox("Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, Modifier.weight(1f), KeyboardType.Decimal, computed = math.computedCredit, last = !asking)
+        // Raty już trwają, ale z historii nie wynika, na ile je zaplanowano
+        if (asking) FieldBox(if (known.loan != null) "Liczba rat z umowy" else "Liczba równych rat", form.count, { v -> onChange { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number)
     }
-    known.contract?.let { (amount, count) -> Note("Raty z historii: $count po ${Numbers.money(amount)} zł. Ich zmianę wpiszesz przez „Zmień” przy ratach.") }
+    if (asking) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FieldBox(
+                if (math.computedInterest != null) "Odsetki, zł (policzone)" else "Odsetki razem, zł", form.interest, { v -> onChange { it.copy(interest = v, amount = "") } }, Modifier.weight(1f), KeyboardType.Decimal,
+                placeholder = "z umowy", computed = math.computedInterest,
+            )
+            FieldBox(
+                if (math.computedAmount != null) "Rata, zł (policzona)" else if (known.loan != null) "Rata z umowy, zł" else "Rata, zł", form.amount, { v -> onChange { it.copy(amount = v, interest = "") } }, Modifier.weight(1f), KeyboardType.Decimal,
+                placeholder = "z umowy", computed = math.computedAmount, last = true,
+            )
+        }
+        Note("Wpisz odsetki albo ratę, zależnie od tego, co masz w umowie. Drugie policzy się samo.")
+    }
+    if (known.loan == null) {
+        FutureDateField("Pierwsza rata", form.first?.let(LocalDate::parse), today, { date -> onChange { it.copy(first = date?.toString()) } }, Modifier.fillMaxWidth())
+    }
+    known.contract?.let { (amount, count) -> Note("Raty z historii: $count po ${Numbers.money(amount)} zł. Ich zmianę wpiszesz przez „Zmień raty”.") }
     math.figures()?.let { figures ->
         Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

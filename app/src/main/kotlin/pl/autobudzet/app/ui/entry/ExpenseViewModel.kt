@@ -24,6 +24,8 @@ import pl.autobudzet.core.Policy
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.installment
 import pl.autobudzet.core.isDivided
+import pl.autobudzet.core.isEarly
+import pl.autobudzet.core.isPayOff
 import pl.autobudzet.core.mainId
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
@@ -59,6 +61,8 @@ data class ExpenseForm(
     val open: Int = 0,
     /** Kwota całej raty; pusta we wpisie, który nie jest ratą podzieloną na kredyt i odsetki. */
     val whole: String? = null,
+    /** Kredyt z wpisu o spłacie całości: poprawka kwoty zmienia odsetki, a nie jego. */
+    val principal: String? = null,
 ) {
     /** Zwykły wydatek ma jedną pozycję i jej kwota jest na górze formularza. */
     val single get() = items.size == 1
@@ -80,6 +84,8 @@ data class ExpenseUiState(
     val save: EntrySaveState = EntrySaveState.Editing,
     /** „Rata 13 z 60”, gdy to rata dodana automatycznie; formularz pyta wtedy tylko o przebieg i kwotę. */
     val installment: String? = null,
+    /** Nadpłata albo spłata całości, a nie zwykła rata. */
+    val early: Boolean = false,
 ) {
     val canSave get() = ready && problem == null
 }
@@ -141,7 +147,7 @@ class ExpenseViewModel(
             odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
-            installment = stored?.installment(),
+            installment = stored?.installment(), early = stored?.isEarly == true,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))
 
@@ -152,7 +158,7 @@ class ExpenseViewModel(
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
                     items = items.map { ItemForm(amount = Numbers.money(it.amountGr)).placed(it.categoryId, it.description.orEmpty()) }.ifEmpty { listOf(ItemForm()) },
-                    whole = Numbers.money(amountGr).takeIf { isDivided },
+                    whole = Numbers.money(amountGr).takeIf { isDivided }, principal = Numbers.money(items[0].amountGr).takeIf { isDivided && isPayOff },
                 )
             } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty()).let { if (presetCategory == null) it else it.placed(presetCategory, null) }))
         }
@@ -172,7 +178,11 @@ class ExpenseViewModel(
 
     override fun setAmount(text: String) = editOpen { it.copy(amount = text) }
 
-    override fun setWhole(text: String) = edit { it.divided(text, it.items[1].amount) }
+    override fun setWhole(text: String) = edit { form ->
+        val principal = form.principal?.let { Numbers.parse(it, 2) }
+        val whole = Numbers.parse(text, 2)
+        form.divided(text, if (principal == null || whole == null) form.items[1].amount else Numbers.money((whole - principal).coerceAtLeast(0)))
+    }
 
     override fun setInterest(text: String) = edit { it.divided(it.whole.orEmpty(), text) }
 

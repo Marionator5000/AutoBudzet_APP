@@ -68,7 +68,8 @@ class LoansTest {
         val names = BuiltInCategories.all.associateBy { it.id }
         assertEquals("Rata 3 z 60", History.title(loan.due(LocalDate.of(2026, 3, 10), emptyList()).entries.last(), names))
         assertEquals("Rata", History.title(rata(1, "03-10"), names))
-        assertEquals("Rata", History.title(expense(1, "03-10", category = BuiltInCategories.INSTALLMENT, description = "nadpłata"), names))
+        assertEquals("Rata", History.title(expense(1, "03-10", category = BuiltInCategories.INSTALLMENT, description = "z premii"), names))
+        assertEquals("także wpisana ręcznie", "Nadpłata kredytu", History.title(expense(1, "03-10", category = BuiltInCategories.INSTALLMENT, description = "nadpłata"), names))
         assertEquals(null, ExpenseItem(BuiltInCategories.PARKING, 100, "3 z 60").installment())
     }
 

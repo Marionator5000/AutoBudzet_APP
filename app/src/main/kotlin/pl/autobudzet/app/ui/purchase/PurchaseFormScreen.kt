@@ -34,6 +34,7 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.due
+import pl.autobudzet.core.installmentsUntil
 import pl.autobudzet.core.plural
 
 data class PurchaseFormUiState(
@@ -52,12 +53,12 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
 
     val state: StateFlow<PurchaseFormUiState> = combine(form, repository.current, repository.loan, saving) { form, current, loan, saving ->
         if (form == null || current == null) return@combine PurchaseFormUiState()
-        val known = KnownPurchase(today(), current.entries, loan)
+        val known = KnownPurchase(current.car.installmentsUntil(today()), current.entries, loan)
         val math = PurchaseMath(form, known)
         val due = if (math.figures() == null) null else math.due()
         PurchaseFormUiState(
             form, true, isChanged(form), known, math.problem,
-            notes = if (due == null || loan != null) emptyList() else loanNotes(math.loan(), due, added = 0),
+            notes = if (due == null || loan != null) emptyList() else loanNotes(math.loan(), due, added = 0, stopped = current.car.former?.repaying == false),
             toDivide = due?.divided?.size ?: 0, again = math.divide == Divide.ALL, save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PurchaseFormUiState())
@@ -65,7 +66,7 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
     init {
         start {
             val current = repository.current.filterNotNull().first()
-            val known = KnownPurchase(today(), current.entries, repository.loan.first())
+            val known = KnownPurchase(current.car.installmentsUntil(today()), current.entries, repository.loan.first())
             PurchaseForm(
                 kind = if (known.paidGr > 0 && known.loan == null) PurchaseKind.CASH else PurchaseKind.LOAN, price = current.car.bought?.priceGr?.let(Numbers::money).orEmpty(),
                 date = (current.car.bought?.date ?: firstPayment(current.entries))?.toString(),
@@ -83,7 +84,7 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
         if (!now.ready || PurchaseMath(form, now.known!!).problem != null) return
         submit {
             val current = repository.current.filterNotNull().first()
-            val result = PurchaseMath(form, KnownPurchase(today(), current.entries, repository.loan.first())).result(startKm(current, LocalDate.parse(form.date)))
+            val result = PurchaseMath(form, KnownPurchase(current.car.installmentsUntil(today()), current.entries, repository.loan.first())).result(startKm(current, LocalDate.parse(form.date)))
             repository.savePurchase(current.car.copy(bought = result.bought), result.payments, result.loan, result.divide, today())
         }
     }

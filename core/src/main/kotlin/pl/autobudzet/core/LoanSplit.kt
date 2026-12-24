@@ -59,19 +59,22 @@ internal val Expense.installmentGr: Long get() = items.filter { it.isInstallment
 private val LABEL = Regex("""(\d+) z (\d+)""")
 
 /** Numer raty i liczba rat z opisu „13 z 60”. */
-private val Expense.label: Pair<Int, Int>?
+internal val Expense.label: Pair<Int, Int>?
     get() = items.singleOrNull { it.categoryId == BuiltInCategories.INSTALLMENT }?.description?.let { LABEL.matchEntire(it) }?.destructured?.let { (number, count) -> number.toInt() to count.toInt() }
 
-private fun Loan.split(leftGr: Long, amountGr: Long): Long = ((leftGr * credit!!.rateNano + NANO / 2) / NANO).coerceIn(0, amountGr)
+internal fun Loan.interestGr(leftGr: Long, amountGr: Long): Long = ((leftGr * credit!!.rateNano + NANO / 2) / NANO).coerceIn(0, amountGr)
 
 /** Grosze z zaokrągleń, które wyrównuje ostatnia rata. */
-private fun Loan.roundingGr() = maxOf(100L, count.toLong())
+internal fun Loan.roundingGr() = maxOf(100L, count.toLong())
+
+/** Ile zostanie po tej wpłacie. Spłata całości zamyka kredyt także wtedy, gdy bank policzył trochę inaczej niż aplikacja. */
+internal fun Expense.leftAfter(leftGr: Long): Long = if (isPayOff) 0 else (leftGr - sumOf(BuiltInCategories.INSTALLMENT)).coerceAtLeast(0)
 
 /** Null, gdy nie podano kwoty kredytu. Rata bez podziału liczy się tu w całości jako spłata kredytu, tak samo jak nadpłata. */
 fun Loan.repaid(entries: List<Entry>): Repaid? = credit?.let { credit ->
     val since = entries.filterIsInstance<Expense>().filter { it.date >= credit.from }
-    val left = (credit.amountGr - since.sumOf { it.sumOf(BuiltInCategories.INSTALLMENT) }).coerceAtLeast(0)
-    Repaid(credit.amountGr - left, since.sumOf { it.sumOf(BuiltInCategories.INTEREST) }, left)
+    val paid = minOf(credit.amountGr, since.sumOf { it.sumOf(BuiltInCategories.INSTALLMENT) })
+    Repaid(paid, since.sumOf { it.sumOf(BuiltInCategories.INTEREST) }, if (since.any { it.isPayOff }) 0 else credit.amountGr - paid)
 }
 
 fun Loan.forecast(entries: List<Entry>): Forecast? {
@@ -88,8 +91,8 @@ fun Loan.forecast(entries: List<Entry>): Forecast? {
 }
 
 /** Kredyt i odsetki w następnej racie. Gdy do spłaty zostało mniej niż zwykła rata, na przykład po nadpłacie, jest odpowiednio mniejsza. */
-private fun Loan.next(leftGr: Long, number: Int): Pair<Long, Long> {
-    val interest = split(leftGr, amountGr)
+internal fun Loan.next(leftGr: Long, number: Int): Pair<Long, Long> {
+    val interest = interestGr(leftGr, amountGr)
     return when {
         number == count && leftGr <= amountGr && amountGr - (leftGr + interest) in -roundingGr()..roundingGr() -> leftGr to amountGr - leftGr
         amountGr - interest >= leftGr -> leftGr to interest
@@ -102,8 +105,8 @@ private fun Loan.next(leftGr: Long, number: Int): Pair<Long, Long> {
  * Raty dodane przez aplikację poznaje po numerach, także gdy ich terminy przesunięto. Gdy numery nie układają się od pierwszej do ostatniej dodanej,
  * bo raty wpisano ręcznie albo założono od nowa, decyduje dzień raty albo jej miesiąc, i kwota.
  */
-private fun Loan.matching(entries: List<Expense>, numbers: IntRange, creating: Boolean): Map<Int, Expense> {
-    val pool = entries.filter { entry -> entry.items.count { it.categoryId == BuiltInCategories.INSTALLMENT } == 1 }.sortedWith(entryOrder)
+internal fun Loan.matching(entries: List<Expense>, numbers: IntRange, creating: Boolean): Map<Int, Expense> {
+    val pool = entries.filter { entry -> !entry.isEarly && entry.items.count { it.categoryId == BuiltInCategories.INSTALLMENT } == 1 }.sortedWith(entryOrder)
     if (!creating) series(pool)?.let { series ->
         // Komuś mógł zniknąć numer z opisu: taka rata stoi między sąsiednimi i ma kwotę jednej z nich
         val gaps = (1..added).filter { it !in series }.mapNotNull { n ->
@@ -141,9 +144,17 @@ private fun Loan.planned(today: LocalDate, creating: Boolean) = 1..(if (creating
 /** Numery rat, które przy zakładaniu planu są już w historii. */
 internal fun Loan.present(entries: List<Expense>, today: LocalDate): Set<Int> = matching(entries, planned(today, creating = true), creating = true).keys
 
-/** Dzień, od którego wpłaty spłacają ten kredyt: pierwsza rata z planu albo z historii, jeśli wpisano ją wcześniej. */
-fun Loan.creditStart(entries: List<Entry>, today: LocalDate, creating: Boolean): LocalDate =
-    listOfNotNull(dateOf(1), matching(entries.filterIsInstance<Expense>(), planned(today, creating), creating)[1]?.date).min()
+/**
+ * Dzień, od którego wpłaty spłacają ten kredyt: pierwsza rata z planu albo z historii, jeśli wpisano ją wcześniej, albo nadpłata z miesiąca przed nią.
+ * To, co było do spłaty całości, należy do poprzedniego kredytu.
+ */
+fun Loan.creditStart(entries: List<Entry>, today: LocalDate, creating: Boolean): LocalDate {
+    val expenses = entries.filterIsInstance<Expense>()
+    val first = dateOf(1)
+    val closed = expenses.filter { it.isPayOff && it.date <= first }.maxOfOrNull { it.date }
+    val overpaid = expenses.filter { it.isEarly && !it.isPayOff && it.date >= first.minusMonths(1) && (closed == null || it.date > closed) }.minOfOrNull { it.date }
+    return listOfNotNull(first, matching(expenses, planned(today, creating), creating)[1]?.date, overpaid).min()
+}
 
 /** Rata i liczba rat z umowy, sprzed późniejszych zmian: tyle, ile mówią raty w historii. Null, gdy nie mają numerów tego planu. */
 fun Loan.contract(entries: List<Entry>): Pair<Long, Int>? {
@@ -157,11 +168,14 @@ fun Loan.contract(entries: List<Entry>): Pair<Long, Int>? {
 /** [new] to raty do dodania, [divided] raty z historii po podziale, [firstSkipped] numer pierwszej raty, której po spłacie całości nie będzie. */
 internal class Settled(val new: List<Expense>, val divided: List<Expense>, val firstSkipped: Int?)
 
-/** Przechodzi przez wpłaty od najstarszej i dzieli raty: te do dodania ([new], po numerach) i wskazane z historii. Kwot z historii nie zmienia. */
-internal fun Loan.settle(entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, today: LocalDate, creating: Boolean): Settled {
+/**
+ * Przechodzi przez wpłaty od najstarszej i dzieli raty: te do dodania ([new], po numerach) i wskazane z historii, z [after] tylko późniejsze niż ten dzień.
+ * Kwot z historii nie zmienia.
+ */
+internal fun Loan.settle(entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, after: LocalDate?, today: LocalDate, creating: Boolean): Settled {
     val credit = credit ?: return Settled(new.values.toList(), emptyList(), null)
     val old = if (divide == Divide.NONE) emptySet() else matching(entries, planned(today, creating), creating).values
-        .filter { divide == Divide.ALL || it.items.none { item -> item.categoryId == BuiltInCategories.INTEREST } }.toSet()
+        .filter { after == null || it.date > after }.filter { divide == Divide.ALL || it.items.none { item -> item.categoryId == BuiltInCategories.INTEREST } }.toSet()
     val numbers = new.entries.associate { (number, entry) -> entry to number }
     var left = credit.amountGr
     val added = mutableListOf<Expense>()
@@ -178,12 +192,12 @@ internal fun Loan.settle(entries: List<Expense>, new: Map<Int, Expense>, divide:
                 left -= principal
             }
         } else if (entry in old && left > 0) {
-            val interest = split(left, entry.installmentGr)
+            val interest = interestGr(left, entry.installmentGr)
             val changed = entry.divided(entry.installmentGr - interest, interest)
             if (changed != entry) divided += changed
             left = (left - (entry.installmentGr - interest)).coerceAtLeast(0)
         } else {
-            left = (left - entry.sumOf(BuiltInCategories.INSTALLMENT)).coerceAtLeast(0)
+            left = entry.leftAfter(left)
         }
     }
     return Settled(added, divided, firstSkipped)

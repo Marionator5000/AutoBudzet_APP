@@ -121,7 +121,8 @@ class NewCarViewModelTest : FormTest() {
         val model = model().fill()
         rule.show { NewCarScreen(model, today, {}) {} }
         assertEquals("policzona kwota kredytu i podsumowanie", 2, rule.countText("60 000,00"))
-        listOf("29,4", "zł kredytu", "14 700,00", "zł odsetek", "Zapisz auto").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        assertEquals("policzone odsetki i podsumowanie", 2, rule.countText("14 700,00"))
+        listOf("29,4", "zł kredytu", "zł odsetek", "Zapisz auto").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("auto-krok-3")
     }
 

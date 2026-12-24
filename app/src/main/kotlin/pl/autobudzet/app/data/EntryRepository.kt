@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Divide
+import pl.autobudzet.core.EarlyRepayment
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Former
@@ -101,12 +102,12 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
         if (settings.selectedCar == carId) select(cars.first().firstOwned()?.id ?: 0)
     }
 
-    suspend fun save(entry: Entry): Long = changingCars(entry.carId) { dao.save(entry) }
+    suspend fun save(entry: Entry): Long = changingCars(entry.carId) { dao.saveAndDivide(entry) }
 
     /** Zwraca usunięty wpis, żeby można go było przywrócić przez [save]. */
     suspend fun delete(id: Long): Entry? {
         val entry = dao.entry(id)?.toEntry() ?: return null
-        changingCars(entry.carId) { dao.deleteEntry(id) }
+        changingCars(entry.carId) { dao.deleteAndDivide(entry) }
         return entry
     }
 
@@ -118,6 +119,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     /** Zapisuje raty i od razu dodaje te, które już minęły. */
     suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE) = changingCars(loan.carId) { dao.save(loan, today, divide) }
+
+    /** Nadpłata albo spłata całości: wpis, raty i nowy podział późniejszych rat razem albo wcale. */
+    suspend fun repayEarly(result: EarlyRepayment, today: LocalDate) = changingCars(result.loan.carId) { dao.repayEarly(result.loan, result.numbered, result.entry, today) }
 
     /** Kończy raty; dodane wpisy zostają. */
     suspend fun deleteLoan(carId: Long) = changingCars(carId) { dao.deleteLoan(carId) }

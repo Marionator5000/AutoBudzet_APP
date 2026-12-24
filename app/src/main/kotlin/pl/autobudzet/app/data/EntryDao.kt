@@ -16,7 +16,9 @@ import pl.autobudzet.core.Former
 import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.divideAgain
 import pl.autobudzet.core.due
+import pl.autobudzet.core.installmentsUntil
 
 @Dao
 abstract class EntryDao {
@@ -89,9 +91,10 @@ abstract class EntryDao {
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE): List<Entry> {
+    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null): List<Entry> {
         val loan = currentLoan(carId)?.toLoan() ?: return emptyList()
-        val due = loan.due(today, currentEntries(carId).map { it.toEntry() }, creating, divide)
+        val until = currentCar(carId)!!.toCar().installmentsUntil(today)
+        val due = loan.due(until, currentEntries(carId).map { it.toEntry() }, creating, divide, after)
         due.divided.forEach { save(it) }
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
@@ -102,6 +105,21 @@ abstract class EntryDao {
         val creating = currentLoan(loan.carId) == null
         putLoan(loan.toRow())
         addDueInstallments(loan.carId, today, creating, divide)
+    }
+
+    /**
+     * Nadpłata albo spłata całości [entry] razem ze zmianą rat i podziału tych, które są po niej. Raty, których dzień już nadszedł,
+     * dochodzą najpierw i jeszcze po staremu, tak samo jak przed nadpłatą policzył to formularz.
+     */
+    @Transaction
+    open suspend fun repayEarly(loan: Loan, numbered: List<Expense>, entry: Expense, today: LocalDate) {
+        addDueInstallments(loan.carId, today)
+        val added = currentLoan(loan.carId)?.added ?: return
+        val stored = currentEntries(loan.carId).associateBy { it.entry.id }
+        numbered.filter { it.id in stored }.forEach { save(it) }
+        save(entry)
+        putLoan(loan.copy(added = added).toRow())
+        addDueInstallments(loan.carId, today, divide = Divide.ALL, after = entry.date)
     }
 
     /** Auto, wpisy o zakupie i raty: wszystko albo nic. Numer auta w [payments] i [loan] uzupełnia sam. */
@@ -222,6 +240,28 @@ abstract class EntryDao {
         deleteItems(id)
         insertItems(entry.itemRows(id))
         return id
+    }
+
+    /** Zapis i usunięcie przez właściciela. Zmiana nadpłaty zmienia też podział późniejszych rat na kredyt i odsetki. */
+    @Transaction
+    open suspend fun saveAndDivide(entry: Entry): Long {
+        val before = if (entry.id == 0L) null else entry(entry.id)?.toEntry()
+        val id = save(entry)
+        divideAgain(entry.carId, before, entry)
+        return id
+    }
+
+    @Transaction
+    open suspend fun deleteAndDivide(entry: Entry) {
+        deleteEntry(entry.id)
+        divideAgain(entry.carId, entry, null)
+    }
+
+    private suspend fun divideAgain(carId: Long, before: Entry?, after: Entry?) {
+        val loan = currentLoan(carId)?.toLoan() ?: return
+        val (changed, divided) = loan.divideAgain(before, after, currentEntries(carId).map { it.toEntry() }) ?: return
+        if (changed != loan) putLoan(changed.toRow())
+        divided.forEach { save(it) }
     }
 
     @Query("UPDATE entries SET time = :time WHERE id = :id AND time IS NULL")

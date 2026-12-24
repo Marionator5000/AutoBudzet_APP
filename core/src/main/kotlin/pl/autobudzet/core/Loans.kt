@@ -22,15 +22,16 @@ data class DueInstallments(val entries: List<Expense>, val added: Int, val divid
 /**
  * Raty, których dzień nadszedł. Pomija tylko te, które na pewno już są: z tą samą datą i kwotą. Przy zakładaniu ([creating]) wystarczy
  * ta sama data albo ten sam miesiąc i kwota, bo zaległe raty mogły być wpisane ręcznie, a formularz mówi wtedy, ile ich pominie.
+ * Z [after] podział zmienia się tylko w ratach późniejszych niż ten dzień.
  * Po spłacie całego kredytu następne raty nie dochodzą, ale wrócą, gdyby nadpłata okazała się pomyłką.
  */
-fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE): DueInstallments {
+fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null): DueInstallments {
     val numbers = (added + 1..count).takeWhile { dateOf(it) <= today }
     val expenses = entries.filterIsInstance<Expense>()
     val present = if (creating) present(expenses, today) else emptySet()
-    val missing = numbers.filter { n -> n !in present && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr }) }
+    val missing = numbers.filter { n -> n !in present && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr && !it.isEarly }) }
     val new = missing.associateWith { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, amountGr, "$it z $count"))) }
-    val settled = settle(expenses, new, divide, today, creating)
+    val settled = settle(expenses, new, divide, after, today, creating)
     val last = settled.firstSkipped?.let { it - 1 } ?: numbers.lastOrNull() ?: added
     return DueInstallments(settled.new, maxOf(last, added), settled.divided)
 }
@@ -40,8 +41,13 @@ private val NUMBER = Regex("""\d+ z \d+""")
 /** „Rata 13 z 60” dla raty dodanej automatycznie. */
 fun ExpenseItem.installment(): String? = if (categoryId == BuiltInCategories.INSTALLMENT && description != null && NUMBER.matches(description)) "Rata $description" else null
 
-/** To samo dla całego wpisu, także podzielonego na kredyt i odsetki. */
-fun Expense.installment(): String? = if (items.all { it.isInstallment }) items.firstNotNullOfOrNull { it.installment() } else null
+/** To samo dla całego wpisu, także podzielonego na kredyt i odsetki, oraz „Nadpłata kredytu” i „Spłata kredytu”. */
+fun Expense.installment(): String? = when {
+    !items.all { it.isInstallment } -> null
+    isPayOff -> "Spłata kredytu"
+    isEarly -> "Nadpłata kredytu"
+    else -> items.firstNotNullOfOrNull { it.installment() }
+}
 
 /** [amountGr] to tylko ta część wpisu, która należy do zakupu auta. */
 data class Payment(val entry: Expense, val title: String, val amountGr: Long)

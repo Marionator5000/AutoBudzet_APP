@@ -99,7 +99,7 @@ private fun loanText(purchase: PurchaseUiState?): String {
     if (purchase.repaid?.leftGr == 0L) return "Kredyt spłacony"
     if (purchase.stopped && loan.nextDate != null) return "Raty zatrzymane, bo to dawne auto"
     val next = loan.nextDate?.let { "następna ${Dates.full(it)}" } ?: "spłacone"
-    return "${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}, $next"
+    return if (purchase.sooner == null) "${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}, $next" else "${purchase.progress}, $next"
 }
 
 /** [color] to kategoria, od której wiersz pożycza kolor. */

@@ -449,6 +449,22 @@ class EntryRepositoryTest {
         assertEquals("po cofnięciu nic nie zginęło, a o terminach przypomni od nowa", before, repo.snapshot(id))
     }
 
+    @Test fun `poprawianie zakupu i rat dawnego auta nie dodaje rat, których nikt nie płaci`() = runBlocking {
+        val id = second()
+        val plan = loan.copy(carId = id, credit = credit)
+        repo.save(plan, LocalDate.of(2026, 10, 1))
+        val before = repo.entriesOf(id).size
+        repo.setFormer(id, Former(LocalDate.of(2026, 10, 5)))
+        val car = repo.snapshot(id)!!.car
+        val stored = repo.snapshot(id)!!.loan!!
+        repo.savePurchase(car.copy(bought = Bought(7000000, LocalDate.of(2026, 1, 3))), emptyList(), stored, Divide.UNDIVIDED, LocalDate.of(2026, 12, 22))
+        repo.save(stored, LocalDate.of(2026, 12, 22))
+        assertEquals(before to stored, repo.entriesOf(id).size to repo.snapshot(id)!!.loan)
+        repo.setFormer(id, Former(LocalDate.of(2026, 10, 5), repaying = true))
+        repo.save(stored, LocalDate.of(2026, 12, 22))
+        assertEquals("spłacane dalej dochodzą", true, repo.entriesOf(id).size > before)
+    }
+
     @Test fun `gdy auto przechodzi do dawnych, widać pierwsze z obecnych, a bez obecnych to samo`() = runBlocking {
         val id = second()
         settings.selectedCar = 0

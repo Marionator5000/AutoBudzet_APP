@@ -22,6 +22,7 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.installment
 import pl.autobudzet.core.rateNano
 
 class PurchaseFlowTest : FlowTest() {
@@ -65,17 +66,20 @@ class PurchaseFlowTest : FlowTest() {
         rule.photo("zakup")
         assertEquals("za zaległe raty nie ma powiadomień", 0, notifications.size())
 
-        tap("Zmień")
-        waitFor("Zmień raty")
-        rule.onNodeWithContentDescription("Liczba rat").assertTextContains("60")
+        tap("Zmień raty")
         waitFor("Dodane już raty (3) zostają bez zmian.")
+        rule.onNodeWithContentDescription("Liczba rat").assertTextContains("60")
         rule.photo("raty-zmiana")
         rule.onNodeWithContentDescription("Wróć").performClick()
 
-        waitFor("Zakończ raty")
-        tap("Zakończ raty")
-        waitFor("Zakończyć raty?")
+        waitFor("Zakończ")
+        tap("Nadpłać")
+        waitFor("Kwota kredytu, zł")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Zakończ")
         tap("Zakończ")
+        waitFor("Zakończyć raty?")
+        tap("Zakończ raty")
         waitFor("Dodaj same raty")
         waitFor("3 wpisy w historii")
         rule.onNodeWithText("28 735,00 zł").assertExists()
@@ -94,7 +98,7 @@ class PurchaseFlowTest : FlowTest() {
         waitFor("Rata 13 z 60")
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, shadowOf(notification.contentIntent).savedIntent) }
         waitFor("Usuń")
-        waitFor("Kwotę można poprawić tylko w tej racie, na przykład przy nadpłacie. Pozostałe raty się nie zmienią.")
+        waitFor("Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.")
         rule.photo("rata")
         assertEquals("przy racie nie ma kategorii do zmiany", 0, rule.countText("Zmień"))
         assertEquals("otwarta rata zdejmuje powiadomienie", 0, notifications.size())
@@ -104,6 +108,39 @@ class PurchaseFlowTest : FlowTest() {
         val last = entries().maxBy { it.date }
         assertEquals("poza przebiegiem nic się nie zmienia", Expense(last.id, 1, today, 81500, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500, "13 z 60"))), last)
         rule.photo("historia-raty")
+    }
+
+    @Test fun `nadpłata, harmonogram i spłata całości od przycisku do historii`() {
+        setUpCar()
+        val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1), rateNano(6000000, 124500, 60)!!)
+        runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
+        openPurchase()
+        waitFor("Do spłaty zostało 49 176,13 zł kredytu")
+        tap("Nadpłać")
+        waitFor("Wpisz kwotę nadpłaty")
+        type("Kwota nadpłaty, zł", "10000")
+        waitFor("Krótszy kredyt")
+        waitFor("Po nadpłacie zostanie 39 176,13 zł kredytu.")
+        tap("Zapisz")
+        waitFor("Do spłaty zostało 39 176,13 zł kredytu")
+        assertEquals("Nadpłata kredytu", (entries().maxBy { it.id } as Expense).installment())
+
+        tap("Harmonogram rat")
+        waitFor("Kredyt do spłaty")
+        rule.onNodeWithContentDescription("Wróć").performClick()
+
+        waitFor("Spłać całość")
+        tap("Spłać całość")
+        waitFor("Pozostały kredyt")
+        tap("Zapisz spłatę")
+        waitFor("Raty spłacone")
+        assertEquals("nie ma już czego nadpłacać", 0, rule.countText("Nadpłać"))
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Kredyt spłacony")
+        tap("Historia")
+        waitFor("Spłata kredytu")
+        tap("Spłata kredytu")
+        waitFor("Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić.")
     }
 
     @Test fun `rata podzielona na kredyt i odsetki - poprawka odsetek zostawia kwotę`() {

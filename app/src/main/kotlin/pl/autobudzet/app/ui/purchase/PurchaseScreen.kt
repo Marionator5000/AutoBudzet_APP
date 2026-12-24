@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,9 +55,12 @@ import pl.autobudzet.core.Payment
 import pl.autobudzet.core.Repaid
 import pl.autobudzet.core.plural
 
-/** [onDetails] otwiera cenę, wkład i kredyt, a [onLoan] same raty. [onOpen] dostaje numer wpisu. */
+/** [onDetails] otwiera cenę, wkład i kredyt, a [onLoan] same raty. [onEarly] dostaje, czy to spłata całości. [onOpen] dostaje numer wpisu. */
 @Composable
-fun PurchaseScreen(state: PurchaseUiState?, onBack: () -> Unit, onDetails: () -> Unit, onLoan: () -> Unit, onFinish: () -> Unit, onAdd: () -> Unit, onOpen: (Long) -> Unit) {
+fun PurchaseScreen(
+    state: PurchaseUiState?, onBack: () -> Unit, onDetails: () -> Unit, onLoan: () -> Unit, onFinish: () -> Unit, onEarly: (payOff: Boolean) -> Unit, onSchedule: () -> Unit,
+    onAdd: () -> Unit, onOpen: (Long) -> Unit,
+) {
     var finishing by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Zakup auta i raty", onBack)
@@ -67,9 +71,10 @@ fun PurchaseScreen(state: PurchaseUiState?, onBack: () -> Unit, onDetails: () ->
             BigNumber("${Numbers.money(purchase.paidGr)} zł", size = 50)
             if (loan != null) {
                 NotificationsOff(Modifier.padding(top = 12.dp))
-                LoanCard(loan, repaid, state.stopped, onLoan) { finishing = true }
+                // Bez kwoty kredytu nie wiadomo, ile zostało, więc najpierw trzeba ją podać
+                LoanCard(state, loan, repaid, onLoan, { finishing = true }, if (repaid == null) { _ -> onDetails() } else onEarly, onSchedule)
                 if (repaid == null) {
-                    Hint("Podaj cenę auta i kwotę kredytu, a aplikacja podzieli raty na kredyt i odsetki.")
+                    Hint("Podaj cenę auta i kwotę kredytu, a aplikacja podzieli raty na kredyt i odsetki. Wtedy zapiszesz też nadpłatę.")
                     PillButton("Uzupełnij zakup", onDetails, Modifier.fillMaxWidth(), minHeight = 52.dp)
                 }
             } else {
@@ -94,7 +99,7 @@ fun PurchaseScreen(state: PurchaseUiState?, onBack: () -> Unit, onDetails: () ->
         }
     }
     if (finishing) {
-        Question("Zakończyć raty?", "Następne raty nie będą już dodawane. Te, które są w historii, zostaną.", "Zakończ", "Wróć", onYes = { finishing = false; onFinish() }) { finishing = false }
+        Question("Zakończyć raty?", "Następne raty nie będą już dodawane. Te, które są w historii, zostaną.", "Zakończ raty", "Wróć", onYes = { finishing = false; onFinish() }) { finishing = false }
     }
 }
 
@@ -106,7 +111,8 @@ private fun ownShare(payment: Payment, bought: Bought?): String? = bought
 private fun Hint(text: String) = Text(text, Modifier.padding(vertical = 12.dp), color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp)
 
 @Composable
-private fun LoanCard(loan: Loan, repaid: Repaid?, stopped: Boolean, onChange: () -> Unit, onFinish: () -> Unit) {
+private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChange: () -> Unit, onFinish: () -> Unit, onEarly: (Boolean) -> Unit, onSchedule: () -> Unit) {
+    val stopped = state.stopped
     // Po nadpłacie kredyt może się skończyć przed ostatnią zaplanowaną ratą
     val next = loan.nextDate.takeIf { repaid?.leftGr != 0L && !stopped }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
@@ -117,7 +123,7 @@ private fun LoanCard(loan: Loan, repaid: Repaid?, stopped: Boolean, onChange: ()
             stopped && !paidOff -> "To dawne auto, więc nowe raty nie dochodzą"
             next == null && repaid?.leftGr == 0L -> "Kredyt spłacony w całości, raty już nie dochodzą"
             next == null -> "Ostatnia ${Dates.full(loan.lastDate)}"
-            repaid != null -> "${loan.added} z ${loan.count} zapłaconych, następna ${Dates.full(next)}"
+            repaid != null -> "${state.progress}, następna ${Dates.full(next)}"
             else -> "${loan.day}. dnia miesiąca, następna ${Dates.full(next)}"
         }
         Text(whenText, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
@@ -133,9 +139,29 @@ private fun LoanCard(loan: Loan, repaid: Repaid?, stopped: Boolean, onChange: ()
             SplitRow("Zapłacone odsetki", repaid.interestGr, App.colors.accent)
             if (repaid.leftGr > 0) Text("Do spłaty zostało ${Numbers.money(repaid.leftGr)} zł kredytu", Modifier.padding(top = 4.dp), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
         }
-        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
-            PillButton("Zmień", onChange, Modifier.weight(1f), primary = false, minHeight = 48.dp)
-            PillButton("Zakończ raty", onFinish, Modifier.weight(1.2f), primary = false, minHeight = 48.dp)
+        state.forecast?.unpaidGr?.takeIf { next != null && it > loan.amountGr / 10 }?.let {
+            Text("Przy tej racie na koniec zostanie jeszcze ${Numbers.money(it)} zł. Popraw kwotę w „Zmień raty”.", color = App.colors.accentInk, fontSize = 15.sp, lineHeight = 20.sp)
+        }
+        // Za dawne auto nikt już nie płaci rat, ale kredyt mógł zostać spłacony przy sprzedaży
+        if (if (repaid == null) !paidOff else repaid.leftGr > 0) {
+            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
+                if (!stopped) PillButton("Nadpłać", { onEarly(false) }, Modifier.weight(1f), minHeight = 48.dp)
+                PillButton("Spłać całość", { onEarly(true) }, Modifier.weight(1.2f), primary = false, minHeight = 48.dp)
+            }
+        }
+        if (repaid != null) {
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = App.colors.line)
+            Row(Modifier.fillMaxWidth().clickable(onClick = onSchedule).heightIn(min = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                    Text("Harmonogram rat", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Text("Kredyt i odsetki w każdej racie", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                }
+                Icon(AppIcons.Forward, contentDescription = null, Modifier.size(22.dp), tint = App.colors.secondary)
+            }
+        }
+        Row(Modifier.padding(top = if (repaid == null) 8.dp else 0.dp), Arrangement.spacedBy(10.dp)) {
+            PillButton("Zmień raty", onChange, Modifier.weight(1.2f), primary = false, minHeight = 48.dp)
+            PillButton("Zakończ", onFinish, Modifier.weight(1f), primary = false, minHeight = 48.dp)
         }
     }
 }

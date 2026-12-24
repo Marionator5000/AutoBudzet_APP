@@ -9,6 +9,9 @@ data class Reading(val km: Int, val date: LocalDate)
 /** Od kiedy auta już nie ma i czy jego raty są dalej spłacane; jeśli nie, plan rat zostaje, ale nowe nie dochodzą. */
 data class Former(val since: LocalDate, val repaying: Boolean = false)
 
+/** Do którego dnia dochodzą raty: gdy auta już nie ma i nikt go nie spłaca, następne nie dochodzą. */
+fun Car.installmentsUntil(today: LocalDate): LocalDate = former?.takeIf { !it.repaying }?.let { minOf(it.since, today) } ?: today
+
 /** Za ile i kiedy kupiono auto. */
 data class Bought(val priceGr: Long, val date: LocalDate)
 
