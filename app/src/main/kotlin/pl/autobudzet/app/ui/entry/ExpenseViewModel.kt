@@ -289,7 +289,7 @@ class ExpenseViewModel(
         val at = rows.indexOfFirst { it.number == number }
         val later = rows.drop(at + 1).filter { it.number != null }
         val interestNow = (change?.entry ?: edited).items.getOrNull(1)?.amountGr
-        return InstallmentPlan(interestNow, rows.getOrNull(at)?.leftGr, later.size, later.lastOrNull()?.date, stored.amountGr, now.amountGr, now.nextDate.takeIf { !stopped && (now.credit == null || later.isNotEmpty()) }, change)
+        return InstallmentPlan(interestNow, rows.getOrNull(at)?.leftGr, later.size, later.lastOrNull()?.date, stored.amountGr, now.amountGr, now.nextDate.takeIf { !stopped && (now.credit == null || later.any { !it.paid }) }, change)
     }
 
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */

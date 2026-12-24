@@ -49,7 +49,7 @@ fun NewCarScreen(model: NewCarViewModel, today: LocalDate = LocalDate.now(), onB
             when (step) {
                 1 -> WhichCar(form, model)
                 2 -> Mileage(form, model)
-                NewCarViewModel.REVIEW -> PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.changePurchase { it.with(change) } }
+                NewCarViewModel.REVIEW -> PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.changePurchase { it.with(change, state.paid.last().number) } }
                 else -> PurchaseFields(form.purchase, KnownPurchase(today), PurchaseKind.entries, today, model::changePurchase)
             }
         }

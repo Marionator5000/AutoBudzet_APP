@@ -174,7 +174,7 @@ class NewCarViewModelTest : FormTest() {
         rule.onNodeWithContentDescription("Kwota, zł").performTextInput("1205,61")
         rule.onNodeWithText("Zapisz").performClick()
         rule.waitUntil { rule.countText("niższa niż poprzednia") == 1 }
-        model.changePurchase { it.with(PaidChange(10, 121796, following = true)) }
+        model.changePurchase { it.with(PaidChange(10, 121796, following = true), 12) }
         rule.waitUntil { rule.countText("wyższa niż poprzednia") == 1 }
         rule.onNodeWithText("14 740,23 zł").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Dodaj 12 rat do historii").assertIsDisplayed()

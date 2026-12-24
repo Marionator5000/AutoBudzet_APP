@@ -17,14 +17,17 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
+import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
 import pl.autobudzet.app.ui.show
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Former
 import pl.autobudzet.core.Loan
+import pl.autobudzet.core.PAYOFF
 import pl.autobudzet.core.due
 import pl.autobudzet.core.installment
 import pl.autobudzet.core.repaid
@@ -128,6 +131,8 @@ class InstallmentTest : FormTest() {
         runBlocking { repo.setFormer(1, Former(january)) }
         val model = model(13).apply { setWhole("1210") }
         assertNull("dawne auto z zatrzymanymi ratami", model.state.await { it.plan?.change != null }.plan!!.nextDate)
+        runBlocking { repo.setFormer(1, null); repo.save(expense(0, january.plusDays(2), 5000000, BuiltInCategories.INSTALLMENT, PAYOFF)) }
+        assertNull("po spłacie całości, także przy dawnej racie", model(7).apply { setWhole("1210") }.state.await { it.plan?.change != null }.plan!!.nextDate)
     }
 
     @Test fun `ręczny wpis z odsetkami na początku otwiera zwykły formularz`() {

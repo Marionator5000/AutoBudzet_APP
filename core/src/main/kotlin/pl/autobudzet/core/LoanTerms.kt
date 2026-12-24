@@ -17,9 +17,18 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     private val planned = payments.filter(isPlanned)
     private val amounts = planned.map { it.installmentGr } + loan.amountGr
 
-    /** Rata, która obowiązywała po każdej z [planned]: mówi to następna albo nadpłata, która ją obniżyła. */
-    private val nexts = payments.mapNotNull { entry -> if (isPlanned(entry)) entry.installmentGr to true else entry.loweredFromGr?.let { it to false } }
-        .let { all -> all.indices.filter { all[it].second }.map { all.getOrNull(it + 1)?.first ?: loan.amountGr } }
+    /** Co widać po racie: ile razy z rzędu była taka sama kwota i jaka przyszła potem; puste [then], gdy obowiązuje do dziś. */
+    private class Ahead(val run: Int, val then: Long?)
+
+    private val ahead: List<Ahead> = run {
+        // Nadpłata, która obniżyła ratę, też mówi, jaka była przed nią
+        val seen = payments.mapNotNull { entry -> if (isPlanned(entry)) entry.installmentGr to true else entry.loweredFromGr?.let { it to false } }
+        val all = seen.map { it.first } + loan.amountGr
+        seen.indices.filter { seen[it].second }.map { at ->
+            val next = (at + 1..all.lastIndex).firstOrNull { all[it] != all[at] }
+            Ahead((next ?: all.size) - at, next?.let(all::get))
+        }
+    }
     private var count = planned.firstNotNullOfOrNull { it.label }?.second ?: loan.count
 
     /** Numer ostatniej raty, jaka naprawdę będzie. */
@@ -30,6 +39,11 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     /** Kwota raty, która teraz obowiązuje. */
     var planGr: Long = loan.amountGr
         private set
+
+    /** Niższa rata zapowiedziana przez nadpłatę. Zaczyna obowiązywać, gdy pojawi się pierwsza taka, bo nadpłatę można wpisać po czasie. */
+    private var loweredGr: Long? = null
+    private var paidSince = false
+    private val expectedGr: Long get() = loweredGr ?: planGr
     var rateNano: Long = fixed ?: 0
         private set
     val remaining: Int get() = (last - loan.added).coerceAtLeast(0)
@@ -44,18 +58,24 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
 
     /** Odsetki w racie [number] z kwotą [amountGr], gdy przed nią zostało [leftGr]; [count] to liczba rat z jej opisu. */
     fun interestGr(leftGr: Long, number: Int, amountGr: Long, count: Int?): Long {
-        val next = nexts.getOrElse(index++) { loan.amountGr }
         planned(count)
-        if (fixed == null && isLasting(amountGr, next)) change(leftGr, amountGr, last - number + 1)
+        val seen = ahead.getOrElse(index++) { Ahead(1, null) }
+        if (fixed == null && amountGr != planGr) {
+            if (amountGr == loweredGr) lower(leftGr, last - number + 1) else if (isLasting(amountGr, seen)) change(leftGr, amountGr, last - number + 1)
+        }
+        paidSince = true
         this.number = number
         return ((leftGr * rateNano + NANO / 2) / NANO).coerceIn(0, amountGr)
     }
 
-    /** Bank zmienił ratę, gdy następna jest taka sama. Gdy i ona jest inna, na przykład przy stopie zmienianej co miesiąc, rozstrzyga wielkość zmiany. */
-    private fun isLasting(amountGr: Long, next: Long): Boolean = when (next) {
-        planGr -> false
-        amountGr -> amountGr != planGr
-        else -> amountGr != planGr && amountGr in planGr * 85 / 100..planGr * 115 / 100
+    /**
+     * Bank zmienił ratę na stałe, gdy taka sama jest też następna. Jeśli jednak potem wraca dokładnie poprzednia, to tylko wyjątek:
+     * po zmianie stopy rata nigdy nie jest co do grosza taka jak dawniej. Gdy każda jest inna, rozstrzyga wielkość zmiany.
+     */
+    private fun isLasting(amountGr: Long, ahead: Ahead): Boolean = when {
+        ahead.then == null -> true
+        ahead.then == planGr || ahead.then == loweredGr -> false
+        else -> ahead.run > 1 || isStep(amountGr, expectedGr)
     }
 
     /** Kredyt i odsetki w racie dodawanej przez aplikację. Gdy zostało mniej niż zwykła rata, jest odpowiednio mniejsza. */
@@ -83,13 +103,23 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     }
 
     /** Rata z historii, po której zostało [leftGr]. Większa niż zwykle działa jak nadpłata. */
-    fun paidOnce(leftGr: Long, amountGr: Long) { if (amountGr > planGr) shorten(leftGr) }
+    fun paidOnce(leftGr: Long, amountGr: Long) { if (amountGr > expectedGr && amountGr != planGr) shorten(leftGr) }
 
-    /** Wpłata [entry] poza ratami, po której zostało [leftGr]. Gdy bank obniżył po niej ratę, rat jest tyle samo, a stopa się nie zmienia. */
+    /** Wpłata [entry] poza ratami, po której zostało [leftGr]. Gdy bank obniżył po niej ratę, rat jest tyle samo. */
     fun overpaid(leftGr: Long, entry: Expense) {
         if (fixed != null) return
         if (!entry.isLowered) return shorten(leftGr)
-        planGr = entry.loweredGr ?: if (leftGr > 0 && last > number) installmentGr(leftGr, rateNano, last - number) else planGr
+        loweredGr = entry.loweredGr ?: if (leftGr > 0 && last > number) installmentGr(leftGr, rateNano, last - number) else null
+        paidSince = false
+    }
+
+    /** Od teraz obowiązuje niższa rata. Oprocentowanie dopasowuje się do kwoty z banku, chyba że po nadpłacie były jeszcze raty po staremu. */
+    private fun lower(leftGr: Long, left: Int) {
+        val amount = loweredGr!!
+        loweredGr = null
+        if (!paidSince) return change(leftGr, amount, left)
+        planGr = amount
+        shorten(leftGr)
     }
 
     private fun shorten(leftGr: Long) {
@@ -98,7 +128,7 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
         var needed = 0
         while (left > 0 && needed < last - number) {
             needed++
-            left -= planGr - (left * rateNano + NANO / 2) / NANO
+            left -= expectedGr - (left * rateNano + NANO / 2) / NANO
         }
         last = number + needed
     }
@@ -106,7 +136,7 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     /** Kwota i liczba rat na przyszłość, jeśli są inne niż dotąd. */
     fun agree(leftGr: Long) {
         planned(loan.count)
-        if (fixed == null && loan.amountGr != planGr) change(leftGr, loan.amountGr, last - loan.added)
+        if (fixed == null && loan.amountGr != planGr) if (loan.amountGr == loweredGr) lower(leftGr, last - loan.added) else change(leftGr, loan.amountGr, last - loan.added)
     }
 
     private fun planned(count: Int?) {
@@ -120,8 +150,12 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
         if (left <= 1) return
         rateNano(leftGr, amountGr, left)?.takeIf { it <= HIGHEST }?.let { rateNano = it }
         planGr = amountGr
+        loweredGr = null
     }
 }
+
+/** Tyle mogła zmienić ratę jedna zmiana stopy. */
+fun isStep(gr: Long, from: Long): Boolean = gr in from * 85 / 100..from * 115 / 100
 
 /** Raty tego samego kredytu, choć po zmianie stopy: różnią się najwyżej o jedną czwartą. */
 internal fun isAlike(gr: Long, other: Long): Boolean = gr in other * 3 / 4..other * 5 / 4

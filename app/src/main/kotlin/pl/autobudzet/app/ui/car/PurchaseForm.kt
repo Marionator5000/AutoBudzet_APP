@@ -18,8 +18,10 @@ import pl.autobudzet.core.contract
 import pl.autobudzet.core.creditStart
 import pl.autobudzet.core.due
 import pl.autobudzet.core.followsFromInstallments
+import pl.autobudzet.core.installmentGr
 import pl.autobudzet.core.isEarly
 import pl.autobudzet.core.isInstallment
+import pl.autobudzet.core.isStep
 import pl.autobudzet.core.present
 import pl.autobudzet.core.rateNano
 
@@ -42,8 +44,8 @@ data class PurchaseForm(
     /** Otwarta jest lista zapłaconych rat. */
     val reviewing: Boolean = false,
 ) {
-    /** Nowa poprawka raty zastępuje poprzednią. */
-    fun with(change: PaidChange) = copy(changes = changes.filter { it.number != change.number } + change)
+    /** Dopisuje poprawkę. Następne raty zostają przy tym, co mówiła poprzednia, ale poprawka ostatniej raty ([last]) zmienia też to, co miało być po niej. */
+    fun with(change: PaidChange, last: Int) = copy(changes = (if (change.number == last) changes.filter { it.number != last } else changes) + change)
 }
 
 /** Inna kwota raty [number], także w następnych ([following]), albo puste [gr], gdy tej raty nie było. */
@@ -169,9 +171,10 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
         val amounts = sortedMapOf<Int, Long?>()
         var usual: Long = amount
         (1..plan.count).takeWhile { plan.dateOf(it) <= known.today }.forEach { number ->
-            // Gdy w historii widać już inną ratę, dalsze propozycje są takie jak ona
-            val paid = present[number]?.amountGr
-            if (paid != null && present[number + 1]?.amountGr != usual) usual = paid
+            // Gdy w historii widać już inną ratę, dalsze propozycje są takie jak ona, chyba że była wyjątkowa
+            val paid = present[number]?.installmentGr
+            val next = present[number + 1]?.installmentGr
+            if (paid != null && paid != usual && next != usual && (next == paid || isStep(paid, usual))) usual = paid
             amounts[number] = paid ?: usual
         }
         proposedGr = usual
@@ -179,15 +182,16 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
             amounts[change.number] = change.gr
             if (change.following && change.gr != null) {
                 amounts.tailMap(change.number + 1).keys.toList().filter { it !in present && amounts[it] != null }.forEach { amounts[it] = change.gr }
-                proposedGr = change.gr
+                // Późniejsze raty z historii wiedzą lepiej, jaka jest teraz
+                if (present.keys.none { it > change.number }) proposedGr = change.gr
             }
         }
         amounts.map { (number, gr) -> PaidRow(number, plan.dateOf(number), gr, present[number]?.id) }
     }
     private var proposedGr: Long? = null
 
-    /** Czy są zapłacone raty do sprawdzenia przed zapisem. */
-    val toReview: Boolean get() = rows.any { !it.known }
+    /** Czy pokazać listę przed zapisem: są raty do sprawdzenia albo z historii wynika inna rata, niż wpisano. */
+    val toReview: Boolean get() = rows.any { !it.known } || rows.isNotEmpty() && nextGr != amount
 
     /** Rata na przyszłość; tylko dla rat bez błędów. */
     val nextGr: Long get() = rows.let { proposedGr } ?: amount!!

@@ -141,11 +141,11 @@ fun Loan.divideAgain(before: Entry?, after: Entry?, entries: List<Entry>): Pair<
     return loan.lowered(old, new, entries) to loan.due(until, entries, divide = Divide.ALL, after = start).divided
 }
 
-/** Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią, a cofnięcie usunięcia niższą. Gdy po nadpłacie była już jakaś rata, nic się nie zmienia. */
+/** Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią, a cofnięcie usunięcia niższą. Gdy była już jakaś niższa rata, nic się nie zmienia. */
 private fun Loan.lowered(old: Expense?, new: Expense?, entries: List<Entry>): Loan {
     val changed = (if (old?.isLowered == true && new?.isLowered != true) old else if (new?.isLowered == true && old?.isLowered != true) new else null) ?: return this
     val (before, after) = changed.lowered ?: return this
-    if (installmentsAfter(changed.date, entries) > 0) return this
+    if (matching(entries.filterIsInstance<Expense>(), 1..added, creating = false).values.any { it.date > changed.date && it.installmentGr == after }) return this
     val (from, to) = if (changed === old) after to before else before to after
     return if (amountGr == from) copy(amountGr = to) else this
 }
@@ -198,11 +198,15 @@ fun Loan.changeInstallment(changed: Expense, lasting: Boolean, typedInterest: Bo
     val following = later.takeWhile { it.installmentGr == before }
     // Gdy bank zmieniał ratę jeszcze później, przyszłe raty już mają swoją kwotę
     val future = following.size == later.size && (later.isEmpty() || amountGr == before)
-    val loan = if (lasting && future) agreed(amount, count, entries) else this
+    // Nowe warunki wynikają z tego, co było przed tą ratą
+    val earlier = entries.filter { it.date < old.date }
+    val loan = if (lasting && future) copy(added = number - 1).agreed(amount, count, earlier).copy(added = added) else this
     val moved = (listOf(changed) + if (lasting) following.map { it.withInstallment(amount) } else emptyList())
     val numbered = numbered(entries.replaced(moved.map { it.withInstallment(before) })).map { entry -> moved.find { it.id == entry.id }?.let { entry.withInstallment(amount) } ?: entry }
     val replaced = entries.replaced(moved).replaced(numbered)
-    val divided = loan.due(dateOf(added), replaced, divide = Divide.ALL, after = if (typedInterest) changed.date else changed.date.minusDays(1)).divided
+    // Oprocentowanie ze starszej wersji jest jedno na cały kredyt, a dawne raty mogły mieć inne, więc ich podział zostaje
+    val keep = credit?.rateNano != null && loan.credit == credit
+    val divided = if (keep) emptyList() else loan.due(dateOf(added), replaced, divide = Divide.ALL, after = if (typedInterest) changed.date else changed.date.minusDays(1)).divided
     val after = replaced.replaced(divided)
     val stored = entries.associateBy { it.id }
     val different = after.filterIsInstance<Expense>().filter { it != stored[it.id] }

@@ -109,6 +109,7 @@ class LoanTermsTest {
             val history = mutableListOf<Expense>()
             val interest = mutableListOf<Long>()
             var month = 0
+            var onceBefore = false
             val until = random.nextInt(3, count)
             while (month < until && bank.remaining > 8 && bank.left > bank.amount * 3) {
                 month++
@@ -116,11 +117,15 @@ class LoanTermsTest {
                 val calm = history.lastOrNull()?.isEarly != true
                 // Powrotu do tej samej raty po jednym miesiącu nie da się odróżnić od jednej wyjątkowej raty
                 val earlier = history.filter { !it.isEarly }.takeLast(2).firstOrNull()?.amountGr
-                if (month > 1 && calm && random.nextInt(6) == 0) {
+                val changes = month > 1 && calm && random.nextInt(6) == 0
+                if (changes) {
                     val yearly = bank.yearly
                     do bank.change((yearly + random.nextDouble(-0.025, 0.025)).coerceIn(0.02, 0.15)) while (bank.amount == earlier)
                 }
-                val (paid, part) = bank.pay()
+                // Od czasu do czasu wpłata wyraźnie większa niż rata, ale tylko raz; w miesiącu zmiany stopy nie byłoby jej po czym poznać
+                val once = month > 1 && !changes && !onceBefore && random.nextInt(12) == 0 && bank.left > bank.amount * 6
+                onceBefore = once
+                val (paid, part) = bank.pay(if (once) bank.amount * random.nextLong(30, 90) / 100 else 0)
                 history += rata(month, paid, count)
                 interest += part
                 if (random.nextInt(8) == 0 && bank.left > 100_000) {
@@ -289,5 +294,69 @@ class LoanTermsTest {
         val change = loan.changeInstallment(changed, lasting = false, typedInterest = false, byHand)!!
         assertEquals("7 z 60" to byHand[6].items[1].amountGr, change.entry.items[0].description to change.entry.items[1].amountGr)
         assertEquals("nadal jest siódmą ratą", 7, change.loan.numberOf(change.entry, change.after(byHand)))
+    }
+
+    @Test
+    fun `nadpłata obniżająca ratę wpisana po czasie nie psuje późniejszych rat i da się ją usunąć`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val loan = plan(124500).copy(added = 12)
+        val history = loan.divided((1..12).map { rata(it, 124500) })
+        for (day in listOf(LocalDate.of(2026, 11, 5), LocalDate.of(2026, 12, 5))) {
+            val shorter = loan.overpay(1000000, day, history, today)
+            val lower = loan.overpay(1000000, day, history, today, loan.lowerAmountGr(history, shorter)!!)
+            val entry = lower.entry.copy(id = 60)
+            val (again, divided) = loan.divideAgain(null, entry, history + entry)!!
+            val after = (history + entry).map { old -> divided.find { it.id == old.id } ?: old }
+            assertEquals("po dodaniu, $day", lower.loan to lower.leftGr, again to again.repaid(after)!!.leftGr)
+            assertEquals("oprocentowanie bez zmian, $day", 898, again.yearlyBasisPoints(after))
+            assertTrue("odsetki po nadpłacie są niższe, $day", after.filterIsInstance<Expense>().first { it.id == 12L }.items[1].amountGr in 30000..31500)
+            assertEquals("kredyt się spłaci, $day", 0L, lower.forecast.unpaidGr)
+            assertEquals("po usunięciu, $day", loan, again.divideAgain(entry, null, after - entry)!!.first)
+        }
+    }
+
+    @Test
+    fun `kwota z banku trochę inna niż policzona nie zostawia długu`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val loan = plan(124500).copy(added = 12)
+        val history = loan.divided((1..12).map { rata(it, 124500) })
+        for (bank in listOf(99400L, 99623, 99700, 100100)) {
+            val lower = loan.overpay(1000000, LocalDate.of(2026, 12, 20), history, today, bank)
+            assertEquals("$bank", 48 to 0L, lower.forecast.run { installments to unpaidGr })
+        }
+    }
+
+    @Test
+    fun `kilka takich samych wyjątkowych rat, po których wraca zwykła, nie zmienia oprocentowania`() {
+        val history = (1..12).map { rata(it, if (it in 6..7) 200000 else 124500) }
+        val loan = plan(124500).copy(added = 12)
+        val divided = loan.divided(history)
+        assertEquals(898, loan.yearlyBasisPoints(divided))
+        assertTrue(divided[5].items[1].amountGr in 41000..42500)
+        assertTrue(divided[6].items[1].amountGr in 40000..41500)
+    }
+
+    @Test
+    fun `rata wpisana po swojemu między ratami z numerami jest ratą, a nie nadpłatą`() {
+        val history = (1..12).map { rata(it, if (it == 5) 138662 else 124500, description = if (it == 5) "bank" else "$it z 60") }
+        val loan = plan(124500).copy(added = 12)
+        assertEquals(listOf(5), loan.schedule(loan.divided(history)).filter { it.creditGr + it.interestGr == 138662L }.map { it.number })
+        val overpaid = history.filter { it.id != 5L } + rata(5, 20000, description = "bank")
+        assertEquals("mała wpłata nią nie jest", null, loan.numberOf(overpaid.last(), overpaid))
+    }
+
+    @Test
+    fun `jednorazowa poprawka przy oprocentowaniu ze starszej wersji nie rusza innych rat`() {
+        val (loan, entries) = oldLowered(1000000, 99623)
+        val january = loan.due(LocalDate.of(2027, 1, 10), entries).entries.single().copy(id = 61)
+        val now = loan.copy(added = 13)
+        val all = entries + january
+        val changed = january.copy(items = listOf(january.items[0].copy(amountGr = 110000 - january.items[1].amountGr), january.items[1]))
+        val lasting = now.changeInstallment(changed, lasting = true, typedInterest = false, all)!!
+        val after = lasting.after(all)
+        assertEquals("nowa rata spłaca kredyt co do grosza", 47 to 0L, lasting.loan.forecast(after)!!.run { installments to unpaidGr })
+        val eleventh = after[10].let { it.copy(items = listOf(it.items[0].copy(amountGr = 90000), it.items[1])) }
+        val once = lasting.loan.changeInstallment(eleventh, lasting = false, typedInterest = false, after)!!
+        assertEquals(emptyList<Expense>() to after[10].items[1].amountGr, once.others to once.entry.items[1].amountGr)
     }
 }

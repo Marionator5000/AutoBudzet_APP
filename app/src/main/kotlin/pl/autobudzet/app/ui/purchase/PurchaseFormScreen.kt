@@ -124,7 +124,7 @@ fun PurchaseFormScreen(model: PurchaseFormViewModel, today: LocalDate = LocalDat
         ) {
             val known = state.known ?: return@FormScaffold
             if (reviewing) {
-                PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.change { it.with(change) } }
+                PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.change { it.with(change, state.paid.last().number) } }
                 return@FormScaffold
             }
             val kinds = if (known.loan != null) listOf(PurchaseKind.LOAN) else listOf(PurchaseKind.CASH, PurchaseKind.LOAN)

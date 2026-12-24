@@ -55,7 +55,7 @@ class PurchaseFormTest {
         val result = math(changed).result(0)
         assertEquals("przyszłe raty mają ostatnią kwotę", 121796L, result.loan!!.amountGr)
         assertEquals(12 to null, result.reviewed!!.paid.size to result.reviewed.paid[5])
-        assertEquals("późniejsza poprawka zastępuje wcześniejsze", listOf(124500L, 119000L), math(changed.with(PaidChange(7, 119000, following = true))).run { listOf(this.rows[5].gr, result(0).loan!!.amountGr) })
+        assertEquals("późniejsza poprawka zastępuje wcześniejsze", listOf(124500L, 119000L), math(changed.with(PaidChange(7, 119000, following = true), 12)).run { listOf(this.rows[5].gr, result(0).loan!!.amountGr) })
         assertEquals("tylko ostatnia, więc następne jak umowa", 124500L, math(full.copy(changes = listOf(PaidChange(12, 100000)))).result(0).loan!!.amountGr)
         assertEquals("rata wraca na listę", 124500L, math(full.copy(changes = listOf(PaidChange(5, null), PaidChange(5, 124500)))).rows[4].gr)
         assertEquals("raty dopiero będą", emptyList<PaidRow>() to null, math(full.copy(first = "2027-01-10")).let { it.rows to it.result(0).reviewed })
@@ -84,8 +84,23 @@ class PurchaseFormTest {
     }
 
     @Test fun `ostatnia poprawka raty na liście zastępuje poprzednią`() {
-        val form = full.with(PaidChange(12, 1300000, following = true)).with(PaidChange(12, 124500))
+        val form = full.with(PaidChange(12, 1300000, following = true), 12).with(PaidChange(12, 124500), 12)
         assertEquals("pomyłka nie zostaje w przyszłej racie", 124500L to 124500L, math(form).run { rows.last().gr to nextGr })
+    }
+
+    @Test fun `druga poprawka tej samej raty nie cofa następnych`() {
+        val form = full.with(PaidChange(7, 120561, following = true), 12).with(PaidChange(7, null), 12)
+        assertEquals(listOf(null, 120561L, 120561L), math(form).run { listOf(rows[6].gr, rows[7].gr, nextGr) })
+    }
+
+    @Test fun `wyjątkowa rata z historii nie staje się przyszłą, a gdy przyszła jest inna, lista to pokazuje`() {
+        fun known(last: Long) = KnownPurchase(today, byHand(*(1..12).map { it to if (it == 12) last else 124500L }.toTypedArray()))
+        assertEquals(124500L to false, math(full, known(200000)).run { nextGr to toReview })
+        assertEquals("podobna do zmiany stopy", 121000L to true, math(full, known(121000)).run { nextGr to toReview })
+        val fee = byHand(1 to 124500).map { it.copy(items = it.items + ExpenseItem(BuiltInCategories.COMMISSION, 50000)) }
+        assertEquals("sama rata, bez prowizji", 124500L, math(full, KnownPurchase(today, fee)).run { rows[0].gr.also { assertEquals(it, nextGr) } })
+        val hole = byHand(*(1..12).filter { it != 4 }.map { it to if (it < 4) 124500L else 120561L }.toTypedArray())
+        assertEquals("brakująca dawna rata nie zmienia przyszłej", 120561L, math(full.with(PaidChange(4, 125000, following = true), 12), KnownPurchase(today, hole)).nextGr)
     }
 
     @Test fun `poprawiona kwota kredytu po nadpłacie ze starszej wersji zostawia oprocentowanie z umowy`() {

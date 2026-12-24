@@ -49,7 +49,7 @@ val Expense.isDivided: Boolean get() = items.map { it.categoryId } == listOf(Bui
 private fun Expense.sumOf(category: Long) = items.filter { it.categoryId == category }.sumOf { it.amountGr }
 
 /** Kredyt i odsetki razem. */
-internal val Expense.installmentGr: Long get() = items.filter { it.isInstallment }.sumOf { it.amountGr }
+val Expense.installmentGr: Long get() = items.filter { it.isInstallment }.sumOf { it.amountGr }
 
 private val LABEL = Regex("""(\d+) z (\d+)""")
 
@@ -89,12 +89,16 @@ fun Loan.forecast(entries: List<Entry>): Forecast? {
 internal fun Loan.matching(entries: List<Expense>, numbers: IntRange, creating: Boolean): Map<Int, Expense> {
     val pool = entries.filter { entry -> !entry.isEarly && entry.items.count { it.categoryId == BuiltInCategories.INSTALLMENT } == 1 }.sortedWith(entryOrder)
     if (!creating) series(pool)?.let { series ->
-        // Komuś mógł zniknąć numer z opisu: taka rata stoi między sąsiednimi i ma kwotę jednej z nich
-        val gaps = (1..added).filter { it !in series }.mapNotNull { n ->
-            val (before, after) = (series[n - 1] ?: return@mapNotNull null) to (series[n + 1] ?: return@mapNotNull null)
-            pool.find { it.label == null && it.date > before.date && it.date < after.date && it.installmentGr in setOf(before.installmentGr, after.installmentGr) }?.let { n to it }
+        // Ktoś mógł wpisać ratę po swojemu albo skasować jej numer: stoi wtedy między sąsiednimi i ma kwotę jednej z nich albo podobną
+        val all = series.toMutableMap()
+        for (n in (1..added).filter { it !in series }) {
+            val before = all[n - 1] ?: continue
+            val after = series.filterKeys { it > n }.minByOrNull { it.key }?.value ?: continue
+            val between = pool.filter { it.label == null && it.date > before.date && it.date < after.date && it !in all.values }
+            val same = between.find { it.installmentGr == before.installmentGr || it.installmentGr == after.installmentGr }
+            (same ?: between.singleOrNull { YearMonth.from(it.date) == YearMonth.from(dateOf(n)) && isAlike(it.installmentGr, before.installmentGr) })?.let { all[n] = it }
         }
-        return series + gaps
+        return all
     }
     val used = mutableSetOf<Expense>()
     val found = mutableMapOf<Int, Expense>()
