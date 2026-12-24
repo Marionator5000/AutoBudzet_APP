@@ -34,6 +34,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 26 | Usuwanie auta i osobno: auta już nie mam, bo na przykład sprzedane | „Nie mam już tego auta” zachowuje historię, statystyki i kopie, wyłącza przypomnienia i da się cofnąć. „Usuń auto” kasuje dane z telefonu po pytaniu; stan zostaje odłożony, a kopie na Dysku nietknięte | od razu | ✅ 0.019 |
 | 27 | Wcześniejsza spłata kredytu, nadpłaty, a przy równych ratach kwota spłacana i odsetki | Nadpłata z wyborem: krótszy kredyt albo niższa rata. Spłata całości. Odsetki razem albo rata przy zakupie i harmonogram każdej raty. [Projekt](superpowers/specs/2026-12-24-nadplaty-design.md) | 6 | ✅ 0.020 |
 | 28 | Sprzedaż auta (pomysł wybrany z listy) | Cena sprzedaży, kredyt i podsumowanie: ile auto kosztowało łącznie, na miesiąc i na kilometr. [Projekt](superpowers/specs/2026-12-24-sprzedaz-design.md) | 6 | ✅ 0.021 |
+| 29 | Prostszy zakup; raty mają uwzględniać zmiany stopy procentowej; zapłacone raty na liście do sprawdzenia | Rata jest propozycją na miesiąc, a jej zmiana przechodzi na następne. Oprocentowanie liczy się samo. Lista zapłaconych rat trafia do historii po akceptacji. [Projekt](superpowers/specs/2026-12-24-prostszy-zakup-design.md) | 6 | ⬜ |
 
 ## Uwaga 10: kategorie
 
