@@ -23,7 +23,10 @@ import pl.autobudzet.core.EarlyRepayment
 import pl.autobudzet.core.Former
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.installmentsAfter
+import pl.autobudzet.core.installmentsUntil
 import pl.autobudzet.core.repaid
+import pl.autobudzet.core.upToDate
 
 /** Co dalej z kredytem po rozstaniu z autem. */
 enum class LoanFate { PAID_OFF, REPAYING, GONE }
@@ -33,7 +36,7 @@ enum class LoanFate { PAID_OFF, REPAYING, GONE }
 data class PartingForm(val date: String, val sold: Boolean = true, val price: String = "", val km: String = "", val loan: LoanFate? = null, val bank: String = "")
 
 /** Wszystko, co wynika z formularza rozstania z autem. */
-class PartingMath(private val form: PartingForm, stored: Loan?, current: CarEntries, today: LocalDate) {
+class PartingMath(private val form: PartingForm, stored: Loan?, private val current: CarEntries, today: LocalDate) {
     private val car = current.car
     private val price = Numbers.parse(form.price, 2)
     private val km = OdometerInput.parse(form.km)
@@ -45,16 +48,28 @@ class PartingMath(private val form: PartingForm, stored: Loan?, current: CarEntr
     /** Bez kwoty kredytu nie wiadomo, ile zostało do spłaty. */
     val canPayOff = asksAboutLoan && stored?.credit != null
     val fate: LoanFate? = if (!asksAboutLoan) null else form.loan?.takeIf { it != LoanFate.PAID_OFF || canPayOff } ?: LoanFate.PAID_OFF.takeIf { canPayOff }
-    private val early = if (fate == LoanFate.PAID_OFF) EarlyMath(EarlyForm(form.date, form.bank), payOff = true, stored!!, current, today, parting = true) else null
+    private val early = if (fate == LoanFate.PAID_OFF) EarlyMath(EarlyForm(form.date, form.bank), payOff = true, stored!!, then(repaying = false), today, parting = true) else null
+    private val loan = stored?.takeIf { asksAboutLoan }?.upToDate(current.entries, then(fate == LoanFate.REPAYING).car.installmentsUntil(today))
+
+    /** Auto po rozstaniu tego dnia: raty dochodzą do niego, a nie do dnia zapisanego wcześniej. */
+    private fun then(repaying: Boolean) = current.copy(car = car.copy(former = Former(date, repaying)))
+
+    /** Dług, który jest częścią ceny, gdy przejmuje go kupujący. */
+    val takenOverGr: Long? = if (fate == LoanFate.GONE) loan?.let { (plan, entries) -> plan.repaid(entries)?.leftGr } else null
 
     val estimateGr: Long? = early?.estimateGr
 
-    /** Ile zostanie z ceny po spłacie kredytu; ujemne, gdy trzeba dopłacić. */
-    val leftFromSaleGr: Long? = if (!form.sold || price == null) null else early?.result?.let { price - it.entry.amountGr }
+    /** Ile zostanie z ceny po spłacie albo przejęciu kredytu; ujemne, gdy trzeba dopłacić. */
+    val leftFromSaleGr: Long? = if (!form.sold || price == null) null else (early?.result?.entry?.amountGr ?: takenOverGr)?.let { price - it }
     val payOff: EarlyRepayment? = early?.result
-    val doubt: String? = early?.doubt
     val kmHint: String? = OdometerInput.hint(km, date, null, current.entries, car)
     val kmNotice: OdometerNotice? = OdometerInput.notice(km, date, null, current.entries, car)
+
+    /** O co zapytać przed zapisem. */
+    val doubt: String? = listOfNotNull(
+        early?.doubt, kmNotice?.takeIf { it.suspicious }?.text,
+        if (fate == LoanFate.GONE) stored?.installmentsAfter(date, current.entries)?.takeIf { it > 0 }?.let { "Raty z historii po tym dniu: $it. Wliczą się do kosztu auta, a jeśli ich nie było, usuń je z historii." } else null,
+    ).ifEmpty { null }?.joinToString(" ")
     val former = Former(date, fate == LoanFate.REPAYING, price.takeIf { form.sold }, km)
 
     val problem: String? = when {

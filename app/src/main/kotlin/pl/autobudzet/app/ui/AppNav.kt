@@ -6,8 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -275,8 +278,11 @@ fun AppNav(app: AutoBudzetApp) {
         composable<CarCostRoute> { entry ->
             val id = entry.toRoute<CarCostRoute>().id
             val state by viewModel { CarCostViewModel(app.repository, id) }.state.collectAsStateWithLifecycle()
+            // Formularz zakupu dotyczy wybranego auta, a po rozstaniu wybrane bywa inne; po powrocie znowu jest to, co przedtem
+            var shown by rememberSaveable { mutableStateOf<Long?>(null) }
+            LaunchedEffect(Unit) { shown?.let(app.repository::select); shown = null }
             CarCostScreen(state, onBack = { nav.popBackStack() }) {
-                // Formularz zakupu dotyczy wybranego auta, a po rozstaniu wybrane bywa inne
+                shown = cars.selected
                 app.repository.select(id)
                 nav.navigate(PurchaseFormRoute) { launchSingleTop = true }
             }

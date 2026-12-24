@@ -73,6 +73,10 @@ fun CarCostScreen(state: CarCostUiState?, onBack: () -> Unit, onPurchase: () -> 
                 cost.perMonthGr?.let { Figure(if (it < 0) "− ${Numbers.zloty(-it)} zł" else "${Numbers.zloty(it)} zł", "na miesiąc", Modifier.weight(1f)) }
                 cost.perKmGr?.let { Figure("${signed(it)} zł", "na kilometr", Modifier.weight(1f)) }
             }
+            if (cost.priceGr != null && cost.undivided) {
+                Note("Nie znam kwoty kredytu, więc odsetki są tu policzone w przybliżeniu. Uzupełnij zakup, a policzę je dokładnie.")
+                PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+            }
             if (cost.priceGr == null) {
                 Note("Podaj, za ile kupiono auto, a policzę też utratę wartości i cały koszt.")
                 PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), minHeight = 52.dp)
@@ -110,7 +114,7 @@ private fun Parts(cost: CarCost) = Card("Na co to poszło") {
         Part(if (cost.lossGr < 0) "Wzrost wartości" else "Utrata wartości", cost.lossGr, creditColor)
         val sale = cost.saleGr
         val sold = if (sale == null) "Kupione za ${Numbers.money(price)} zł" else "Z ${Numbers.money(price)} zł na ${Numbers.money(sale)} zł"
-        val taken = if (cost.takenOverGr > 0) ", a dług ${Numbers.money(cost.takenOverGr)} zł przejął ktoś inny" else ""
+        val taken = if (cost.takenOverGr > 0) ". Dług ${Numbers.money(cost.takenOverGr)} zł nie jest już Twój" + if (sale != null) " i jest częścią tej ceny" else "" else ""
         Detail(sold + taken)
     }
     if (cost.feesGr > 0) Part(if (cost.undivided) "Odsetki i opłaty" else "Opłaty przy zakupie", cost.feesGr, feesColor)
@@ -125,6 +129,7 @@ private fun Sources(cost: CarCost) = Card("Skąd ta kwota") {
     Sum("Wszystkie wydatki", cost.spentGr)
     if (cost.missingGr > 0) Sum("Część ceny, której nie ma w historii", cost.missingGr)
     if (cost.futureGr > 0) Sum("Raty, które jeszcze spłacisz", cost.futureGr)
+    if (cost.soldDebtGr > 0) Sum("Dług przejęty w cenie auta", cost.soldDebtGr)
     cost.saleGr?.let { Sum("Cena sprzedaży", -it) }
     HorizontalDivider(color = App.colors.line)
     Sum("Koszt auta", cost.costGr, FontWeight.Bold)

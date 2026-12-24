@@ -1,5 +1,6 @@
 package pl.autobudzet.app.ui.more
 
+import android.database.SQLException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +34,7 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.Loan
@@ -66,7 +69,7 @@ class PartingTest : FormTest() {
     private fun left() = runBlocking { repo.loan(id).first() }!!.repaid(history())!!.leftGr
     private fun cost() = CarCostViewModel(repo, id).state.await { it != null }!!.cost
 
-    @Test fun `sprzedaż ze spłatą kredytu zapisuje wszystko naraz`() {
+    @Test fun `sprzedaż ze spłatą kredytu zapisuje cenę i spłatę, a wybiera auto, które zostało`() {
         val hidden = mutableListOf<Long>()
         val reminder = runBlocking { repo.save(Reminder(0, id, "OC", LocalDate.of(2027, 1, 5), null, 12, null)) }
         val model = model(hidden)
@@ -99,6 +102,64 @@ class PartingTest : FormTest() {
         assertEquals(entries to 5004650L, history() to cost().takenOverGr)
     }
 
+    @Test fun `kupujący przejmuje dług, który jest częścią ceny`() {
+        val model = model()
+        val math = model.fill { it.copy(price = "72000", date = "2026-12-20", km = "84500", loan = LoanFate.GONE) }
+        assertEquals(listOf(5004650L, 7200000L - 5004650, null), listOf(math.takenOverGr, math.leftFromSaleGr, math.doubt))
+        model.saveNow()
+        val cost = cost()
+        assertEquals("utrata wartości jak przy każdej innej spłacie", listOf(1300000L, 498650L, 1649400L), cost.run { listOf(lossGr, interestGr, runningGr) })
+        assertEquals("dług nie jest liczony drugi raz", 3448050L, cost.costGr)
+    }
+
+    @Test fun `pyta o raty po dniu sprzedaży i o dziwny przebieg`() {
+        val model = model()
+        val late = model.fill { it.copy(price = "72000", date = "2026-12-05", loan = LoanFate.GONE) }
+        assertEquals(null to "Raty z historii po tym dniu: 1. Wliczą się do kosztu auta, a jeśli ich nie było, usuń je z historii.", late.problem to late.doubt)
+        assertNull("przy dalszych ratach to zwykła rzecz", model.fill { it.copy(loan = LoanFate.REPAYING) }.doubt)
+        val far = model.fill { it.copy(date = "2026-12-20", km = "845000") }
+        assertEquals(far.kmNotice!!.text, far.doubt)
+    }
+
+    /** Auto z ratami do listopada, oznaczone jako dawne 20 listopada. */
+    private fun soldInNovember(): Long = runBlocking {
+        val other = repo.saveCar(Car(0, "Trzecie", FuelType.BENZYNA, 10, uid = "c", bought = Bought(8500000, LocalDate.of(2025, 12, 3))))
+        val november = LocalDate.of(2026, 11, 20)
+        repo.save(plan.copy(carId = other), november)
+        repo.part(other, Former(november, saleGr = 7000000), null, november)
+        other
+    }
+
+    @Test fun `poprawiona data dolicza raty, które były po drodze, a oglądane auto zostaje wybrane`() {
+        id = soldInNovember()
+        repo.select(id)
+        assertEquals(11, history().size)
+        model().apply { fill { it.copy(date = "2026-12-20") } }.saveNow()
+        assertEquals("rata z 10 grudnia", 12 to 5004650L, history().size to left())
+        assertEquals(id, runBlocking { repo.carId() })
+        assertEquals(7000000L, former()!!.saleGr)
+    }
+
+    @Test fun `poprawka na spłatę całości liczy dług z dnia sprzedaży i zapisuje to, co było na ekranie`() {
+        id = soldInNovember()
+        val model = model()
+        val math = model.fill { it.copy(date = "2026-12-20", loan = LoanFate.PAID_OFF) }
+        assertEquals(5016967L, math.estimateGr)
+        model.saveNow()
+        assertEquals("dwanaście rat i spłata", 13 to 0L, history().size to left())
+        assertEquals(5016967L, history().maxBy { it.id }.amountGr)
+        runBlocking { repo.setFormer(id, null); repo.addDueInstallments(id, today) }
+        assertEquals("po cofnięciu raty nie dochodzą, bo kredyt jest spłacony", 13, history().size)
+    }
+
+    @Test fun `gdy spłaty nie da się zapisać, auto zostaje w użyciu`() {
+        val before = history()
+        val payOff = model().fill { it.copy(price = "72000", date = "2026-12-20") }.payOff!!
+        val broken = payOff.copy(entry = payOff.entry.copy(items = listOf(ExpenseItem(424242, 100))))
+        assertThrows(SQLException::class.java) { runBlocking { repo.part(id, sold, broken, today) } }
+        assertEquals(null to before, former() to history())
+    }
+
     @Test fun `mówi, co jest nie tak`() {
         val model = model()
         fun problem(change: PartingForm.() -> PartingForm) = model.fill { PartingForm("2026-12-20", price = "72000").change() }.problem
@@ -127,8 +188,12 @@ class PartingTest : FormTest() {
         rule.show { PartingScreen(model, today, {}) {} }
         shown("Nie mam już tego auta", "Spłacam całość", "21 830,33 zł", "50 169,67", "Zapisz")
         rule.photo("sprzedaz")
+        rule.onNodeWithText("Raty już mnie nie dotyczą").performScrollTo().performClick()
+        rule.waitUntil { rule.countText("21 953,50 zł") == 1 && rule.countText("21 830,33 zł") == 0 }
+        rule.onNodeWithText("Cena sprzedaży to cała wartość auta, razem z przejętym długiem.").performScrollTo().assertIsDisplayed()
+        rule.photo("sprzedaz-przejety")
         rule.onNodeWithText("Dalej spłacam raty").performScrollTo().performClick()
-        rule.waitUntil { rule.countText("Kwota spłaty z banku, zł") == 0 && model.state.value.math!!.fate == LoanFate.REPAYING }
+        rule.waitUntil { rule.countText("21 953,50 zł") == 0 && model.state.value.math!!.fate == LoanFate.REPAYING }
         rule.onNodeWithText("Dalej spłacam raty").assertIsDisplayed()
     }
 
@@ -142,6 +207,13 @@ class PartingTest : FormTest() {
         assertEquals("koszt na górze i w rachunku", 2, rule.countText("34 603,67 zł"))
         rule.onNodeWithText("Auto z makiety, 3.12.2025 – 20.12.2026, 22\u00a0400\u00a0km").performScrollTo()
         rule.photo("podsumowanie")
+    }
+
+    @Test fun `podsumowanie bez kwoty kredytu mówi, że odsetki są w przybliżeniu`() {
+        runBlocking { repo.save(plan.copy(carId = id, added = 12, credit = null), today); repo.setFormer(id, sold) }
+        val state = CarCostViewModel(repo, id).state.await { it != null }
+        rule.show { CarCostScreen(state, {}) {} }
+        shown("Nie znam kwoty kredytu, więc odsetki są tu policzone w przybliżeniu. Uzupełnij zakup, a policzę je dokładnie.", "Uzupełnij zakup")
     }
 
     @Test fun `podsumowanie bez ceny zakupu prosi o nią, także przy dużej czcionce`() {

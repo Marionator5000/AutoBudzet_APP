@@ -176,8 +176,10 @@ abstract class EntryDao {
     /** Rozstanie z autem razem ze spłatą jego kredytu ([payOff]), jeśli jakaś jest. */
     @Transaction
     open suspend fun part(id: Long, former: Former, payOff: EarlyRepayment?, today: LocalDate) {
-        if (payOff != null) repayEarly(payOff.loan, payOff.numbered, payOff.entry, today)
         setFormer(id, former)
+        // Do dnia rozstania, także przesuniętego na później, raty były jeszcze płacone
+        addDueInstallments(id, today)
+        if (payOff != null) repayEarly(payOff.loan, payOff.numbered, payOff.entry, today)
     }
 
     @Query("DELETE FROM cars WHERE id = :id")

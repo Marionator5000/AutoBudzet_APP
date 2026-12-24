@@ -33,7 +33,7 @@ fun PartingScreen(model: PartingViewModel, today: LocalDate = LocalDate.now(), o
     val math = state.math
     FormScaffold(
         if (state.again) "Rozstanie z autem" else "Nie mam już tego auta", state.changed, if (state.save == EntrySaveState.Failed) SAVE_FAILED else math?.problem, math == null || math.problem != null,
-        math?.doubt, onBack, model::save, doubtTitle = "Zapisać taką kwotę?",
+        math?.doubt, onBack, model::save, doubtTitle = "Na pewno zapisać?",
     ) {
         if (math == null) return@FormScaffold
         val form = state.form
@@ -63,13 +63,26 @@ private fun LoanChoices(form: PartingForm, math: PartingMath, onChange: ((Partin
     SectionTitle("Co z kredytem?")
     if (math.canPayOff) {
         Choice("Spłacam całość", "Spłata trafi do historii, a raty przestaną dochodzić.", math.fate == LoanFate.PAID_OFF, { pick(LoanFate.PAID_OFF) }) {
-            math.leftFromSaleGr?.let { if (it >= 0) Line("Zostanie Ci ze sprzedaży", "${Numbers.money(it)} zł") else Line("Trzeba dopłacić", "${Numbers.money(-it)} zł") }
+            if (math.fate == LoanFate.PAID_OFF) LeftFromSale(math)
         }
         if (math.fate == LoanFate.PAID_OFF) {
             FieldBox("Kwota spłaty z banku, zł", form.bank, { v -> onChange { it.copy(bank = v) } }, keyboard = KeyboardType.Decimal, computed = math.estimateGr?.let(Numbers::money), last = true)
         }
     }
     Choice("Dalej spłacam raty", "Raty będą dochodzić jak dotąd.", math.fate == LoanFate.REPAYING, { pick(LoanFate.REPAYING) })
-    Choice("Raty już mnie nie dotyczą", "Na przykład przejął je kupujący.", math.fate == LoanFate.GONE, { pick(LoanFate.GONE) })
+    Choice("Raty już mnie nie dotyczą", "Na przykład przejął je kupujący.", math.fate == LoanFate.GONE, { pick(LoanFate.GONE) }) {
+        val debt = math.takenOverGr
+        if (debt != null) {
+            Line("Dług, który przejmuje", "${Numbers.money(debt)} zł")
+            LeftFromSale(math)
+        }
+    }
+    if (form.sold && math.fate == LoanFate.GONE) Note("Cena sprzedaży to cała wartość auta, razem z przejętym długiem.")
     if (!math.canPayOff) Note("Żeby zapisać spłatę całości, najpierw podaj kwotę kredytu: „Więcej” → „Zakup auta i raty” → „Uzupełnij zakup”.")
+}
+
+@Composable
+private fun LeftFromSale(math: PartingMath) {
+    val left = math.leftFromSaleGr ?: return
+    if (left >= 0) Line("Zostanie Ci ze sprzedaży", "${Numbers.money(left)} zł") else Line("Trzeba dopłacić", "${Numbers.money(-left)} zł")
 }

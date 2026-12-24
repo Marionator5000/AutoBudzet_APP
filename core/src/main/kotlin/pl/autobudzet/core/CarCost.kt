@@ -6,7 +6,7 @@ import kotlin.math.roundToLong
 
 /**
  * Ile naprawdę kosztowało auto, którego już nie ma. [costGr] dzieli się bez reszty na utratę wartości, opłaty, odsetki i jazdę,
- * a zarazem wynika z wydatków: [spentGr] + [missingGr] + [futureGr] minus cena sprzedaży.
+ * a zarazem wynika z wydatków: [spentGr] + [missingGr] + [futureGr] + [soldDebtGr] minus cena sprzedaży.
  */
 data class CarCost(
     val from: LocalDate,
@@ -14,14 +14,15 @@ data class CarCost(
     val km: Int?,
     /** Cena zakupu. Bez niej nie wiadomo, ile auto straciło na wartości, więc koszt to same odsetki i jazda. */
     val priceGr: Long?,
-    /** Puste, gdy auta nie sprzedano. */
+    /** Cała cena sprzedaży, także ta część, za którą kupujący przejął dług. Puste, gdy auta nie sprzedano. */
     val saleGr: Long?,
-    /** Dług, który przejął ktoś inny; liczy się jak część ceny sprzedaży. */
+    /** Dług, którego właściciel już nie spłaca. */
     val takenOverGr: Long,
     /** Ujemna, gdy auto sprzedano drożej, niż kupiono. */
     val lossGr: Long,
-    /** To, co zapłacono za auto ponad cenę, na przykład prowizja. Bez kwoty kredytu są tu też odsetki ([undivided]). */
+    /** Prowizja, PCC i wszystko, co zapłacono za auto ponad cenę. */
     val feesGr: Long,
+    /** Raty nie mają podziału na kredyt i odsetki, więc odsetki są w opłatach albo brakuje ich w koszcie. */
     val undivided: Boolean,
     val interestGr: Long,
     val runningGr: Long,
@@ -34,6 +35,8 @@ data class CarCost(
     /** Raty, które właściciel jeszcze spłaci, razem z odsetkami. */
     val futureGr: Long,
 ) {
+    /** Przejęty dług, który jest już w cenie sprzedaży. */
+    val soldDebtGr: Long get() = if (saleGr != null && priceGr != null) takenOverGr else 0
     val costGr: Long get() = lossGr + feesGr + interestGr + runningGr
 
     /** Puste przed upływem miesiąca. */
@@ -52,26 +55,37 @@ fun carCost(car: Car, entries: List<Entry>, categories: List<Category>, loan: Lo
     val driving = if (first == null) null else Statistics.build(entries, categories, Period(first, entries.maxOf { it.date }), former.since)
     val running = driving?.totalGr ?: 0
     val spent = entries.sumOf { it.amountGr }
-    val paidInterest = entries.filterIsInstance<Expense>().flatMap { it.items }.filter { it.categoryId == BuiltInCategories.INTEREST }.sumOf { it.amountGr }
-    val paidForCar = spent - running - paidInterest
+    val items = entries.filterIsInstance<Expense>().flatMap { it.items }
+    fun paid(vararg categories: Long) = items.filter { it.categoryId in categories }.sumOf { it.amountGr }
+    val paidInterest = paid(BuiltInCategories.INTEREST)
+    val fees = paid(BuiltInCategories.COMMISSION, BuiltInCategories.PCC)
+    val paidForCar = spent - running - paidInterest - fees
 
-    val undivided = loan != null && loan.credit == null
+    val undivided = if (loan != null) loan.credit == null else entries.any { it is Expense && !it.isEarly && it.has(BuiltInCategories.INSTALLMENT) && !it.has(BuiltInCategories.INTEREST) }
     val debt = loan?.repaid(entries)?.leftGr ?: loan?.leftGr ?: 0
     val futureInterest = if (former.repaying) loan?.forecast(entries)?.interestGr ?: 0 else 0
+    val takenOver = if (former.repaying) 0 else debt
+    val interest = paidInterest + futureInterest
     val common = CarCost(
         car.bought?.date ?: first ?: former.since, former.since, driven(car, entries, former), car.bought?.priceGr, former.saleGr,
-        takenOverGr = if (former.repaying) 0 else debt, lossGr = 0, feesGr = 0, undivided, paidInterest + futureInterest, running, driving?.groups.orEmpty(),
+        takenOver, lossGr = 0, feesGr = 0, undivided, interest, running, driving?.groups.orEmpty(),
         spent, missingGr = 0, futureGr = if (former.repaying) debt + futureInterest else 0,
     )
     val price = car.bought?.priceGr ?: return common
     val missing = (price - paidForCar - debt).coerceAtLeast(0)
-    // Kilkadziesiąt złotych to inne zaokrąglenia w banku, a nie brakujący wpis
-    val rounding = missing <= price / 100
+    // Bank policzył spłatę trochę taniej, niż wynikało z historii: tyle kosztuje mniej sam kredyt
+    val discount = if (missing <= price / ROUNDING) missing else 0
+    val cheaperInterest = minOf(discount, interest)
     return common.copy(
-        lossGr = price - (former.saleGr ?: 0) - common.takenOverGr - if (rounding) missing else 0,
-        feesGr = (paidForCar + debt - price).coerceAtLeast(0), missingGr = if (rounding) 0 else missing,
+        // Bez ceny sprzedaży przejęty dług to jedyne, co właściciel za auto dostał
+        lossGr = price - (former.saleGr ?: takenOver) - (discount - cheaperInterest), interestGr = interest - cheaperInterest,
+        feesGr = fees + (paidForCar + debt - price).coerceAtLeast(0), missingGr = missing - discount,
     )
 }
+
+private const val ROUNDING = 50
+
+private fun Expense.has(category: Long) = items.any { it.categoryId == category }
 
 /** Suma przyrostów licznika od przebiegu początkowego do dnia rozstania. Spadek to nowy licznik. */
 private fun driven(car: Car, entries: List<Entry>, former: Former): Int? =

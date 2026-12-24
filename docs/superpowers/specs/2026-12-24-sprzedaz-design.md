@@ -15,6 +15,7 @@ Po sprzedaży właściciel chce zapisać cenę i zobaczyć, ile auto naprawdę k
   - **Dalej spłacam raty:** dochodzą jak dotąd.
   - **Raty już mnie nie dotyczą:** nie dochodzą, a ich plan zostaje.
   - Bez kwoty kredytu nie ma „Spłacam całość”, bo nie wiadomo, ile zostało; ekran mówi, gdzie ją podać.
+- Raty należne do dnia rozstania dochodzą przy zapisie, także gdy dzień poprawiono na późniejszy. O raty z historii po tym dniu ekran pyta przed zapisem.
 - Auto, spłata i cena zapisują się razem albo wcale. Potem od razu otwiera się podsumowanie.
 
 ## Podsumowanie
@@ -22,9 +23,9 @@ Po sprzedaży właściciel chce zapisać cenę i zobaczyć, ile auto naprawdę k
 - Koszt auta to wszystkie wydatki minus cena sprzedaży.
 - Podział: utrata wartości (cena zakupu minus cena sprzedaży), odsetki, jazda i utrzymanie z kategoriami. Części zawsze sumują się do kosztu.
 - Na miesiąc: od zakupu do rozstania. Na kilometr: od przebiegu na początku do przebiegu przy rozstaniu, a gdy go nie podano, do ostatniego znanego. Przed upływem miesiąca nie ma kosztu miesięcznego.
-- Gdy raty są dalej spłacane, do kosztu dochodzi pozostały kredyt z odsetkami, w osobnym wierszu. Gdy dług przejął kupujący, liczy się jak część ceny sprzedaży.
-- To, co zapłacono za auto ponad cenę (na przykład prowizja), to osobna część „Opłaty przy zakupie”. Gdy nie podano kwoty kredytu, są tam też odsetki.
-- Gdy w historii brakuje części ceny auta, podsumowanie dolicza ją w osobnym wierszu. Różnica do 1% ceny to zaokrąglenia banku i zmniejsza utratę wartości.
+- Gdy raty są dalej spłacane, do kosztu dochodzi pozostały kredyt z odsetkami, w osobnym wierszu. Cena sprzedaży to cała wartość auta: gdy dług przejmuje kupujący, jest w niej zawarty, a ekran pokazuje, ile zostanie do ręki.
+- Prowizja, PCC i wszystko, co zapłacono za auto ponad cenę, to osobna część „Opłaty przy zakupie”. Gdy nie podano kwoty kredytu, odsetki są policzone w przybliżeniu; podsumowanie to mówi i prosi o uzupełnienie zakupu.
+- Gdy w historii brakuje części ceny auta, podsumowanie dolicza ją w osobnym wierszu. Różnica do 2% ceny to zaokrąglenia banku i zmniejsza koszt kredytu.
 - Bez ceny zakupu nie ma utraty wartości: zostają odsetki, jazda i przycisk „Uzupełnij zakup”.
 
 ## Później

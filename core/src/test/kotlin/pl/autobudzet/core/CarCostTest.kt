@@ -23,7 +23,7 @@ class CarCostTest {
     private val payoff = loan.payOff(5016967, sold, installments, sold).entry.copy(id = 70)
     private fun cost(entries: List<Entry> = running + own + installments + payoff, car: Car = this.car, loan: Loan? = this.loan) = carCost(car, entries, BuiltInCategories.all, loan)!!
     private fun CarCost.parts() = listOf(lossGr, feesGr, interestGr, runningGr)
-    private fun CarCost.fromSpending() = spentGr + missingGr + futureGr - (saleGr ?: 0)
+    private fun CarCost.fromSpending() = spentGr + missingGr + futureGr + soldDebtGr - (saleGr ?: 0)
 
     @Test
     fun `sprzedane auto jak na makiecie`() {
@@ -45,27 +45,41 @@ class CarCostTest {
         assertEquals(5004650L + 971350 to 0L, repaying.futureGr to repaying.takenOverGr)
         assertEquals(repaying.costGr, repaying.fromSpending())
         val gone = cost(without)
-        assertEquals("przejęty dług to część ceny", listOf(1300000L - 5004650, 0L, 498650L, 1649400L), gone.parts())
-        assertEquals(5004650L to gone.costGr, gone.takenOverGr to gone.fromSpending())
+        assertEquals("cena obejmuje przejęty dług, a przyszłych odsetek już nie ma", listOf(1300000L, 0L, 498650L, 1649400L), gone.parts())
+        assertEquals(5004650L to gone.costGr, gone.soldDebtGr to gone.fromSpending())
+        val written = cost(without, car.copy(former = Former(sold)))
+        assertEquals("bez sprzedaży koszt to dokładnie to, co wydano", without.sumOf { it.amountGr }, written.costGr)
+        assertEquals(8500000L - 5004650, written.lossGr)
         val given = cost(car = car.copy(former = Former(sold)))
-        assertEquals("oddane bez pieniędzy", 8500000L to null, given.lossGr to given.perKmGr?.takeIf { given.km == null })
+        assertEquals("oddane bez pieniędzy i bez długu", 8500000L to 10660367L, given.lossGr to given.costGr)
     }
 
     @Test
     fun `opłaty, brakujące wpłaty i zaokrąglenia banku`() {
         val fee = cost(running + own + installments + payoff + paid(80, "2025-12-03", 150000, 2004))
         assertEquals("prowizja", 150000L to 3460367L + 150000, fee.feesGr to fee.costGr)
+        val tax = cost(running + installments + payoff + paid(80, "2025-12-05", 170000, BuiltInCategories.PCC))
+        assertEquals("PCC nie chowa się w brakującej wpłacie", listOf(170000L, 2500000L, 3460367L + 170000), listOf(tax.feesGr, tax.missingGr, tax.costGr))
+        assertEquals(tax.costGr, tax.fromSpending())
         val missing = cost(running + installments + payoff)
         assertEquals("bez wpłaty własnej w historii koszt jest ten sam", 2500000L to 3460367L, missing.missingGr to missing.costGr)
         assertEquals(missing.costGr, missing.fromSpending())
         val cheaper = loan.payOff(5000000, sold, installments, sold).entry.copy(id = 70)
         val rounded = cost(running + own + installments + cheaper)
-        assertEquals("bank policzył 46,50 zł mniej", 1300000L - 4650 to 0L, rounded.lossGr to rounded.missingGr)
+        assertEquals("bank policzył 46,50 zł mniej, więc tańszy był kredyt", listOf(1300000L, 498650L - 4650, 0L), listOf(rounded.lossGr, rounded.interestGr, rounded.missingGr))
+        val same = cost(running + own + installments + cheaper, car.copy(former = former.copy(saleGr = 8500000)))
+        assertEquals("sprzedane za tyle, za ile kupiono", 0L, same.lossGr)
+        val lowest = loan.payOff(4905000, sold, installments, sold).entry.copy(id = 70)
+        assertEquals("najniższa kwota, jaką przyjmuje formularz", 0L, cost(running + own + installments + lowest).missingGr)
         assertEquals(rounded.costGr, rounded.fromSpending())
         val whole = installments.map { it.copy(items = listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, it.amountGr))) }
         val undivided = cost(running + own + whole, car.copy(former = former.copy(repaying = true)), loan.copy(credit = null))
         assertEquals("bez kwoty kredytu odsetki są w opłatach", true to 1470000L, undivided.undivided to undivided.feesGr)
         assertEquals(undivided.costGr, undivided.fromSpending())
+        val all = plan.copy(credit = null).due(LocalDate.of(2031, 1, 1), emptyList()).entries.mapIndexed { i, entry -> entry.copy(id = i + 1L) }
+        val ended = cost(running + own + all, loan = null)
+        assertEquals("raty zakończone, ale nadal bez podziału", true to 1470000L, ended.undivided to ended.feesGr)
+        assertEquals("podzielone", false, cost(loan = null).undivided)
     }
 
     @Test

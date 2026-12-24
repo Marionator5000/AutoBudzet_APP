@@ -20,6 +20,8 @@ object BuiltInCategories {
     const val CAR_PRICE = 2001L
     const val OWN_PAYMENT = 2002L
     const val INSTALLMENT = 2003L
+    const val COMMISSION = 2004L
+    const val PCC = 2005L
     const val INTEREST = 2006L
     /** Zakres polisy jest w opisie, patrz [Policy]. */
     const val POLICY = 3001L

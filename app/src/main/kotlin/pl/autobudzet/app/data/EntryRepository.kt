@@ -98,9 +98,10 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     suspend fun part(carId: Long, former: Former, payOff: EarlyRepayment?, today: LocalDate) = changeFormer(carId, former) { dao.part(carId, former, payOff, today) }
 
     private suspend fun changeFormer(carId: Long, former: Former?, change: suspend () -> Unit) {
-        val shown = car.first()?.id == carId
+        // Poprawka dawnego auta nie zmienia tego, które jest właśnie oglądane
+        val leaving = car.first()?.let { it.id == carId && it.former == null } == true
         changingCars(carId) { change() }
-        if (former != null && shown) select(cars.first().find { it.former == null }?.id ?: carId)
+        if (former != null && leaving) select(cars.first().find { it.former == null }?.id ?: carId)
     }
 
     /** Usuwa auto z telefonu razem z całą historią. Kopii nie rusza; obecny stan odkłada wcześniej ten, kto usuwa. */
