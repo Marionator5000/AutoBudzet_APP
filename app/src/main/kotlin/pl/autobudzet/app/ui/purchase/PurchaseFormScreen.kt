@@ -47,7 +47,7 @@ data class PurchaseFormUiState(
     val form: PurchaseForm = PurchaseForm(), val ready: Boolean = false, val changed: Boolean = false, val known: KnownPurchase? = null,
     val problem: String? = null,
     /** Raty zapłacone przed ich założeniem w aplikacji; do sprawdzenia, gdy jakieś są nowe ([toReview]). */
-    val paid: List<PaidRow> = emptyList(), val toReview: Boolean = false,
+    val paid: List<PaidRow> = emptyList(), val nextGr: Long? = null, val nextDate: LocalDate? = null, val toReview: Boolean = false,
     /** Ile rat z historii zmieni się na kredyt i odsetki; trzeba o to zapytać. */
     val toDivide: Int = 0,
     /** Podział był, ale zmieniła się kwota kredytu. */
@@ -66,7 +66,7 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
         val due = if (form.kind != PurchaseKind.LOAN || math.problem != null) null else math.due()
         PurchaseFormUiState(
             form, true, isChanged(form), known, math.problem,
-            math.rows, math.toReview,
+            math.rows, if (math.rows.isEmpty()) null else math.nextGr, math.nextDate, math.toReview,
             toDivide = due?.divided?.size ?: 0, again = math.divide == Divide.ALL, save = saving,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PurchaseFormUiState())
@@ -93,7 +93,7 @@ class PurchaseFormViewModel(saved: SavedStateHandle, private val repository: Ent
         submit {
             val current = repository.current.filterNotNull().first()
             val result = PurchaseMath(form, KnownPurchase(current.car.installmentsUntil(today()), current.entries, repository.loan.first())).result(startKm(current, LocalDate.parse(form.date)))
-            repository.savePurchase(current.car.copy(bought = result.bought), result.payments, result.loan, result.divide, today(), result.paid)
+            repository.savePurchase(current.car.copy(bought = result.bought), result.payments, result.loan, result.divide, today(), result.reviewed)
         }
     }
 
@@ -124,7 +124,7 @@ fun PurchaseFormScreen(model: PurchaseFormViewModel, today: LocalDate = LocalDat
         ) {
             val known = state.known ?: return@FormScaffold
             if (reviewing) {
-                PaidReview(state.paid) { change -> model.change { it.copy(changes = it.changes + change) } }
+                PaidReview(state.paid, state.nextGr, state.nextDate) { change -> model.change { it.with(change) } }
                 return@FormScaffold
             }
             val kinds = if (known.loan != null) listOf(PurchaseKind.LOAN) else listOf(PurchaseKind.CASH, PurchaseKind.LOAN)

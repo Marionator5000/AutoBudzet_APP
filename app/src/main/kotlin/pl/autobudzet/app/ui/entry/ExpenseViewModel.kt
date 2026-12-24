@@ -28,9 +28,9 @@ import pl.autobudzet.core.Policy
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.installment
+import pl.autobudzet.core.installmentsAfter
 import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.isEarly
-import pl.autobudzet.core.isInstallment
 import pl.autobudzet.core.isPayOff
 import pl.autobudzet.core.mainId
 import pl.autobudzet.core.numberOf
@@ -174,20 +174,23 @@ class ExpenseViewModel(
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.installment(), early = stored?.isEarly == true,
-            plan = if (stored == null || form.stored == null) null else data.loan?.takeIf { it.carId == stored.carId }?.let { plan(form, stored, it, entries) },
+            plan = if (stored == null || form.stored == null) null else data.loan?.takeIf { it.carId == stored.carId }?.let { plan(form, stored, it, entries, stopped = car?.former?.repaying == false) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))
 
     init {
         start {
             val expense = entryId?.let { repository.entry(it) } as? Expense
-            val planned = expense != null && repository.loan(expense.carId).first()?.numberOf(expense, repository.entriesOf(expense.carId)) != null
+            val loan = expense?.let { repository.loan(it.carId).first() }
+            val planned = loan?.numberOf(expense, repository.entriesOf(expense.carId)) != null && (expense.items.size == 1 || expense.isDivided)
             expense?.run {
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
                     items = items.map { ItemForm(amount = Numbers.money(it.amountGr)).placed(it.categoryId, it.description.orEmpty()) }.ifEmpty { listOf(ItemForm()) },
                     whole = Numbers.money(amountGr).takeIf { isDivided }, principal = Numbers.money(items[0].amountGr).takeIf { isDivided && isPayOff },
-                    stored = Numbers.money(amountGr).takeIf { planned && items.all { it.isInstallment } }, storedInterest = if (isDivided) Numbers.money(items[1].amountGr) else "",
+                    stored = Numbers.money(amountGr).takeIf { planned }, storedInterest = if (isDivided) Numbers.money(items[1].amountGr) else "",
+                    // Na przyszłość umówiono już inną ratę, więc poprawka tej zwykle jej nie dotyczy
+                    lasting = loan == null || loan.amountGr == amountGr || loan.installmentsAfter(date, repository.entriesOf(carId)) > 0,
                 )
             } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty()).let { if (presetCategory == null) it else it.placed(presetCategory, null) }))
         }
@@ -273,7 +276,7 @@ class ExpenseViewModel(
     /** Odsetki wpisane ręcznie, a nie policzone z kwoty raty. */
     private val ExpenseForm.typedInterest: Boolean get() = whole != null && items[1].amount.isNotBlank()
 
-    private fun plan(form: ExpenseForm, stored: Expense, loan: Loan, entries: List<Entry>): InstallmentPlan? {
+    private fun plan(form: ExpenseForm, stored: Expense, loan: Loan, entries: List<Entry>, stopped: Boolean): InstallmentPlan? {
         val number = loan.numberOf(stored, entries) ?: return null
         val gr = Numbers.parse(form.whole ?: form.items[0].amount, 2)?.takeIf { it > 0 } ?: return null
         val interest = if (form.whole == null) null else Numbers.parse(form.items[1].amount.ifBlank { "0" }, 2)?.takeIf { it <= gr } ?: return null
@@ -286,7 +289,7 @@ class ExpenseViewModel(
         val at = rows.indexOfFirst { it.number == number }
         val later = rows.drop(at + 1).filter { it.number != null }
         val interestNow = (change?.entry ?: edited).items.getOrNull(1)?.amountGr
-        return InstallmentPlan(interestNow, rows.getOrNull(at)?.leftGr, later.size, later.lastOrNull()?.date, stored.amountGr, now.amountGr, now.nextDate, change)
+        return InstallmentPlan(interestNow, rows.getOrNull(at)?.leftGr, later.size, later.lastOrNull()?.date, stored.amountGr, now.amountGr, now.nextDate.takeIf { !stopped && (now.credit == null || later.isNotEmpty()) }, change)
     }
 
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */

@@ -32,7 +32,7 @@ data class NewCarUiState(
     /** Czego brakuje w bieżącym kroku. */
     val problem: String? = null,
     /** Raty zapłacone przed dodaniem auta. */
-    val paid: List<PaidRow> = emptyList(), val save: EntrySaveState = EntrySaveState.Editing,
+    val paid: List<PaidRow> = emptyList(), val nextGr: Long? = null, val nextDate: LocalDate? = null, val save: EntrySaveState = EntrySaveState.Editing,
 )
 
 class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepository, private val today: () -> LocalDate = LocalDate::now) :
@@ -41,7 +41,9 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
 
     val state: StateFlow<NewCarUiState> = combine(form, repository.cars, saving) { form, cars, saving ->
         others = cars.map { it.name }
-        if (form == null) NewCarUiState() else NewCarUiState(form, true, isChanged(form), problem(form, form.step), math(form).rows, saving)
+        if (form == null) return@combine NewCarUiState()
+        val math = math(form)
+        NewCarUiState(form, true, isChanged(form), problem(form, form.step), math.rows, if (math.rows.isEmpty()) null else math.nextGr, math.nextDate, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, NewCarUiState())
 
     init {
@@ -71,7 +73,7 @@ class NewCarViewModel(saved: SavedStateHandle, private val repository: EntryRepo
             year = form.year.orNull()?.toInt(), plate = form.plate.orNull()?.uppercase(), uid = UUID.randomUUID().toString(),
             now = OdometerInput.parse(form.now)?.let { Reading(it, today()) }, bought = result.bought,
         )
-        submit { repository.savePurchase(car, result.payments, result.loan, result.divide, today(), result.paid) }
+        submit { repository.savePurchase(car, result.payments, result.loan, result.divide, today(), result.reviewed) }
     }
 
     private fun problem(form: NewCarForm, step: Int): String? = when (step) {

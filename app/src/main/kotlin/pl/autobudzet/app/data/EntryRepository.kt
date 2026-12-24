@@ -23,6 +23,7 @@ import pl.autobudzet.core.ImportPlan
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
+import pl.autobudzet.core.Reviewed
 import pl.autobudzet.core.due
 
 /** Jedno auto ze wszystkim, co trafia do jego kopii. */
@@ -81,9 +82,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Auto z numerem 0 jest nowe i od razu zostaje wybrane. */
     suspend fun saveCar(car: Car): Long = selectNew(car) { dao.save(car.toRow()) }
 
-    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divide] mówi, które raty z historii podzielić, a [paid] to kwoty zapłaconych już rat. */
-    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate, paid: Map<Int, Long?>? = null): Long =
-        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divide, today, paid) }
+    /** Auto razem z wpisami o zakupie i ratami; wszystko albo nic. [divide] mówi, które raty z historii podzielić, a [reviewed] to zapłacone już raty, sprawdzone przez właściciela. */
+    suspend fun savePurchase(car: Car, payments: List<Expense>, loan: Loan?, divide: Divide, today: LocalDate, reviewed: Reviewed? = null): Long =
+        selectNew(car) { dao.savePurchase(car.toRow(), payments, loan, divide, today, reviewed) }
 
     private suspend fun selectNew(car: Car, save: suspend () -> Long): Long {
         val id = changing(setOf(car.uid), save)

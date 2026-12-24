@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CheckRow
@@ -42,9 +43,9 @@ fun reviewLabel(rows: List<PaidRow>, otherwise: String): String {
 
 const val REVIEW_TITLE = "Sprawdź zapłacone raty"
 
-/** Lista rat, których dzień już minął. Do historii trafiają dopiero po zapisaniu całego formularza. */
+/** Lista rat, których dzień już minął. [nextGr] to rata na przyszłość, od [nextDate]. Do historii trafiają dopiero po zapisaniu całego formularza. */
 @Composable
-fun PaidReview(rows: List<PaidRow>, onChange: (PaidChange) -> Unit) {
+fun PaidReview(rows: List<PaidRow>, nextGr: Long?, nextDate: LocalDate?, onChange: (PaidChange) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     Note("Dotknij raty, która była inna. Zmiana przejdzie na następne.")
     Column {
@@ -54,6 +55,7 @@ fun PaidReview(rows: List<PaidRow>, onChange: (PaidChange) -> Unit) {
         Text("Razem", color = App.colors.secondary, fontSize = 16.sp)
         Text("${Numbers.money(rows.filter { !it.known }.sumOf { it.gr ?: 0 })} zł", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
+    if (nextGr != null && nextDate != null) Note("Następna, ${Dates.full(nextDate)}, będzie za ${Numbers.money(nextGr)} zł.")
     rows.find { it.number == editing }?.let { row ->
         val base = row.gr ?: rows.lastOrNull { it.number < row.number && it.gr != null }?.gr ?: rows.firstNotNullOfOrNull { it.gr }
         PaidQuestion(row, base, rows.last().number, onNo = { editing = null }) { editing = null; onChange(it) }
@@ -73,8 +75,7 @@ private fun PaidLine(row: PaidRow, before: Long?, onClick: () -> Unit) {
             val note = if (row.known) "już jest w historii" else if (!changed) null else if (row.gr < before) "niższa niż poprzednia" else "wyższa niż poprzednia"
             if (note != null) Text(note, color = if (row.known) App.colors.secondary else creditColor, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
         }
-        // Kwoty z historii mogą być inne, a tu nic się w nich nie zmieni
-        Text(if (row.known) "" else row.gr?.let(Numbers::money) ?: "nie było", color = if (row.gr == null) App.colors.secondary else App.colors.ink, fontSize = 18.sp, fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal)
+        Text(row.gr?.let(Numbers::money) ?: "nie było", color = if (row.gr == null || row.known) App.colors.secondary else App.colors.ink, fontSize = 18.sp, fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal)
         Box(Modifier.width(16.dp)) { if (!row.known) Icon(AppIcons.Forward, contentDescription = null, Modifier.size(16.dp), App.colors.secondary) }
     }
     HorizontalDivider(color = App.colors.line)

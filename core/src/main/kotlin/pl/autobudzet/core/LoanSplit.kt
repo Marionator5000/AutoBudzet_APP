@@ -107,7 +107,8 @@ internal fun Loan.matching(entries: List<Expense>, numbers: IntRange, creating: 
     // Ratę wpisaną z inną kwotą odróżnia od nadpłaty to, że jest do niej podobna
     fun similar(entry: Expense) = entry.installmentGr in amountGr / 2..amountGr * 2
     find { n, entry -> entry.date == dateOf(n) && (creating || similar(entry)) }
-    if (!creating) find { n, entry -> sameMonth(n, entry) && similar(entry) && pool.count { sameMonth(n, it) } == 1 }
+    // Przy zakładaniu rat za podobną uchodzi tylko taka, jaką mogła zrobić zmiana stopy
+    find { n, entry -> sameMonth(n, entry) && (if (creating) isAlike(entry.installmentGr, amountGr) else similar(entry)) && pool.count { sameMonth(n, it) } == 1 }
     return found
 }
 
@@ -122,8 +123,14 @@ private fun Loan.series(entries: List<Expense>): Map<Int, Expense>? {
 /** Numery rat, które mogą już być w historii. */
 internal fun Loan.planned(today: LocalDate, creating: Boolean) = 1..(if (creating) (1..count).takeWhile { dateOf(it) <= today }.lastOrNull() ?: 0 else added)
 
-/** Numery rat, które przy zakładaniu planu są już w historii. */
-fun Loan.present(entries: List<Expense>, today: LocalDate): Set<Int> = matching(entries, planned(today, creating = true), creating = true).keys
+/** Raty, które przy zakładaniu planu są już w historii, po numerach. */
+fun Loan.present(entries: List<Expense>, today: LocalDate): Map<Int, Expense> = matching(entries, planned(today, creating = true), creating = true)
+
+/**
+ * Raty, których dzień minął przed założeniem planu, sprawdzone przez właściciela: [paid] to kwoty do dodania, puste, gdy raty nie było,
+ * a [known] to numery wpisów z historii, które już są tymi ratami.
+ */
+data class Reviewed(val paid: Map<Int, Long?>, val known: Map<Int, Long>)
 
 /**
  * Dzień, od którego wpłaty spłacają ten kredyt: pierwsza rata z planu albo z historii, jeśli wpisano ją wcześniej, albo nadpłata z miesiąca przed nią.
@@ -151,18 +158,18 @@ internal class Settled(val new: List<Expense>, val divided: List<Expense>, val f
 
 /**
  * Przechodzi przez wpłaty od najstarszej i dzieli raty: te do dodania ([new], po numerach) i wskazane z historii, z [after] tylko późniejsze niż ten dzień.
- * Kwot z historii nie zmienia, a gdy [exact], to nowych rat też nie.
+ * Kwot z historii nie zmienia, a rat sprawdzonych przez właściciela ([reviewed]) też nie.
  */
 internal fun Loan.settle(
-    entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, after: LocalDate?, today: LocalDate, creating: Boolean, exact: Boolean,
+    entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, after: LocalDate?, today: LocalDate, creating: Boolean, reviewed: Reviewed?,
 ): Settled {
     val credit = credit ?: return Settled(new.values.toList(), emptyList(), null)
-    val matched = matching(entries, planned(today, creating), creating)
+    val matched = if (reviewed == null) matching(entries, planned(today, creating), creating) else entries.associateBy { it.id }.let { byId -> reviewed.known.mapNotNull { (number, id) -> byId[id]?.let { number to it } }.toMap() }
     val old = if (divide == Divide.NONE) emptySet() else matched.values
         .filter { after == null || it.date > after }.filter { divide == Divide.ALL || it.items.none { item -> item.categoryId == BuiltInCategories.INTEREST } }.toSet()
     val numbers = (matched + new).entries.associate { (number, entry) -> entry to number }
     val payments = (entries + new.values).filter { it.date >= credit.from }.sortedWith(entryOrder)
-    val terms = Terms(this, payments.filter { it in numbers })
+    val terms = Terms(this, payments) { it in numbers }
     val fresh = new.values.toSet()
     var left = credit.amountGr
     val added = mutableListOf<Expense>()
@@ -172,13 +179,13 @@ internal fun Loan.settle(
         val number = numbers[entry]
         if (number == null) {
             val rest = entry.leftAfter(left)
-            if (rest != left) terms.overpaid(rest, entry.isLowered)
+            if (rest != left) terms.overpaid(rest, entry)
             left = rest
         } else if (entry in fresh) {
             if (left == 0L) {
                 firstSkipped = firstSkipped ?: number
             } else {
-                val (principal, interest) = if (exact) terms.paid(left, number, entry.installmentGr) else terms.next(left, number)
+                val (principal, interest) = if (reviewed != null) terms.paid(left, number, entry.installmentGr) else terms.next(left, number)
                 added += entry.divided(principal, interest)
                 left -= principal
                 terms.paidOnce(left, entry.installmentGr)

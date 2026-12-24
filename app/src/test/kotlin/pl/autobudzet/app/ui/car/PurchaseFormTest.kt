@@ -16,6 +16,7 @@ import pl.autobudzet.core.due
 import pl.autobudzet.core.forecast
 import pl.autobudzet.core.rateNano
 import pl.autobudzet.core.repaid
+import pl.autobudzet.core.schedule
 import pl.autobudzet.core.yearlyBasisPoints
 
 class PurchaseFormTest {
@@ -53,21 +54,55 @@ class PurchaseFormTest {
         assertEquals(listOf(124500L, 124500, 130000, 124500, null, 124500, 120561, 120561, 120561, 121796, 121796, 121796), rows)
         val result = math(changed).result(0)
         assertEquals("przyszłe raty mają ostatnią kwotę", 121796L, result.loan!!.amountGr)
-        assertEquals(12 to null, result.paid!!.size to result.paid[5])
-        assertEquals("późniejsza poprawka zastępuje wcześniejsze", listOf(124500L, 119000L), math(changed.copy(changes = changed.changes + PaidChange(7, 119000, following = true))).run { listOf(this.rows[5].gr, result(0).loan!!.amountGr) })
+        assertEquals(12 to null, result.reviewed!!.paid.size to result.reviewed.paid[5])
+        assertEquals("późniejsza poprawka zastępuje wcześniejsze", listOf(124500L, 119000L), math(changed.with(PaidChange(7, 119000, following = true))).run { listOf(this.rows[5].gr, result(0).loan!!.amountGr) })
         assertEquals("tylko ostatnia, więc następne jak umowa", 124500L, math(full.copy(changes = listOf(PaidChange(12, 100000)))).result(0).loan!!.amountGr)
         assertEquals("rata wraca na listę", 124500L, math(full.copy(changes = listOf(PaidChange(5, null), PaidChange(5, 124500)))).rows[4].gr)
-        assertEquals("raty dopiero będą", emptyList<PaidRow>() to null, math(full.copy(first = "2027-01-10")).let { it.rows to it.result(0).paid })
+        assertEquals("raty dopiero będą", emptyList<PaidRow>() to null, math(full.copy(first = "2027-01-10")).let { it.rows to it.result(0).reviewed })
         assertEquals("poprawki rat, których już nie ma na liście", 124500L, math(full.copy(first = "2027-01-10", changes = changed.changes)).result(0).loan!!.amountGr)
+    }
+
+    private fun byHand(vararg amounts: Pair<Int, Long>) = amounts.map { (month, gr) -> Expense(100L + month, 1, LocalDate.of(2026, month, 12), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, gr))) }
+    private fun PurchaseMath.after(history: List<Expense>) = due().let { due -> due.divided.associateBy { it.id }.let { new -> history.map { new[it.id] ?: it } } + due.entries }
+
+    @Test fun `lista i zapis widzą te same raty z historii, także po zmianie kwoty`() {
+        val three = byHand(1 to 124500, 2 to 124500, 3 to 124500)
+        val math = math(full.copy(changes = listOf(PaidChange(7, 120561, following = true))), KnownPurchase(today, three))
+        assertEquals(3 to 9, math.rows.count { it.known } to math.rows.count { !it.known })
+        assertEquals("nic nie dochodzi drugi raz", (4..12).toList(), math.due().entries.map { it.date.monthValue })
+        val after = math.after(three)
+        assertEquals("ręczne też mają podział", List(12) { 2 }, after.map { it.items.size })
+        assertEquals("i nie są nadpłatami", 12, math.loan().copy(added = 12).schedule(after.mapIndexed { i, entry -> entry.copy(id = i + 1L) }).count { it.paid && it.number != null })
+
+        val lowered = byHand(*(1..12).map { it to if (it < 7) 124500L else 120561L }.toTypedArray())
+        val all = math(full, KnownPurchase(today, lowered))
+        assertEquals("także po zmianie stopy", 12 to 0, all.rows.count { it.known } to all.due().entries.size)
+        assertEquals("na liście są kwoty z historii", 120561L, all.rows.last().gr)
+        assertEquals("następna taka jak ostatnia", 120561L to LocalDate.of(2027, 1, 10), all.nextGr to all.nextDate)
+        val half = math(full, KnownPurchase(today, lowered.take(8)))
+        assertEquals("propozycje też", listOf(120561L, 120561L), half.rows.takeLast(2).map { it.gr })
+    }
+
+    @Test fun `ostatnia poprawka raty na liście zastępuje poprzednią`() {
+        val form = full.with(PaidChange(12, 1300000, following = true)).with(PaidChange(12, 124500))
+        assertEquals("pomyłka nie zostaje w przyszłej racie", 124500L to 124500L, math(form).run { rows.last().gr to nextGr })
+    }
+
+    @Test fun `poprawiona kwota kredytu po nadpłacie ze starszej wersji zostawia oprocentowanie z umowy`() {
+        val overpayment = Expense(99, 1, LocalDate.of(2026, 12, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 200000, "nadpłata")))
+        val rate = rateNano(6000000, 124500, 60)
+        val saved = loan.copy(amountGr = 119525, added = 12, credit = Credit(6000000, LocalDate.of(2026, 1, 10), rate))
+        val math = math(price.copy(credit = "61000"), KnownPurchase(today, installments + overpayment + paid(BuiltInCategories.OWN_PAYMENT, 2500000), saved))
+        assertEquals(rateNano(6100000, 124500, 60), math.loan().credit!!.rateNano)
     }
 
     @Test fun `raty, które są już w historii, nie wchodzą na listę drugi raz`() {
         val known = KnownPurchase(today, installments.take(3))
         val math = math(full, known)
         assertEquals(listOf(true, true, true, false), math.rows.take(4).map { it.known })
-        assertEquals((4..12).toList(), math.result(0).paid!!.keys.toList())
+        assertEquals((4..12).toList(), math.result(0).reviewed!!.paid.keys.toList())
         assertEquals(9, math.due().entries.size)
-        assertEquals("wszystkie już są", false to null, math(full, KnownPurchase(today, installments)).run { toReview to result(0).paid })
+        assertEquals("wszystkie już są", false to 0, math(full, KnownPurchase(today, installments)).run { toReview to due().entries.size })
     }
 
     @Test fun `wkład w złotych liczy procent, a w procentach złote`() {
@@ -155,7 +190,7 @@ class PurchaseFormTest {
         assertEquals("wpisane ręcznie zostaje", Divide.ALL to 9583333L, more.divide to more.loan().credit!!.rateNano)
         val counted = saved.copy(credit = credit.copy(rateNano = rateNano(6000000, 124500, 60)!!))
         val fromContract = math(price.copy(credit = "61200"), KnownPurchase(today, known.entries, counted))
-        assertEquals("policzone wynika z rat, więc liczy się od nowa", null to 12, fromContract.loan().credit!!.rateNano to fromContract.due().divided.size)
+        assertEquals("policzone liczy się od nowa z umowy, bo przyszła rata jest już inna", rateNano(6120000, 124500, 60) to 12, fromContract.loan().credit!!.rateNano to fromContract.due().divided.size)
         assertEquals(listOf(82989L, 41511L), fromContract.due().divided.minBy { it.date }.items.map { it.amountGr })
     }
 

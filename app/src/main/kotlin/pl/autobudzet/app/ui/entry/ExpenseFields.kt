@@ -48,6 +48,7 @@ import pl.autobudzet.core.Dates
 import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
+import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.plural
 
 /** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji. */
@@ -71,7 +72,7 @@ fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onL
     if (form.single) FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, keyboard = KeyboardType.Decimal) else ValueBox("Razem, zł", state.total)
     if (state.installment != null) {
         FieldNote(
-            if (state.early) "Gdy zmienisz kwotę albo datę, podział późniejszych rat na kredyt i odsetki policzy się od nowa. Kwoty rat zostaną." else "Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.",
+            if (state.early) "Gdy zmienisz kwotę albo datę, podział późniejszych rat na kredyt i odsetki policzy się od nowa. Kwoty rat zostaną, także przyszłej." else "Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.",
             warning = null,
         )
         return
@@ -89,7 +90,10 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
     val form = state.form
     val plan = state.plan
     FieldBox("Kwota, zł", form.whole ?: form.items[0].amount, if (form.whole != null) on::setWhole else on::setAmount, keyboard = KeyboardType.Decimal, big = true)
-    plan?.change?.let { LastingRow(form.lasting, plan, it, on::setLasting) }
+    plan?.change?.let { change ->
+        if (change.isLast || change.following > 0) LastingRow(form.lasting, plan, change, on::setLasting) else FieldNote("Zmieni się tylko ta rata, bo następne mają inną kwotę.", warning = null)
+        if (change.others.any { it.isDivided && it.date > change.entry.date }) FieldNote("Podział późniejszych rat na kredyt i odsetki policzy się od nowa, także poprawiony ręcznie.", warning = null)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
         FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie")
@@ -118,7 +122,7 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
 private fun LastingRow(lasting: Boolean, plan: InstallmentPlan, change: InstallmentChange, onChange: (Boolean) -> Unit) {
     val before = Numbers.money(plan.beforeGr)
     val detail = when {
-        !lasting -> "Zmieni się tylko ta rata. Pozostałe zostaną bez zmian."
+        !lasting -> "Zmieni się tylko ta rata." + if (plan.nextDate != null) " Następna, ${Dates.full(plan.nextDate)}, będzie za ${Numbers.money(plan.nextGr)} zł." else ""
         change.following > 0 -> "Zmienią się też późniejsze raty z historii: ${change.following}. Dotąd $before zł."
         plan.nextDate != null -> "Dotąd $before zł. Następna, ${Dates.full(plan.nextDate)}, będzie za ${Numbers.money(plan.nextGr)} zł."
         else -> "Dotąd $before zł."

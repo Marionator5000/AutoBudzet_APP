@@ -11,7 +11,7 @@ Rata kredytu zmienia się razem ze stopą procentową, a dziś aplikacja zakład
 - Rata jest propozycją na dany miesiąc. Zmieniona kwota obowiązuje od tej raty, aż ktoś zmieni ją znowu.
 - Po zmianie stopy bank liczy ratę od nowa na tyle samo rat. Dlatego oprocentowanie wynika z długu, kwoty raty i liczby pozostałych rat i nikt go nie wpisuje.
 - Sprawdzone na 1500 losowych kredytach ze zmianami stopy i nadpłatami: odsetki różnią się od wyliczonych przez bank najwyżej o 4 grosze na racie. Prawdziwy bank liczy odsetki za dni, więc różnica może sięgnąć kilku złotych na racie; suma raty jest zawsze dokładna.
-- Kwota zmieniona tylko w jednej racie nie zmienia oprocentowania. Nadpłaty zostają osobno. Ta, która skraca kredyt, i ta, po której bank obniżył ratę, mają inny opis, bo inaczej wpływają na liczbę rat.
+- Kwota zmieniona tylko w jednej racie nie zmienia oprocentowania. Za zmianę stopy uchodzi ta, po której następna rata jest taka sama, a gdy każda jest inna, zmiana najwyżej o 15%. Nadpłaty zostają osobno. Ta, która skraca kredyt, i ta, po której bank obniżył ratę, mają inny opis, bo inaczej wpływają na liczbę rat.
 - Zmiana stopy większa niż do 40% rocznie to raczej pomyłka w kwocie, więc nie zmienia oprocentowania.
 
 ## Zakup
@@ -24,13 +24,15 @@ Rata kredytu zmienia się razem ze stopą procentową, a dziś aplikacja zakład
 
 - Gdy od pierwszej raty minął już jakiś termin, po „Dalej” jest lista rat z datami i kwotami. Do historii trafiają dopiero po „Dodaj … do historii”, razem z autem i wpłatą własną albo wcale.
 - Dotknięcie raty pozwala zmienić kwotę, domyślnie razem z następnymi, albo zaznaczyć, że jej nie było.
-- Raty, które już są w historii, są na liście oznaczone i nie dodadzą się drugi raz.
+- Raty, które już są w historii, są na liście oznaczone i nie dodadzą się drugi raz. Za ratę uchodzi też wpis z tego samego miesiąca, inny najwyżej o jedną czwartą. Wpisane ręcznie dostają numery.
+- Pod listą widać, ile wyniesie następna rata.
 - To samo działa w „Uzupełnij zakup” dla obecnego auta.
 
 ## Co miesiąc
 
 - W dniu raty aplikacja dodaje ją jak dotąd, z ostatnią kwotą, i wysyła powiadomienie.
 - Po jego dotknięciu można zmienić kwotę. „Od teraz taka rata co miesiąc” jest zaznaczone, gdy kwota się zmieniła; bez tego zmiana dotyczy tylko tej raty.
+- Gdy na przyszłość umówiono już inną ratę, poprawka ostatniej domyślnie jej nie zmienia.
 - Zmiana dawnej raty obejmuje też późniejsze raty z historii, które miały tę samą kwotę, a ekran mówi, ile ich jest.
 - Od razu widać nowy podział na kredyt i odsetki oraz ile zostało.
 

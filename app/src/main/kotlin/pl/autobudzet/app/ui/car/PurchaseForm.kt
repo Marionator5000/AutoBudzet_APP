@@ -13,9 +13,11 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Reviewed
 import pl.autobudzet.core.contract
 import pl.autobudzet.core.creditStart
 import pl.autobudzet.core.due
+import pl.autobudzet.core.followsFromInstallments
 import pl.autobudzet.core.isEarly
 import pl.autobudzet.core.isInstallment
 import pl.autobudzet.core.present
@@ -39,14 +41,19 @@ data class PurchaseForm(
     val changes: List<PaidChange> = emptyList(),
     /** Otwarta jest lista zapłaconych rat. */
     val reviewing: Boolean = false,
-)
+) {
+    /** Nowa poprawka raty zastępuje poprzednią. */
+    fun with(change: PaidChange) = copy(changes = changes.filter { it.number != change.number } + change)
+}
 
 /** Inna kwota raty [number], także w następnych ([following]), albo puste [gr], gdy tej raty nie było. */
 @Serializable
 data class PaidChange(val number: Int, val gr: Long?, val following: Boolean = false)
 
-/** Rata, której dzień już minął. [known] jest już w historii, a [gr] jest puste, gdy raty nie było. */
-data class PaidRow(val number: Int, val date: LocalDate, val gr: Long?, val known: Boolean)
+/** Rata, której dzień już minął. [entryId] ma ta, która już jest w historii, a [gr] jest puste, gdy raty nie było. */
+data class PaidRow(val number: Int, val date: LocalDate, val gr: Long?, val entryId: Long? = null) {
+    val known: Boolean get() = entryId != null
+}
 
 /** Co o zakupie wiadomo już z historii ([entries]) i z rat, więc formularz tego nie zmienia i nie dodaje drugi raz. */
 data class KnownPurchase(val today: LocalDate, val entries: List<Entry> = emptyList(), val loan: Loan? = null) {
@@ -66,7 +73,7 @@ data class KnownPurchase(val today: LocalDate, val entries: List<Entry> = emptyL
 }
 
 /** To, co wynika z wypełnionego formularza. Numer auta w [payments] i [loan] jest pusty. */
-data class PurchaseResult(val bought: Bought?, val payments: List<Expense>, val loan: Loan?, val divide: Divide = Divide.NONE, val paid: Map<Int, Long?>? = null)
+data class PurchaseResult(val bought: Bought?, val payments: List<Expense>, val loan: Loan?, val divide: Divide = Divide.NONE, val reviewed: Reviewed? = null)
 
 /** Formularz razem z tym, co już wiadomo; wszystkie kwoty, które z tego wynikają. */
 class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurchase) {
@@ -131,7 +138,7 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
         if (form.kind == PurchaseKind.CASH) {
             return PurchaseResult(bought, if (known.paidGr > 0) emptyList() else listOf(paid(BuiltInCategories.CAR_PRICE, price)), null)
         }
-        return PurchaseResult(bought, if (known.ownGr != null || own == 0L) emptyList() else listOf(paid(BuiltInCategories.OWN_PAYMENT, own!!)), loan(), divide, paid)
+        return PurchaseResult(bought, if (known.ownGr != null || own == 0L) emptyList() else listOf(paid(BuiltInCategories.OWN_PAYMENT, own!!)), loan(), divide, reviewed)
     }
 
     /** Po zmianie kwoty kredytu podział liczy się od nowa we wszystkich ratach, inaczej tylko w tych, które go nie mają. */
@@ -141,17 +148,18 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
     fun loan(): Loan {
         val before = known.loan
         if (before?.credit != null && before.credit!!.amountGr == credit) return before
-        // Gdy z historii nie wynika, na ile rat był kredyt, oprocentowanie jest z umowy podanej teraz
-        val rate = ownRate ?: if (before != null && known.contract == null) rateNano(credit!!, amount!!, count!!) else null
+        // Gdy historia nie mówi wszystkiego o kredycie, oprocentowanie jest z umowy
+        val derived = before == null || known.contract != null && before.followsFromInstallments(known.entries)
+        val rate = ownRate ?: if (derived) null else rateNano(credit!!, amount!!, count!!)
         val plan = before ?: plan(nextGr)
-        val start = plan.creditStart(known.entries, known.today, creating = before == null)
+        val start = (before ?: plan(amount!!)).creditStart(known.entries, known.today, creating = before == null)
         return plan.copy(credit = Credit(credit!!, minOf(start, before?.credit?.from ?: start), rate))
     }
 
     private fun plan(gr: Long) = LocalDate.parse(form.first).let { Loan(0, gr, YearMonth.from(it), it.dayOfMonth, count!!) }
 
     /** Co się zmieni w historii po zapisaniu; tylko dla rat bez błędów. */
-    fun due(): DueInstallments = loan().due(known.today, known.entries, creating = known.loan == null, divide, paid = paid)
+    fun due(): DueInstallments = loan().due(known.today, known.entries, creating = known.loan == null, divide, reviewed = reviewed)
 
     /** Raty, których dzień już minął, z poprawkami właściciela; puste, gdy żadnej nie ma albo raty są już w aplikacji. */
     val rows: List<PaidRow> by lazy {
@@ -159,20 +167,33 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
         val plan = plan(amount!!)
         val present = plan.present(known.entries.filterIsInstance<Expense>(), known.today)
         val amounts = sortedMapOf<Int, Long?>()
-        (1..plan.count).takeWhile { plan.dateOf(it) <= known.today }.forEach { amounts[it] = amount }
-        form.changes.filter { it.number in amounts }.forEach { change ->
-            amounts[change.number] = change.gr
-            if (change.following && change.gr != null) amounts.tailMap(change.number + 1).keys.toList().filter { amounts[it] != null }.forEach { amounts[it] = change.gr }
+        var usual: Long = amount
+        (1..plan.count).takeWhile { plan.dateOf(it) <= known.today }.forEach { number ->
+            // Gdy w historii widać już inną ratę, dalsze propozycje są takie jak ona
+            val paid = present[number]?.amountGr
+            if (paid != null && present[number + 1]?.amountGr != usual) usual = paid
+            amounts[number] = paid ?: usual
         }
-        amounts.map { (number, gr) -> PaidRow(number, plan.dateOf(number), gr, number in present) }
+        proposedGr = usual
+        form.changes.filter { it.number in amounts && it.number !in present }.forEach { change ->
+            amounts[change.number] = change.gr
+            if (change.following && change.gr != null) {
+                amounts.tailMap(change.number + 1).keys.toList().filter { it !in present && amounts[it] != null }.forEach { amounts[it] = change.gr }
+                proposedGr = change.gr
+            }
+        }
+        amounts.map { (number, gr) -> PaidRow(number, plan.dateOf(number), gr, present[number]?.id) }
     }
+    private var proposedGr: Long? = null
 
     /** Czy są zapłacone raty do sprawdzenia przed zapisem. */
     val toReview: Boolean get() = rows.any { !it.known }
 
-    /** Rata na przyszłość: ostatnia kwota, która miała przejść na następne. */
-    private val nextGr: Long get() = form.changes.lastOrNull { change -> change.following && change.gr != null && rows.any { it.number == change.number } }?.gr ?: amount!!
-    private val paid: Map<Int, Long?>? get() = rows.filter { !it.known }.associate { it.number to it.gr }.ifEmpty { null }
+    /** Rata na przyszłość; tylko dla rat bez błędów. */
+    val nextGr: Long get() = rows.let { proposedGr } ?: amount!!
+    val nextDate: LocalDate? get() = if (rows.isEmpty()) null else plan(nextGr).run { if (rows.size < count) dateOf(rows.size + 1) else null }
+    private val reviewed: Reviewed?
+        get() = if (rows.isEmpty()) null else Reviewed(rows.filter { !it.known }.associate { it.number to it.gr }, rows.filter { it.known }.associate { it.number to it.entryId!! })
 
     companion object {
         const val MAX_COUNT = 600

@@ -23,6 +23,7 @@ import pl.autobudzet.app.ui.show
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Divide
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.Former
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.due
 import pl.autobudzet.core.installment
@@ -111,6 +112,29 @@ class InstallmentTest : FormTest() {
         assertEquals(null to 121000L, model.now().plan!!.run { interestGr to nextGr })
         model.saveNow()
         assertEquals(121000L to 121000L, rates().last().amountGr to stored().amountGr)
+    }
+
+    @Test fun `poprawka ostatniej raty nie rusza raty, którą umówiono już na przyszłość`() {
+        runBlocking { repo.save(stored().copy(amountGr = 130000), january) }
+        val model = model(13)
+        model.setWhole("1250")
+        val now = model.now()
+        assertEquals("domyślnie tylko ta rata", false to 130000L, now.form.lasting to now.plan!!.nextGr)
+        model.saveNow()
+        assertEquals(125000L to 130000L, rates().last().amountGr to stored().amountGr)
+    }
+
+    @Test fun `bez następnych rat nie ma o nich mowy`() {
+        runBlocking { repo.setFormer(1, Former(january)) }
+        val model = model(13).apply { setWhole("1210") }
+        assertNull("dawne auto z zatrzymanymi ratami", model.state.await { it.plan?.change != null }.plan!!.nextDate)
+    }
+
+    @Test fun `ręczny wpis z odsetkami na początku otwiera zwykły formularz`() {
+        val entry = rates()[12].let { it.copy(items = it.items.reversed()) }
+        runBlocking { repo.save(entry) }
+        val state = ExpenseViewModel(SavedStateHandle(), repo, entry.id) { january.atTime(NOW) }.state.await { it.ready }
+        assertEquals(null to 2, state.form.stored to state.form.items.size)
     }
 
     @Test fun `ekran jak na makiecie`() {

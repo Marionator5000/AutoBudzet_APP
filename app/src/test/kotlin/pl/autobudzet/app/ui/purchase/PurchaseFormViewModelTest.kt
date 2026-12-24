@@ -132,7 +132,7 @@ class PurchaseFormViewModelTest : FormTest() {
     }
 
     @Test fun `raty zakładane przy obecnym aucie też są najpierw do sprawdzenia, a te z historii się nie powtarzają`() {
-        runBlocking { repo.save(expense(0, LocalDate.of(2026, 1, 10), 124500, BuiltInCategories.INSTALLMENT)) }
+        runBlocking { repo.save(expense(0, LocalDate.of(2026, 1, 12), 124500, BuiltInCategories.INSTALLMENT)) }
         val model = model()
         model.change { it.copy(kind = PurchaseKind.LOAN, price = "85000", date = "2025-12-03", own = "25000", amount = "1245", count = "60", first = "2026-01-10") }
         model.now()
@@ -151,5 +151,6 @@ class PurchaseFormViewModelTest : FormTest() {
         rule.waitUntil(5_000) { left == 1 }
         assertEquals(12, installments().size)
         assertEquals(List(12) { 2 }, installments().map { it.items.size })
+        assertEquals("wpisana ręcznie dostała numer", "1 z 60", installments().first().items[0].description)
     }
 }

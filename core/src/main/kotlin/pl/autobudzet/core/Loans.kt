@@ -22,16 +22,17 @@ data class DueInstallments(val entries: List<Expense>, val added: Int, val divid
 /**
  * Raty, których dzień nadszedł. Pomija tylko te, które na pewno już są: z tą samą datą i kwotą. Przy zakładaniu ([creating]) wystarczy
  * ta sama data albo ten sam miesiąc i kwota, bo zaległe raty mogły być wpisane ręcznie, a formularz mówi wtedy, ile ich pominie.
- * Z [after] podział zmienia się tylko w ratach późniejszych niż ten dzień. [paid] to kwoty rat sprawdzonych przez właściciela: puste oznaczają, że raty nie było, a brakujące liczą się jak zwykle.
+ * Z [after] podział zmienia się tylko w ratach późniejszych niż ten dzień. O ratach z [reviewed] zdecydował już właściciel, a późniejsze liczą się jak zwykle.
  * Po spłacie całego kredytu następne raty nie dochodzą, ale wrócą, gdyby nadpłata okazała się pomyłką.
  */
-fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, paid: Map<Int, Long?>? = null): DueInstallments {
+fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, reviewed: Reviewed? = null): DueInstallments {
     val numbers = (added + 1..count).takeWhile { dateOf(it) <= today }
     val expenses = entries.filterIsInstance<Expense>()
-    val present = if (creating) present(expenses, today) else emptySet()
-    val missing = numbers.filter { n -> n !in present && (paid == null || n !in paid || paid[n] != null) && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr && !it.isEarly }) }
-    val new = missing.associateWith { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, paid?.get(it) ?: amountGr, "$it z $count"))) }
-    val settled = settle(expenses, new, divide, after, today, creating, exact = paid != null)
+    val present = if (creating && reviewed == null) present(expenses, today).keys else emptySet()
+    val paid = reviewed?.paid.orEmpty()
+    val missing = numbers.filter { n -> n !in present && n !in reviewed?.known.orEmpty() && (n !in paid || paid[n] != null) && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr && !it.isEarly }) }
+    val new = missing.associateWith { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, paid[it] ?: amountGr, "$it z $count"))) }
+    val settled = settle(expenses, new, divide, after, today, creating, reviewed)
     val last = settled.firstSkipped?.let { it - 1 } ?: numbers.lastOrNull() ?: added
     return DueInstallments(settled.new, maxOf(last, added), settled.divided)
 }

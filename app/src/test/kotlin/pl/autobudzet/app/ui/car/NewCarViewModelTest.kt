@@ -174,10 +174,11 @@ class NewCarViewModelTest : FormTest() {
         rule.onNodeWithContentDescription("Kwota, zł").performTextInput("1205,61")
         rule.onNodeWithText("Zapisz").performClick()
         rule.waitUntil { rule.countText("niższa niż poprzednia") == 1 }
-        model.changePurchase { it.copy(changes = it.changes + PaidChange(10, 121796, following = true)) }
+        model.changePurchase { it.with(PaidChange(10, 121796, following = true)) }
         rule.waitUntil { rule.countText("wyższa niż poprzednia") == 1 }
         rule.onNodeWithText("14 740,23 zł").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Dodaj 12 rat do historii").assertIsDisplayed()
+        rule.onNodeWithText("Następna, 10.01.2027, będzie za 1 217,96 zł.").performScrollTo().assertIsDisplayed()
         rule.photo("raty-lista")
         rule.onNodeWithText("4. rata, 10.04.2026").performScrollTo().performClick()
         rule.onNodeWithText("Tej raty nie było").performClick()

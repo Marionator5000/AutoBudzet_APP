@@ -8,7 +8,7 @@ Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wyd
 - Prostszy zakup: cena, wkład własny, pierwsza rata, liczba rat i daty. Kwota kredytu wynika z ceny i wkładu, a pod „Popraw” można ją zmienić.
 - Gdy dodajesz auto jakiś czas po zakupie, aplikacja robi listę zapłaconych już rat do sprawdzenia. Do historii trafiają dopiero po akceptacji.
 - Zmianę kwoty dawnej raty można od razu przenieść na późniejsze raty z historii.
-- Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią ratę.
+- Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią ratę. Dotyczy nadpłat zapisanych od tej wersji.
 
 ## 0.021
 
