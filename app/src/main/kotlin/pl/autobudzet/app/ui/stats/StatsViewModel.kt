@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
@@ -98,14 +100,19 @@ class StatsViewModel(
     /** Czy doliczać kategorię „Zakup i finansowanie”. */
     fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
 
+    private val toggling = Mutex()
+
     /** Zaznacza albo odznacza auto; ostatniego zaznaczonego nie da się odznaczyć. */
     fun toggleCar(id: Long) {
         viewModelScope.launch {
-            val cars = repository.cars.first()
-            val current = repository.car.first() ?: return@launch
-            select {
-                val on = cars(cars, current)
-                copy(picked = if (id !in on) on + id else if (on.size > 1) on - id else on, pickedAt = current.id)
+            // Szybkie dotknięcia działają w kolejności, w jakiej były
+            toggling.withLock {
+                val cars = repository.cars.first()
+                val current = repository.car.first() ?: return@launch
+                select {
+                    val on = cars(cars, current)
+                    copy(picked = if (id !in on) on + id else if (on.size > 1) on - id else on, pickedAt = current.id)
+                }
             }
         }
     }

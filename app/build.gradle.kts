@@ -59,6 +59,8 @@ android {
         // Zrzuty ekranów z testów trafiają do app/build/zrzuty
         all {
             it.systemProperty("roborazzi.test.record", "true")
+            // Na GitHubie nie ma innego śladu po błędzie niż to, co wypisze test
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
         }
     }
