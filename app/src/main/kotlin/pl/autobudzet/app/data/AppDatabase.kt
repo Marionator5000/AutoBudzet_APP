@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import pl.autobudzet.core.BuiltInCategories
 
-@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class, LoanRow::class], version = 7)
+@Database(entities = [CarRow::class, CategoryRow::class, EntryRow::class, ExpenseItemRow::class, ReminderRow::class, LoanRow::class], version = 8)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): EntryDao
 
@@ -110,9 +110,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Jedno „Ubezpieczenie” zamiast pięciu podkategorii; zakres przechodzi do opisu, tak samo jak w [pl.autobudzet.core.OldInsurance]. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val scopes = "CASE categoryId WHEN 3001 THEN 'OC, AC' WHEN 3002 THEN 'OC' WHEN 3003 THEN 'AC' WHEN 3004 THEN 'Assistance' ELSE 'NNW' END"
+                db.execSQL(
+                    "UPDATE expense_items SET description = $scopes || CASE WHEN TRIM(COALESCE(description, '')) = '' " +
+                        "OR LOWER(TRIM(description)) IN ('oc i ac', 'oc/ac', 'oc', 'ac', 'assistance', 'nnw') THEN '' ELSE '; ' || TRIM(description) END " +
+                        "WHERE categoryId BETWEEN 3001 AND 3005",
+                )
+                db.execSQL("UPDATE expense_items SET categoryId = 3001 WHERE categoryId BETWEEN 3002 AND 3005")
+                db.execSQL("DELETE FROM categories WHERE id BETWEEN 3002 AND 3005")
+                db.execSQL("UPDATE categories SET name = 'Ubezpieczenie' WHERE id = 3001")
+            }
+        }
+
         // Bez fallbackToDestructiveMigration: brak przejścia między wersjami ma być błędem, a nie skasowaniem danych
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "autobudzet.db").addCallback(SEED)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
     }
 }

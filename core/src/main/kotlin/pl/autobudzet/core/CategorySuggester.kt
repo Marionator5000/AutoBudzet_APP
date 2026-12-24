@@ -47,7 +47,8 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
             val category = byId[id] ?: return@mapNotNull null
             val main = category.parentId?.let(byId::get) ?: category
             val adds = remembered || !saysTheSame(description, category)
-            Suggestion(category, main, HINTS[id].takeIf { picked.size > 1 }, description.takeIf { adds }, remembered)
+            val toSave = if (id == BuiltInCategories.POLICY && !remembered) policy(description) else description.takeIf { adds }
+            Suggestion(category, main, HINTS[id].takeIf { picked.size > 1 }, toSave, remembered)
         }
     }
 
@@ -55,7 +56,7 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
 
     private fun isFuel(id: Long) = id != BuiltInCategories.ELECTRICITY && (byId[id]?.parentId ?: id) == BuiltInCategories.FUEL
 
-    /** Kategorie z największą liczbą rozpoznanych słów, a przy remisie z najdłuższym hasłem: „polisa OC” to OC, a nie „OC i AC”. */
+    /** Kategorie z największą liczbą rozpoznanych słów, a przy remisie z najdłuższym hasłem: „przegląd okresowy” to serwis, a nie badanie techniczne. */
     private fun matching(typed: List<String>): List<Long> {
         val scores = dictionary.map { entry ->
             val covered = entry.phrases.filter { phrase -> phrase.all { stem -> typed.any { fits(it, stem) } } }
@@ -70,6 +71,14 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
     }
 
     companion object {
+        /** „polisa OC PZU” na „OC; polisa OC PZU”, a samo „polisa OC” na „OC”. */
+        fun policy(text: String): String? {
+            val typed = words(text)
+            val covers = COVERS.filterValues { stem -> typed.any { fits(it, stem) } }.keys
+            val known = KEYWORDS.getValue(BuiltInCategories.POLICY)
+            return Policy(covers, if (typed.all { word -> known.any { fits(word, it) } }) "" else text).text
+        }
+
         /** Czy każde słowo tekstu jest już w nazwie kategorii. */
         fun saysTheSame(text: String, category: Category): Boolean =
             words(text).all { word -> words(category.name).any { name -> fits(word, name.take(STEM)) || word == name } }
@@ -90,8 +99,9 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
             else -> word.startsWith(stem) || word.length >= 3 && stem.startsWith(word)
         }
 
+        private val COVERS = mapOf(Cover.OC to "oc", Cover.AC to "ac", Cover.ASSISTANCE to "assistan", Cover.NNW to "nnw")
+
         private val HINTS = mapOf(
-            3001L to "Jedna składka za oba", 3002L to "Samo obowiązkowe", 3003L to "Samo autocasco",
             BuiltInCategories.INSPECTION to "Obowiązkowe, na stacji kontroli pojazdów", BuiltInCategories.SERVICE_CHECK to "Okresowy, u mechanika",
             5001L to "Nowe opony", BuiltInCategories.TYRE_CHANGE to "Zmiana z letnich na zimowe albo odwrotnie",
         )
@@ -103,9 +113,7 @@ class CategorySuggester(categories: List<Category>, used: List<UsedCategory>) {
             2002L to listOf("wklad wlasn", "oplata wstepn", "wplat", "zaliczk"),
             2003L to listOf("rata$", "raty$", "raty$ kredyt", "rata$ kredyt", "raty$ leasing", "rata$ leasing", "kredyt", "leasing"),
             2004L to listOf("prowizj"), 2005L to listOf("pcc", "podatek"),
-            3001L to listOf("oc", "oc ac", "ubezpiecz", "polis", "skladk"), 3002L to listOf("oc", "oc polis", "oc skladk", "oc ubezpiecz"),
-            3003L to listOf("ac", "ac polis", "ac skladk", "ac ubezpiecz", "autocasc", "autocasc polis"),
-            3004L to listOf("assistan", "holowan"), 3005L to listOf("nnw"),
+            BuiltInCategories.POLICY to listOf("ubezpiecz", "polis", "skladk", "oc", "ac", "autocasc", "assistan", "holowan", "nnw"),
             3006L to listOf("przeglad", "przeglad techn", "badani", "badani techn", "stacja kontrol", "skp"),
             3007L to listOf("rejestracj", "dowod", "dowod rejestracyjn", "przerejestr", "wydzial komunikac"), 3008L to listOf("tablic"),
             4000L to listOf("serwis", "mechanik", "warsztat", "robociz"),

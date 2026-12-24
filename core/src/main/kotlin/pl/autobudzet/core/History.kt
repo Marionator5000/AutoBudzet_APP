@@ -67,6 +67,9 @@ object History {
     private fun name(item: ExpenseItem, categories: Map<Long, Category>): String {
         item.installment()?.let { return it }
         val category = categories[item.categoryId]
+        if (item.categoryId == BuiltInCategories.POLICY) {
+            return listOfNotNull(category?.name, Policy(Policy.of(item.description).covers).text).joinToString(" ")
+        }
         return if (category?.parentId == null && item.description != null) item.description else category?.name ?: "Wydatek"
     }
 

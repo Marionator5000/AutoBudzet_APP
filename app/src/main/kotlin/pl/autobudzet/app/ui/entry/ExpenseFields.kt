@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,7 @@ import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.Category
+import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
 
@@ -90,6 +95,7 @@ private fun DividedInstallment(form: ExpenseForm, on: ExpenseInput) {
 private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
     val category = state.categories.find { it.id == item.categoryId }
     if (category != null) CategoryCard(category, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
+    if (item.isPolicy) Covers(item.covers, on::toggleCover)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (category == null) {
             FieldBox("Co to było?", item.text, on::setText, Modifier.weight(1.6f), placeholder = "np. klocki, myjnia")
@@ -107,6 +113,18 @@ private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, on
     if (state.suggestions.isNotEmpty()) SectionTitle(if (state.suggestions.size > 1) "Które z nich?" else "Pasuje do")
     state.suggestions.forEach { SuggestionCard(it) { on.pick(it) } }
     PillButton("Wybierz z listy", onList, primary = false, minHeight = 48.dp)
+}
+
+/** Co obejmuje ubezpieczenie; można zaznaczyć kilka, a cena jest jedna. */
+@Composable
+private fun Covers(picked: Set<Cover>, onToggle: (Cover) -> Unit) {
+    SectionTitle("Co obejmuje?")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Cover.entries.forEach { cover ->
+            val on = cover in picked
+            Chip(if (on) "✓ ${cover.label}" else cover.label, on, Modifier.semantics { selected = on; contentDescription = cover.label }) { onToggle(cover) }
+        }
+    }
 }
 
 @Composable

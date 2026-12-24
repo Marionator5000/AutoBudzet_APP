@@ -32,7 +32,7 @@ fun applyChanges(changes: List<CategoryChange>, categories: List<Category>): Lis
     val byId = categories.associateBy { it.id }
     return changes.groupBy { it.entry }.map { (entry, inEntry) ->
         val targets = inEntry.associate { it.index to it.categoryId }
-        entry.copy(items = entry.items.mapIndexed { i, item -> targets[i]?.let { item.copy(categoryId = it, description = description(item, it, byId)) } ?: item })
+        entry.copy(items = entry.items.mapIndexed { i, item -> targets[i]?.let { item.copy(categoryId = it, description = description(item, it, byId).let { text -> if (it == BuiltInCategories.POLICY && text != null) CategorySuggester.policy(text) else text }) } ?: item })
     }
 }
 

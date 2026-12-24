@@ -32,7 +32,7 @@ fun expense(id: Long, date: LocalDate, gr: Long, category: Long, description: St
 /** Te same zmyślone wpisy co w makietach. */
 val sampleEntries: List<Entry> = listOf(
     refuel(1, LocalDate.of(2026, 10, 22), 82489, 40000, 24760, 6190),
-    expense(2, LocalDate.of(2026, 10, 27), 89000, BuiltInCategories.OC_AC),
+    expense(2, LocalDate.of(2026, 10, 27), 89000, BuiltInCategories.POLICY),
     refuel(3, LocalDate.of(2026, 11, 8), 83056, 40200, 24884, 6190),
     expense(4, LocalDate.of(2026, 11, 17), 1200, BuiltInCategories.PARKING),
     refuel(5, LocalDate.of(2026, 11, 29), 83681, 42600, 26156, 6140),

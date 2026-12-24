@@ -15,10 +15,12 @@ import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
+import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Frequent
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Policy
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.installment
 import pl.autobudzet.core.isDivided
@@ -26,9 +28,22 @@ import pl.autobudzet.core.mainId
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
 @Serializable
-data class ItemForm(val text: String = "", val amount: String = "", val categoryId: Long? = null) {
+data class ItemForm(
+    val text: String = "", val amount: String = "", val categoryId: Long? = null,
+    /** Co obejmuje ubezpieczenie; przy innej kategorii bez znaczenia. */
+    val covers: Set<Cover> = emptySet(),
+) {
     val isBlank get() = text.isBlank() && amount.isBlank() && categoryId == null
     val amountGr: Long? get() = Numbers.parse(amount, 2)
+    val isPolicy get() = categoryId == BuiltInCategories.POLICY
+    val description: String? get() = if (isPolicy) Policy(covers, text).text else text.trim().ifEmpty { null }
+
+    /** Kategoria razem z opisem; w opisie ubezpieczenia jest też jego zakres. */
+    fun placed(categoryId: Long, description: String?): ItemForm {
+        if (categoryId != BuiltInCategories.POLICY) return copy(categoryId = categoryId, text = description ?: text)
+        val policy = Policy.of(description ?: text)
+        return copy(categoryId = categoryId, text = policy.note, covers = policy.covers.ifEmpty { covers })
+    }
 }
 
 @Serializable
@@ -86,6 +101,9 @@ interface ExpenseInput {
     /** [description] puste zostawia dotychczasowy opis. */
     fun setCategory(id: Long, description: String? = null)
 
+    /** Zaznacza albo odznacza część ubezpieczenia. */
+    fun toggleCover(cover: Cover)
+
     /** Dodaje własną podkategorię i od razu ją wybiera; gdy taka już jest, wybiera istniejącą. */
     fun addCategory(name: String, parentId: Long)
     fun addItem()
@@ -133,10 +151,10 @@ class ExpenseViewModel(
             expense?.run {
                 ExpenseForm(
                     date.toString(), time?.toString().orEmpty(), odometer = odometerKm?.toString().orEmpty(), place = place.orEmpty(),
-                    items = items.map { ItemForm(it.description.orEmpty(), Numbers.money(it.amountGr), it.categoryId) }.ifEmpty { listOf(ItemForm()) },
+                    items = items.map { ItemForm(amount = Numbers.money(it.amountGr)).placed(it.categoryId, it.description.orEmpty()) }.ifEmpty { listOf(ItemForm()) },
                     whole = Numbers.money(amountGr).takeIf { isDivided },
                 )
-            } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty(), categoryId = presetCategory)))
+            } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty()).let { if (presetCategory == null) it else it.placed(presetCategory, null) }))
         }
     }
 
@@ -163,9 +181,11 @@ class ExpenseViewModel(
         return copy(whole = whole, items = listOf(items[0].copy(amount = credit?.let(Numbers::money).orEmpty()), items[1].copy(amount = interest)))
     }
 
-    override fun pick(suggestion: Suggestion) = editOpen { it.copy(text = suggestion.description.orEmpty(), categoryId = suggestion.category.id) }
+    override fun pick(suggestion: Suggestion) = editOpen { it.placed(suggestion.category.id, suggestion.description.orEmpty()) }
 
-    override fun setCategory(id: Long, description: String?) = editOpen { it.copy(categoryId = id, text = description ?: it.text) }
+    override fun setCategory(id: Long, description: String?) = editOpen { it.placed(id, description) }
+
+    override fun toggleCover(cover: Cover) = editOpen { it.copy(covers = if (cover in it.covers) it.covers - cover else it.covers + cover) }
 
     override fun addCategory(name: String, parentId: Long) {
         viewModelScope.launch {
@@ -191,7 +211,7 @@ class ExpenseViewModel(
         fun String.orNull() = trim().ifEmpty { null }
         val expense = Expense(
             id = entryId ?: 0, carId = 0, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
-            items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.text.orNull()) }, place = form.place.orNull(),
+            items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.description) }, place = form.place.orNull(),
             time = form.time.ifEmpty { null }?.let(LocalTime::parse),
         )
         // Poprawiony wpis zostaje w swoim aucie

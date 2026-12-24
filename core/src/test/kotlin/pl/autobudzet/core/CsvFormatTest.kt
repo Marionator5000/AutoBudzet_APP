@@ -45,7 +45,7 @@ class CsvFormatTest {
         assertEquals(entries.map { it.without() }, result.rows.map { it.entry })
         assertEquals(
             listOf(
-                emptyList(), emptyList(), listOf(CategoryPath("Akcesoria i wyposażenie", "Narty; \"zima\"")), listOf(CategoryPath("Ubezpieczenie i formalności", "OC i AC")),
+                emptyList(), emptyList(), listOf(CategoryPath("Akcesoria i wyposażenie", "Narty; \"zima\"")), listOf(CategoryPath("Ubezpieczenie i formalności", "Ubezpieczenie")),
                 listOf(CategoryPath("Serwis i naprawy", "Wymiana oleju"), CategoryPath("Serwis i naprawy", null), CategoryPath("Opony i koła", "Wymiana sezonowa")),
             ),
             result.rows.take(5).map { it.paths },
@@ -67,7 +67,7 @@ class CsvFormatTest {
             listOf(
                 "auto;$current",
                 "Moje auto;tankowanie;2026-11-08;7:05;83056;248,84;Paliwo i ładowanie;Benzyna;;;;6,19;40,20;tak;nie;\"Orlen; przy \"\"rondzie\"\"\"",
-                "Moje auto;wydatek;2026-11-22;;0;890,00;Ubezpieczenie i formalności;OC i AC;;;;;;;;",
+                "Moje auto;wydatek;2026-11-22;;0;890,00;Ubezpieczenie i formalności;Ubezpieczenie;;;;;;;;",
                 "Moje auto;wydatek;2026-12-03;16:40;83790;380,00;Serwis i naprawy;Wymiana oleju;\"5W30; długi\";Mechanik;1;;;;;",
                 "Moje auto;wydatek;2026-12-03;16:40;83790;0,00;Serwis i naprawy;;Myjnia;Mechanik;1;;;;;",
                 "Moje auto;wydatek;2026-12-03;16:40;83790;200,00;Opony i koła;Wymiana sezonowa;;Mechanik;1;;;;;",

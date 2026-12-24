@@ -92,6 +92,28 @@ class AppFlowTest : FlowTest() {
         rule.photo("wydatek-z-kategoria")
     }
 
+    @Test fun `ubezpieczenie to jedna pozycja, w której zaznacza się zakres`() {
+        setUpCar()
+        add("Pozostałe")
+        waitFor("Ubezpieczenie i formalności")
+        tap("Ubezpieczenie i formalności")
+        waitFor("Ubezpieczenie")
+        assertEquals("nie ma już osobnych pozycji", 0, rule.countText("Assistance"))
+        rule.photo("lista-ubezpieczenie")
+        tap("Ubezpieczenie")
+        waitFor("Co obejmuje?")
+        tap("OC")
+        tap("AC")
+        tap("Assistance")
+        waitFor("✓ Assistance")
+        type("Kwota, zł", "2400")
+        waitGone("Wpisz kwotę")
+        rule.photo("ubezpieczenie")
+        tap("Zapisz")
+        waitFor("Ubezpieczenie OC, AC, Assistance")
+        rule.photo("historia-ubezpieczenie")
+    }
+
     @Test fun `jedna faktura z dwiema pozycjami`() {
         setUpCar()
         add("Pozostałe")

@@ -76,7 +76,7 @@ class CategorySuggesterTest {
         assertEquals(listOf("Wymiana oleju", "Filtry"), names("olej i filtr"))
         assertEquals("Klocki i hamulce", only("płyn hamulcowy"))
         assertEquals("Dywaniki", only("mata w bagażniku"))
-        assertEquals("OC i AC", names("OC/AC").first())
+        assertEquals("Ubezpieczenie", only("OC/AC"))
     }
 
     @Test
@@ -84,7 +84,7 @@ class CategorySuggesterTest {
         assertEquals(null, suggest("klocki").single().description)
         assertEquals("Klocki Bosch, przód", suggest(" Klocki Bosch, przód ").single().description)
         for (text in listOf("sprzęgło", "gaśnica", "płyn chłodniczy", "filtr kabinowy", "wymiana opon")) assertEquals(text, suggest(text).first().description)
-        for (text in listOf("filtry", "olej", "wymiana oleju", "myjnia", "OC i AC")) assertEquals(text, null, suggest(text).first().description)
+        for (text in listOf("filtry", "olej", "wymiana oleju", "myjnia", "ubezpieczenie")) assertEquals(text, null, suggest(text).first().description)
     }
 
     @Test
@@ -104,11 +104,15 @@ class CategorySuggesterTest {
     }
 
     @Test
-    fun `OC, AC i mniej oczywiste nazwy`() {
-        assertEquals("OC", only("polisa OC"))
-        assertEquals("OC", only("składka oc"))
-        assertEquals("AC", only("ubezpieczenie AC"))
-        assertEquals("OC i AC", only("ubezpieczenie"))
+    fun `zakres ubezpieczenia i mniej oczywiste nazwy`() {
+        fun scope(text: String) = suggest(text).single().run { category.name to description }
+        assertEquals("Ubezpieczenie" to "OC", scope("polisa OC"))
+        assertEquals("Ubezpieczenie" to "AC", scope("ubezpieczenie AC"))
+        assertEquals("Ubezpieczenie" to "OC, AC", scope("OC i AC"))
+        assertEquals("Ubezpieczenie" to "Assistance", scope("assistance"))
+        assertEquals("Ubezpieczenie" to "NNW", scope("nnw"))
+        assertEquals("Ubezpieczenie" to "OC, AC; OC AC w PZU", scope("OC AC w PZU"))
+        assertEquals("Ubezpieczenie" to null, scope("ubezpieczenie"))
         assertEquals("AdBlue", only("ad blue"))
         assertEquals("Naprawa", only("pasek klinowy"))
         assertEquals("Akcesoria i wyposażenie", only("hak holowniczy"))

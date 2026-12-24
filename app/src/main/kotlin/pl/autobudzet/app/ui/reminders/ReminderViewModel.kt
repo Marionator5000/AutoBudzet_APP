@@ -26,7 +26,7 @@ import pl.autobudzet.core.next
 
 /** Gotowe wzory. Powtarzanie jest tylko propozycją i można je zmienić. [categoryId] dostaje wpis po „Zrobione”. */
 enum class ReminderTemplate(val label: String, val months: Int?, val km: Int?, val categoryId: Long?) {
-    INSPECTION("Badanie techniczne", 12, null, BuiltInCategories.INSPECTION), INSURANCE("OC/AC", 12, null, BuiltInCategories.OC_AC),
+    INSPECTION("Badanie techniczne", 12, null, BuiltInCategories.INSPECTION), INSURANCE("Ubezpieczenie", 12, null, BuiltInCategories.POLICY),
     OIL("Olej i filtr", 12, 15000, BuiltInCategories.OIL), CHECK("Przegląd serwisowy", 12, 15000, BuiltInCategories.SERVICE_CHECK),
     TYRES("Opony", 6, null, BuiltInCategories.TYRE_CHANGE), BELT("Rozrząd", null, null, BuiltInCategories.TIMING_BELT), OWN("Własny", null, null, null),
 }
@@ -125,7 +125,8 @@ class ReminderViewModel(
             hideNotice(id)
             // Własny termin nie ma kategorii, więc formularz podpowie ją z nazwy
             val category = ReminderTemplate.entries.find { it.label == reminder.name }?.categoryId
-            done.value = DoneReminder(next, category, reminder.name.takeIf { category == null })
+            // Tak nazywał się termin ubezpieczenia do wersji 0.017
+            done.value = if (reminder.name == "OC/AC") DoneReminder(next, BuiltInCategories.POLICY, "OC, AC") else DoneReminder(next, category, reminder.name.takeIf { category == null })
         }
     }
 

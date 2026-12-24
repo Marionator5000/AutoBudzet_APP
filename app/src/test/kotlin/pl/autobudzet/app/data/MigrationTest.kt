@@ -86,7 +86,7 @@ class MigrationTest {
         assertEquals((BuiltInCategories.all + Category(12, "Dywaniki", false, parentId = 9000)).toSet(), snapshot.categories.toSet())
         fun expense(id: Long, date: LocalDate, km: Int?, vararg items: ExpenseItem) = Expense(id, 1, date, km, items.toList(), time = time)
         val simple = listOf(3001L, 7001L, 6005L, 7003L, 7006L, 5000L, 3006L, 9000L)
-            .mapIndexed { i, id -> expense(21L + i, LocalDate.of(2026, 11, i + 1), 83001 + i, ExpenseItem(id, 100L * (i + 1))) }
+            .mapIndexed { i, id -> expense(21L + i, LocalDate.of(2026, 11, i + 1), 83001 + i, ExpenseItem(id, 100L * (i + 1), if (id == BuiltInCategories.POLICY) "OC, AC" else null)) }
         assertEquals(
             listOf(
                 Refuel(5, 1, LocalDate.of(2026, 12, 21), 84320, 26813, 6080, 44100, FuelType.BENZYNA, "Przy obwodnicy", true, false, time),
@@ -164,6 +164,28 @@ class MigrationTest {
         repo.save(loan.copy(credit = credit), LocalDate.of(2026, 1, 20), divide = Divide.UNDIVIDED)
         assertEquals("nowa podkategoria już jest", listOf(ExpenseItem(2003, 79586, "1 z 60"), ExpenseItem(2006, 44914)), (repo.entries.first().single() as Expense).items)
         assertEquals(credit, repo.loan.first()!!.credit)
+        db.close()
+    }
+
+    @Test fun `wersja 7 - pięć podkategorii ubezpieczenia staje się jedną, a reszta bez zmian`() = runBlocking {
+        val old = listOf(3001L to "OC i AC", 3002L to "OC", 3003L to "AC", 3004L to "Assistance", 3005L to "NNW", 3006L to "Badanie techniczne")
+        val items = listOf(3001L to null, 3002L to " PZU ", 3003L to "ac", 3004L to "", 3005L to "Warta; rata 1", 3006L to "OC")
+        createOld(7) {
+            execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1')")
+            execSQL("INSERT INTO categories VALUES (3000, 'Ubezpieczenie i formalności', 1, NULL)")
+            old.forEach { (id, name) -> execSQL("INSERT INTO categories VALUES (?, ?, 1, 3000)", arrayOf<Any?>(id, name)) }
+            items.forEachIndexed { i, (id, text) ->
+                execSQL("INSERT INTO entries (id, carId, kind, date, amountGr) VALUES (${i + 1}, 1, 'WYDATEK', '2026-01-0${i + 1}', ${100 + i})")
+                execSQL("INSERT INTO expense_items VALUES (${i + 1}, 0, $id, ${100 + i}, ?)", arrayOf<Any?>(text))
+            }
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        val now = repo.entries.first().sortedBy { it.id }.map { (it as Expense).items.single() }
+        assertEquals(listOf("OC, AC", "OC; PZU", "AC", "Assistance", "NNW; Warta; rata 1", "OC"), now.map { it.description })
+        assertEquals(listOf(3001L, 3001L, 3001L, 3001L, 3001L, 3006L) to (100L..105L).toList(), now.map { it.categoryId } to now.map { it.amountGr })
+        assertEquals("dawnych podkategorii już nie ma", BuiltInCategories.all.toSet(), repo.categories.first().toSet())
+        assertEquals("baza jest spójna", 0, db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { it.count })
         db.close()
     }
 

@@ -21,7 +21,8 @@ object BuiltInCategories {
     const val OWN_PAYMENT = 2002L
     const val INSTALLMENT = 2003L
     const val INTEREST = 2006L
-    const val OC_AC = 3001L
+    /** Zakres polisy jest w opisie, patrz [Policy]. */
+    const val POLICY = 3001L
     const val INSPECTION = 3006L
     const val SERVICE_CHECK = 4001L
     const val OIL = 4002L
@@ -35,7 +36,7 @@ object BuiltInCategories {
     val all: List<Category> = listOf(
         main(FUEL, "Paliwo i ładowanie", "Benzyna", "Diesel", "LPG", "Prąd"),
         main(PURCHASE, "Zakup i finansowanie", "Cena auta", "Wpłata własna", "Rata", "Prowizja", "PCC", "Odsetki"),
-        main(INSURANCE, "Ubezpieczenie i formalności", "OC i AC", "OC", "AC", "Assistance", "NNW", "Badanie techniczne", "Rejestracja", "Tablice"),
+        main(INSURANCE, "Ubezpieczenie i formalności", "Ubezpieczenie", null, null, null, null, "Badanie techniczne", "Rejestracja", "Tablice"),
         main(SERVICE, "Serwis i naprawy", "Przegląd serwisowy", "Wymiana oleju", "Filtry", "Klocki i hamulce", "Akumulator", "Rozrząd", "Naprawa", "Diagnostyka"),
         main(TYRES, "Opony i koła", "Zakup opon", "Felgi", "Wymiana sezonowa", "Wyważanie", "Przechowywanie", "Łatanie"),
         main(UPKEEP, "Eksploatacja i czystość", "Płyn do spryskiwaczy", "AdBlue", "Wycieraczki", "Żarówki", "Myjnia", "Kosmetyki"),
@@ -46,8 +47,9 @@ object BuiltInCategories {
 
     fun fuel(type: FuelType): Long = FUEL + 1 + type.ordinal
 
-    private fun main(id: Long, name: String, vararg parts: String): List<Category> =
-        listOf(Category(id, name, true)) + parts.mapIndexed { i, part -> Category(id + 1 + i, part, true, parentId = id) }
+    /** Puste miejsce to numer podkategorii, której już nie ma; nie dostaje go żadna nowa. */
+    private fun main(id: Long, name: String, vararg parts: String?): List<Category> =
+        listOf(Category(id, name, true)) + parts.mapIndexedNotNull { i, part -> part?.let { Category(id + 1 + i, it, true, parentId = id) } }
 }
 
 /** Kategoria główna podanej kategorii albo podkategorii. */

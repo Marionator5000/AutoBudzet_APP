@@ -20,6 +20,7 @@ class CategoryReviewTest {
     fun `dawne ogólne kategorie dostają dokładniejsze miejsce`() {
         assertEquals(Triple(3008L, "Tablice", true), single(9000, "Tablice"))
         assertEquals(Triple(6001L, "Płyn do spryskiwaczy", true), single(9000, "Płyn do spryskiwaczy"))
+        assertEquals("ubezpieczenie dostaje zakres", Triple(3001L, "OC; Polisa OC PZU", true), single(9000, "Polisa OC PZU"))
         assertEquals("opis jest ważniejszy niż nazwa", Triple(8003L, "Relingi dachowe", true), single(13, "Relingi dachowe"))
         assertEquals("gdy opis nic nie mówi, decyduje nazwa", Triple(8000L, "Xyz", true), single(13, "Xyz"))
     }

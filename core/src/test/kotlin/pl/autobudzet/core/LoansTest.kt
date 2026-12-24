@@ -75,7 +75,7 @@ class LoansTest {
     @Test
     fun `zakup auta - suma ze wszystkiego, a wpłaty bez rat`() {
         val own = expense(1, "01-03", 2500000, category = 2002)
-        val mixed = Expense(2, 1, day("01-04"), null, listOf(ExpenseItem(2004, 50000), ExpenseItem(BuiltInCategories.OC_AC, 90000)))
+        val mixed = Expense(2, 1, day("01-04"), null, listOf(ExpenseItem(2004, 50000), ExpenseItem(BuiltInCategories.POLICY, 90000)))
         val result = purchase(listOf(own, mixed, rata(3, "01-10"), rata(4, "02-10"), expense(5, "02-11", category = 7001), refuel(6, "02-12", 100)), BuiltInCategories.all)
         assertEquals(2500000L + 50000 + 2 * 124500, result.paidGr)
         assertEquals("od najnowszych, tylko część należąca do zakupu", listOf(Payment(mixed, "Prowizja", 50000), Payment(own, "Wpłata własna", 2500000)), result.payments)

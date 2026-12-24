@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 
@@ -167,5 +168,26 @@ class ExpenseViewModelTest : FormTest() {
         val restored = model(SavedStateHandle(saved.keys().associateWith { saved[it] }))
         assertEquals(listOf("olej", "") to 1, restored.currentForm!!.run { items.map { it.text } to open })
         assertTrue(restored.now().changed)
+    }
+
+    @Test fun `ubezpieczenie - zaznaczony zakres, jedna cena i dopisek`() {
+        val model = model()
+        model.setText("polisa OC")
+        model.pick(model.now().suggestions.single())
+        assertEquals(setOf(Cover.OC) to "", model.now().form.items.single().run { covers to text })
+        model.toggleCover(Cover.NNW)
+        model.toggleCover(Cover.AC)
+        model.toggleCover(Cover.NNW)
+        model.setText("PZU")
+        model.setAmount("2400")
+        val saved = model.saved()
+        assertEquals(listOf(ExpenseItem(BuiltInCategories.POLICY, 240000, "OC, AC; PZU")), saved.items)
+        val again = model(id = saved.id)
+        val form = again.state.await { it.ready }.form.items.single()
+        assertEquals(setOf(Cover.OC, Cover.AC) to "PZU", form.covers to form.text)
+        again.setCategory(BuiltInCategories.INSPECTION)
+        again.save()
+        again.state.await { it.save == EntrySaveState.Saved }
+        assertEquals("przy innej kategorii zakres znika, a dopisek zostaje", ExpenseItem(BuiltInCategories.INSPECTION, 240000, "PZU"), (runBlocking { repo.entry(saved.id) } as Expense).items.single())
     }
 }

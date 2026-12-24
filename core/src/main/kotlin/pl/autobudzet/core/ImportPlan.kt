@@ -24,7 +24,7 @@ fun planImport(rows: List<CsvRow>, existing: List<Entry>, categories: List<Categ
     val names = CategoryNames(categories)
     val read = rows.map { row ->
         val entry = row.entry
-        if (entry is Expense) entry.copy(items = entry.items.zip(row.paths) { item, path -> item.copy(categoryId = names.idOf(path)) }) else entry
+        if (entry is Expense) entry.copy(items = entry.items.zip(row.paths, names::place)) else entry
     }
     val all = categories + names.added
     val left = existing.toMutableList()
@@ -80,8 +80,15 @@ private fun categoriesDiffer(a: Long, b: Long, categories: List<Category>): Bool
 private class CategoryNames(private val categories: List<Category>) {
     val added = mutableListOf<Category>()
 
-    fun idOf(path: CategoryPath): Long {
+    fun place(item: ExpenseItem, path: CategoryPath): ExpenseItem {
         val main = categories.find { it.parentId == null && it.name.equals(path.main, ignoreCase = true) }
+        // Dawny plik: „OC/AC” sprzed podziału na dwa poziomy albo jedna z pięciu podkategorii sprzed wersji 0.018
+        val old = if (main == null && path.sub == null && path.main.equals("OC/AC", ignoreCase = true)) BuiltInCategories.POLICY
+        else path.sub?.takeIf { main?.id == BuiltInCategories.INSURANCE }?.let(OldInsurance::idOf)
+        return if (old != null) OldInsurance.upgrade(item.copy(categoryId = old)) else item.copy(categoryId = idOf(path, main))
+    }
+
+    private fun idOf(path: CategoryPath, main: Category?): Long {
         if (path.sub != null) return sub(path.sub, main?.id ?: BuiltInCategories.OTHER)
         return main?.id ?: LegacyCategories.byName[path.main.lowercase()]
             ?: categories.find { it.parentId != null && it.name.equals(path.main, ignoreCase = true) }?.id

@@ -101,7 +101,7 @@ class ReminderViewModelTest : FormTest() {
         model(policy).run {
             done()
             val done = state.await { it.done != null }.done!!
-            assertEquals(BuiltInCategories.OC_AC to null, done.categoryId to done.text)
+            assertEquals("dawna nazwa terminu od razu zaznacza zakres", BuiltInCategories.POLICY to "OC, AC", done.categoryId to done.text)
             assertEquals(LocalDate.of(2028, 1, 2), done.next?.date)
         }
     }

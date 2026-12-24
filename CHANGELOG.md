@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.018
+
+- Ubezpieczenie to jedna pozycja zamiast pięciu: zaznaczasz, co obejmuje (OC, AC, Assistance, NNW), i wpisujesz cenę za całość. Dotychczasowe wpisy, kopie i pliki CSV przechodzą same, bez zmiany kwot.
+
 ## 0.017
 
 - Nowe auto dodaje się w trzech krokach: jakie to auto, przebieg na początku i teraz, zakup za gotówkę albo na raty. Wkład własny można wpisać w złotych albo w procentach.

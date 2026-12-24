@@ -29,8 +29,9 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 7
+    const val VERSION = 8
     private const val TWO_LEVELS = 4
+    private const val ONE_POLICY = 8
 
     private val json = Json {
         prettyPrint = true
@@ -117,7 +118,7 @@ object BackupFormat {
                     listOf(ExpenseItem(LegacyCategories.newId(requireNotNull(categoryId)), amountGr, description))
                 } else {
                     requireNotNull(items).map { ExpenseItem(requireNotNull(it.categoryId), it.amountGr, it.description) }
-                },
+                }.map { if (version < ONE_POLICY) OldInsurance.upgrade(it) else it },
             )
             // Tylko w kopiach sprzed wersji 4
             "serwis" -> Expense(

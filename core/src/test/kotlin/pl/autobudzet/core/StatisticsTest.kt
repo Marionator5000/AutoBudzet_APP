@@ -13,7 +13,7 @@ class StatisticsTest {
 
     /** Te same wpisy co w makietach. */
     private val entries = listOf(
-        refuel(1, "10-22", 82489, 40.0, 24760).copy(priceMilli = 6190), expense(2, "10-27", 89000, category = BuiltInCategories.OC_AC),
+        refuel(1, "10-22", 82489, 40.0, 24760).copy(priceMilli = 6190), expense(2, "10-27", 89000, category = BuiltInCategories.POLICY),
         refuel(3, "11-08", 83056, 40.2, 24884).copy(priceMilli = 6190), expense(4, "11-17", 1200, category = BuiltInCategories.PARKING),
         refuel(5, "11-29", 83681, 42.6, 26156).copy(priceMilli = 6140), service(6, "12-03", 83790, "Olej" to 26900L, "Filtr" to 4030L),
         expense(7, "12-14", 3500, category = BuiltInCategories.CAR_WASH), refuel(8, "12-21", 84320, 44.1, 26813).copy(priceMilli = 6080),
@@ -84,7 +84,7 @@ class StatisticsTest {
         assertEquals(
             listOf(
                 GroupCost(1000, "Paliwo i ładowanie", 102613, listOf(GroupCost(1001, "Benzyna", 102613))),
-                GroupCost(3000, "Ubezpieczenie i formalności", 89000, listOf(GroupCost(3001, "OC i AC", 89000))),
+                GroupCost(3000, "Ubezpieczenie i formalności", 89000, listOf(GroupCost(3001, "Ubezpieczenie", 89000))),
                 GroupCost(4000, "Serwis i naprawy", 68930, listOf(GroupCost(4002, "Wymiana oleju", 38000), GroupCost(4000, "Bez podkategorii", 30930))),
                 GroupCost(5000, "Opony i koła", 20000, listOf(GroupCost(5003, "Wymiana sezonowa", 20000))),
                 GroupCost(6000, "Eksploatacja i czystość", 3500, listOf(GroupCost(6005, "Myjnia", 3500))),

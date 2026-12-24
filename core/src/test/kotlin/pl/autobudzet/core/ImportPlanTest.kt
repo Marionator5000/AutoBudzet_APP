@@ -71,6 +71,19 @@ class ImportPlanTest {
     }
 
     @Test
+    fun `plik sprzed jednego ubezpieczenia trafia do niego z zakresem, a nowy plik bez zmian`() {
+        fun item(sub: String?, description: String?, main: String = "Ubezpieczenie i formalności") =
+            (plan(listOf(CsvRow(expense(0, "11-17", 5000, category = 0, description = description), listOf(CategoryPath(main, sub))))).add.single() as Expense).items.single().let { it.categoryId to it.description }
+        assertEquals(3001L to "OC, AC", item("OC i AC", null))
+        assertEquals(3001L to "NNW; PZU", item("nnw", "PZU"))
+        assertEquals(3001L to "OC, AC", item(null, null, main = "OC/AC"))
+        assertEquals(3001L to "OC, Assistance; PZU", item("Ubezpieczenie", "OC, Assistance; PZU"))
+        assertEquals("zakresu nikt nie podał", 3001L to null, item("Ubezpieczenie", null))
+        val before = plan(listOf(CsvRow(expense(0, "11-17", 5000, category = 0), listOf(CategoryPath("Ubezpieczenie i formalności", "OC")))), expense(8, "11-17", 5000, category = 3001, description = "OC"))
+        assertEquals("ten sam wpis po obu stronach zmiany", Triple(0, 1, 0), before.counts())
+    }
+
+    @Test
     fun `własna podkategoria powstaje w swojej kategorii`() {
         val plan = plan(listOf(wash(path = CategoryPath("Akcesoria i wyposażenie", "Narty"))))
         assertEquals(listOf(Category(-1, "Narty", false, parentId = 8000)), plan.newCategories)

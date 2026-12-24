@@ -13,7 +13,7 @@ fun refuel(
     volumeMl = Math.round(litres * 1000), fuel = fuel, station = null, full = full, missedPrevious = missed,
 )
 
-fun expense(id: Long, date: String, amount: Long = 3500, category: Long = BuiltInCategories.OC_AC, km: Int? = null, description: String? = null) =
+fun expense(id: Long, date: String, amount: Long = 3500, category: Long = BuiltInCategories.POLICY, km: Int? = null, description: String? = null) =
     Expense(id = id, carId = 1, date = day(date), odometerKm = km, items = listOf(ExpenseItem(category, amount, description)))
 
 /** Wydatek z kilkoma pozycjami w „Serwis i naprawy”, bez podkategorii. */
