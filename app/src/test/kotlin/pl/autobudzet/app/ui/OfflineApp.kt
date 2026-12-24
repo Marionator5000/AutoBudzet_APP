@@ -30,7 +30,8 @@ class OfflineApp : AutoBudzetApp() {
     override fun openDatabase(): AppDatabase =
         Room.inMemoryDatabaseBuilder(this, AppDatabase::class.java).addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
 
-    override suspend fun driveToken(): AuthResult = AuthResult.Token("token")
+    var token: () -> AuthResult = { AuthResult.Token("token") }
+    override suspend fun driveToken(): AuthResult = token()
 
     override fun createBackups(): BackupManager {
         drive.server.start()

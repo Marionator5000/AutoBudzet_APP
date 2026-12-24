@@ -2,6 +2,11 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.024
+
+- Poprawka: nieoczekiwany błąd usług Google nie wyłącza już aplikacji przy kopii ani przy aktualizacji. Zamiast tego widać komunikat, a nową wersję można zainstalować bez kopii.
+- Takie błędy zapisują się w „Więcej” → „Opis błędów”.
+
 ## 0.023
 
 - Gdy aplikacja sama się wyłączy, zapisuje techniczny opis błędu w telefonie. Po otwarciu zobaczysz pasek „Pokaż opis”, a później znajdziesz go w „Więcej” → „Opis błędów”. Możesz go skopiować; nic nie wysyła się samo.

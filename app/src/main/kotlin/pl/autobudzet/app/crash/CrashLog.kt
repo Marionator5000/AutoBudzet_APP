@@ -57,11 +57,28 @@ class CrashLog(private val context: Context, private val now: () -> Instant = In
 
     internal fun write(thread: Thread, error: Throwable) {
         dir.mkdirs()
-        val seconds = (SystemClock.elapsedRealtime() - started) / 1000
-        val head = "Wersja ${BuildConfig.VERSION_NAME}, ekran $screen, wątek ${thread.name}, $seconds s od uruchomienia"
-        File(dir, "${now().toEpochMilli()}-$seconds-${Process.myPid()}.txt").writeText("$head\n${shortTrace(error.stackTraceToString())}")
+        val seconds = seconds()
+        File(dir, "${now().toEpochMilli()}-$seconds-${Process.myPid()}.txt").writeText(describe(thread, seconds, error))
         saved().dropLast(KEPT).forEach { it.file.delete() }
     }
+
+    /** Błąd, który złapano, więc aplikacja działa dalej. Widać go tylko w raporcie. */
+    fun note(error: Throwable) {
+        try {
+            dir.mkdirs()
+            File(dir, "${now().toEpochMilli()}$CAUGHT").writeText(describe(Thread.currentThread(), seconds(), error))
+            caught().dropLast(KEPT).forEach { it.delete() }
+        } catch (_: Exception) {
+            // Zapis jest tylko pomocą w szukaniu przyczyny
+        }
+    }
+
+    private fun seconds() = (SystemClock.elapsedRealtime() - started) / 1000
+
+    private fun describe(thread: Thread, seconds: Long, error: Throwable) =
+        "Wersja ${BuildConfig.VERSION_NAME}, ekran $screen, wątek ${thread.name}, $seconds s od uruchomienia\n${shortTrace(error.stackTraceToString())}"
+
+    private fun caught(): List<File> = dir.listFiles().orEmpty().filter { it.name.endsWith(CAUGHT) && it.name.removeSuffix(CAUGHT).toLongOrNull() != null }.sortedBy { it.name.removeSuffix(CAUGHT).toLong() }
 
     /**
      * Czy ta wersja dwa razy z rzędu wyłączyła się zaraz po uruchomieniu. Wtedy zwykłe otwieranie nie ma sensu,
@@ -106,13 +123,15 @@ class CrashLog(private val context: Context, private val now: () -> Instant = In
         val crashes = crashes()
         if (crashes.isEmpty()) append("\nTelefon nie pamięta żadnego błędu aplikacji.")
         crashes.reversed().distinctBy { it.title to it.trace.ifEmpty { it.head } }.take(KEPT).forEach { append("\n${time(it.at)}: ${it.title}\n${it.head}\n${it.trace}\n") }
+        caught().reversed().mapNotNull { file -> read(file)?.let { time(Instant.ofEpochMilli(file.name.removeSuffix(CAUGHT).toLong())) to it } }.distinctBy { it.second.substringAfter('\n') }
+            .forEach { (at, text) -> append("\n$at: błąd, który nie wyłączył aplikacji\n$text\n") }
     }.take(LONGEST)
 
     /** Od najstarszego. */
     private fun crashes(): List<Crash> {
         val own = saved().mapNotNull { saved ->
             // Przy braku miejsca zostaje pusty plik; wtedy więcej powie telefon
-            val text = saved.read()?.ifBlank { null } ?: return@mapNotNull null
+            val text = read(saved.file)?.ifBlank { null } ?: return@mapNotNull null
             saved.pid to Crash(saved.at, "błąd w aplikacji", text.substringBefore('\n'), text.substringAfter('\n', ""))
         }
         // Ten sam błąd zapisują i aplikacja, i telefon; telefon dopiero po zamknięciu komunikatu, czasem kilka minut później
@@ -120,12 +139,12 @@ class CrashLog(private val context: Context, private val now: () -> Instant = In
         return (own.map { it.second } + others.map { Crash(it.at, it.title, it.description, it.trace()) }).sortedBy { it.at }
     }
 
-    private class Saved(val file: File, val at: Instant, val seconds: Long, val pid: Int) {
-        fun read(): String? = try {
-            file.readText()
-        } catch (_: IOException) {
-            null
-        }
+    private class Saved(val file: File, val at: Instant, val seconds: Long, val pid: Int)
+
+    private fun read(file: File): String? = try {
+        file.readText()
+    } catch (_: IOException) {
+        null
     }
 
     private fun saved(): List<Saved> = dir.listFiles().orEmpty().mapNotNull { file ->
@@ -203,6 +222,7 @@ class CrashLog(private val context: Context, private val now: () -> Instant = In
         const val EARLY_SECONDS = 20
         const val LONGEST = 24_000
         val FATAL_SIGNALS = setOf(OsConstants.SIGILL, OsConstants.SIGABRT, OsConstants.SIGBUS, OsConstants.SIGFPE, OsConstants.SIGSEGV)
+        const val CAUGHT = "-zlapany.txt"
         const val SEEN = "widziane"
         const val TRIED = "proba"
         val NAME = Regex("""(\d{1,15})-(\d{1,15})-(\d{1,9})\.txt""")

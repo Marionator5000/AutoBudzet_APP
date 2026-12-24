@@ -25,8 +25,12 @@ class UpdateInstaller(private val context: Context) : ApkInstaller {
             override fun onReceive(context: Context, intent: Intent) {
                 when (val code = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION ->
-                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                            ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        try {
+                            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                                ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        } catch (e: RuntimeException) {
+                            status.complete("Telefon nie pokazał pytania o instalację (${e.javaClass.simpleName}).")
+                        }
                     PackageInstaller.STATUS_SUCCESS -> status.complete(null)
                     else -> status.complete(reason(code, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
                 }

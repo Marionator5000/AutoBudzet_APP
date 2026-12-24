@@ -110,6 +110,35 @@ class BackupManagerTest {
         assertEquals(BackupResult.Done, runBlocking { manager.backup(BackupKind.AKTUALIZACJA, force = true) })
     }
 
+    @Test fun `nieprzewidziany błąd kończy kopię i listę, a nie aplikację, i nie blokuje następnej kopii`() {
+        fill()
+        val noted = mutableListOf<Throwable>()
+        // Taki dostęp psuje się dopiero przy wysyłaniu pytania
+        var token = "a\nb"
+        val manager = BackupManager({ AuthResult.Token(token) }, {}, DriveApi(OkHttpClient(), drive.server.url("/")), repo, settings, context.filesDir, appVersion = 4, { now }, note = { noted += it })
+        val reason = "Nieoczekiwany błąd (IllegalArgumentException)."
+        assertEquals(BackupResult.Failed(reason) to BackupList.Failed(reason), runBlocking { manager.backup(BackupKind.AKTUALIZACJA, force = true) to manager.list() })
+        assertEquals(2, noted.size)
+        token = "token"
+        assertEquals(BackupResult.Done, runBlocking { manager.backup(BackupKind.AKTUALIZACJA, force = true) })
+    }
+
+    @Test fun `kopia na żądanie po nieprzewidzianym błędzie mówi o nim i da się powtórzyć`() {
+        fill()
+        val noted = mutableListOf<Throwable>()
+        var broken = true
+        val manager = BackupManager({ if (broken) throw SecurityException("x") else AuthResult.Token("token") }, {}, DriveApi(OkHttpClient(), drive.server.url("/")), repo, settings, context.filesDir, appVersion = 4, { now })
+        runBlocking {
+            val runner = BackupRunner(manager, settings, this, note = { noted += it })
+            runner.start()
+            assertEquals("Nieoczekiwany błąd (SecurityException).", runner.state.first { !it.busy }.message)
+            broken = false
+            runner.start()
+            assertEquals("Kopia gotowa.", runner.state.first { !it.busy }.message)
+        }
+        assertEquals(1, noted.size)
+    }
+
     @Test fun `gdy Google nie odpowie na usunięcie starego dostępu, kopia i tak się kończy`() {
         fill()
         val manager = BackupManager(

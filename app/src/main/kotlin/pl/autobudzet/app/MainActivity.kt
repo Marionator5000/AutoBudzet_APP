@@ -1,7 +1,6 @@
 package pl.autobudzet.app
 
 import android.content.Intent
-import android.database.SQLException
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.crash.safeScreen
 import pl.autobudzet.app.daily.Notifications
@@ -57,8 +57,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 app.dailyCheck.runIfDue()
-            } catch (_: SQLException) {
-                // Na przykład brak miejsca w telefonie; sprawdzi przy następnym otwarciu
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Na przykład brak miejsca w telefonie. Sprawdzi przy następnym otwarciu, a historia ma się otworzyć i tak
+                app.crashes.note(e)
             }
         }
     }

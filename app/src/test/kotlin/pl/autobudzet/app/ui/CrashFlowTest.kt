@@ -17,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import pl.autobudzet.app.MainActivity
+import pl.autobudzet.app.update.CheckResult
+import pl.autobudzet.app.update.Release
 
 /** Po błędzie użytkownik widzi, co się stało, i może skopiować opis. */
 class CrashFlowTest : FlowTest() {
@@ -75,5 +77,22 @@ class CrashFlowTest : FlowTest() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> assertNull(texts(activity.findViewById(android.R.id.content)).find { "dwa razy z rzędu" in it.text }) }
         }
+    }
+
+    @Test fun `gdy usługi Google zawodzą, aktualizacja proponuje instalację bez kopii`() {
+        app.token = { throw SecurityException("GoogleCertificatesRslt: not allowed") }
+        app.release = CheckResult.Newer(Release(99, "- „Nowość” → „Druga”", "https://x/plik.apk", "abc"))
+        setUpCar()
+        addRefuel("80100", "200,00")
+        tap("Więcej")
+        waitFor("Aktualizacja")
+        rule.onNodeWithText("Aktualizacja").performScrollTo().performClick()
+        tap("Historia")
+        waitFor("Jest nowa wersja 0.099")
+        tap("Zaktualizuj")
+        waitFor("Nie udało się zrobić kopii")
+        rule.photo("aktualizacja-bez-kopii")
+        tap("Zaktualizuj bez kopii")
+        waitFor("Aktualizacja się nie udała")
     }
 }

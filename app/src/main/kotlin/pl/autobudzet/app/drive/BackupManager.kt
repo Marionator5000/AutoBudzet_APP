@@ -6,6 +6,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -53,6 +54,9 @@ sealed interface RestoreResult {
 /** Stan aplikacji zapisany w telefonie tuż przed odtworzeniem kopii albo importem. */
 data class LocalCopy(val name: String, val createdAt: Instant, val entryCount: Int, val car: String, val carName: String)
 
+/** Komunikat o błędzie, którego nikt nie przewidział; szczegóły są w „Opisie błędów”. */
+fun unexpected(e: Throwable) = "Nieoczekiwany błąd (${e.javaClass.simpleName})."
+
 /** Kopie na Dysku: wysłanie ze sprawdzeniem, sprzątanie starych i odtwarzanie. */
 class BackupManager(
     private val token: suspend () -> AuthResult,
@@ -66,6 +70,8 @@ class BackupManager(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Ile milisekund czekać na usługi Google. Bez odpowiedzi kopia trwałaby bez końca i blokowała aktualizację. */
     private val tokenWait: Long = GOOGLE_WAIT,
+    /** Dostaje błędy, których nikt nie przewidział; kończą kopię, a nie aplikację. */
+    private val note: (Throwable) -> Unit = {},
 ) {
     // Kopia z tła i kopia na żądanie nie mogą iść naraz
     private val mutex = Mutex()
@@ -251,6 +257,11 @@ class BackupManager(
                     settings.driveNeedsConsent = true
                     return Answer.NeedsConsent
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note(e)
+                return Answer.Failed(unexpected(e))
             }
         }
         error("Nieosiągalne: druga próba zawsze zwraca wynik")

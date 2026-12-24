@@ -2,6 +2,7 @@ package pl.autobudzet.app.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.BackupResult
+import pl.autobudzet.app.drive.unexpected
 import java.io.File
 import java.time.Instant
 
@@ -44,6 +46,8 @@ class UpdateViewModel(
     private val installer: ApkInstaller,
     private val settings: SettingsStore,
     private val now: () -> Instant = Instant::now,
+    /** Dostaje błędy, których nikt nie przewidział; kończą aktualizację, a nie aplikację. */
+    private val note: (Throwable) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
@@ -81,28 +85,40 @@ class UpdateViewModel(
         // Porzucona próba dalej słucha odpowiedzi systemu
         attempt?.cancel()
         attempt = viewModelScope.launch {
-            if (withBackup) {
-                val problem = when (val result = backup()) {
-                    BackupResult.Done, BackupResult.UpToDate, BackupResult.NothingToDo -> null
-                    BackupResult.NeedsConsent -> "Dysk Google nie jest połączony."
-                    is BackupResult.Failed -> result.reason
-                }
-                if (problem != null) {
-                    _state.value = UpdateState.BackupFailed(release, problem)
-                    return@launch
-                }
-                _state.value = UpdateState.Downloading(release)
+            try {
+                run(release, withBackup)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note(e)
+                // Zawodna kopia nie może na zawsze zamknąć drogi do nowej wersji
+                _state.value = if (_state.value is UpdateState.BackingUp) UpdateState.BackupFailed(release, unexpected(e)) else UpdateState.Failed(release, unexpected(e))
             }
-            val apk = download(release)
-            if (apk == null) {
-                _state.value = UpdateState.Failed(release, "Nie udało się pobrać aktualizacji. Sprawdź internet.")
-                return@launch
-            }
-            // Instalacja zamyka aplikację, więc nie może przerwać wpisywania
-            waitForForm()
-            _state.value = UpdateState.Installing(release)
-            installer.install(apk)?.let { _state.value = UpdateState.Failed(release, it) }
         }
+    }
+
+    private suspend fun run(release: Release, withBackup: Boolean) {
+        if (withBackup) {
+            val problem = when (val result = backup()) {
+                BackupResult.Done, BackupResult.UpToDate, BackupResult.NothingToDo -> null
+                BackupResult.NeedsConsent -> "Dysk Google nie jest połączony."
+                is BackupResult.Failed -> result.reason
+            }
+            if (problem != null) {
+                _state.value = UpdateState.BackupFailed(release, problem)
+                return
+            }
+            _state.value = UpdateState.Downloading(release)
+        }
+        val apk = download(release)
+        if (apk == null) {
+            _state.value = UpdateState.Failed(release, "Nie udało się pobrać aktualizacji. Sprawdź internet.")
+            return
+        }
+        // Instalacja zamyka aplikację, więc nie może przerwać wpisywania
+        waitForForm()
+        _state.value = UpdateState.Installing(release)
+        installer.install(apk)?.let { _state.value = UpdateState.Failed(release, it) }
     }
 
     /** Przy każdym powrocie do aplikacji: z ustawień, z pytania systemu albo po prostu po przerwie. */
@@ -121,7 +137,14 @@ class UpdateViewModel(
     private fun check(otherwise: (CheckResult) -> UpdateState) {
         _state.value = UpdateState.Checking
         viewModelScope.launch {
-            val result = check()
+            val result = try {
+                check()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note(e)
+                CheckResult.Failed
+            }
             // Znalezionej wersji nie zapisuje jako sprawdzenia, żeby pasek wracał przy każdym starcie
             if (result == CheckResult.UpToDate) settings.lastUpdateCheck = now()
             _state.value = if (result is CheckResult.Newer) UpdateState.Available(result.release) else otherwise(result)

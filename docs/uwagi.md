@@ -35,7 +35,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 27 | Wcześniejsza spłata kredytu, nadpłaty, a przy równych ratach kwota spłacana i odsetki | Nadpłata z wyborem: krótszy kredyt albo niższa rata. Spłata całości. Odsetki razem albo rata przy zakupie i harmonogram każdej raty. [Projekt](superpowers/specs/2026-12-24-nadplaty-design.md) | 6 | ✅ 0.020 |
 | 28 | Sprzedaż auta (pomysł wybrany z listy) | Cena sprzedaży, kredyt i podsumowanie: ile auto kosztowało łącznie, na miesiąc i na kilometr. [Projekt](superpowers/specs/2026-12-24-sprzedaz-design.md) | 6 | ✅ 0.021 |
 | 29 | Prostszy zakup; raty mają uwzględniać zmiany stopy procentowej; zapłacone raty na liście do sprawdzenia | Rata jest propozycją na miesiąc, a jej zmiana przechodzi na następne. Oprocentowanie liczy się samo. Lista zapłaconych rat trafia do historii po akceptacji. [Projekt](superpowers/specs/2026-12-24-prostszy-zakup-design.md) | 6 | ✅ 0.022 |
-| 30 | Aplikacja sama się wyłącza i telefon każe czyścić pamięć podręczną; nie da się zaktualizować | Przyczyny nie udało się odtworzyć. Opis błędu zapisuje się w telefonie i można go skopiować, ekran awaryjny po dwóch błędach na starcie, limit czekania na usługi Google przed aktualizacją | 6 | 🔨 0.023 zapisuje błędy, czeka na opis z telefonu |
+| 30 | Aplikacja sama się wyłącza i telefon każe czyścić pamięć podręczną; nie da się zaktualizować | Przyczyny nie udało się odtworzyć. Opis błędu zapisuje się w telefonie i można go skopiować, ekran awaryjny po dwóch błędach na starcie, limit czekania na usługi Google przed aktualizacją | 6 | 🔨 0.024 nie wyłącza się przy błędach usług Google; czeka na potwierdzenie z telefonu |
 
 ## Uwaga 10: kategorie
 

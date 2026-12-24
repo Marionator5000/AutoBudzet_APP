@@ -228,4 +228,34 @@ class UpdateViewModelTest {
         model.update()
         assertEquals("ponowienie kończy poprzednią próbę", 1, installer.running)
     }
+
+    @Test fun `nieprzewidziany błąd w żadnym kroku nie wyłącza aplikacji i zostawia drogę do nowej wersji`() {
+        val noted = mutableListOf<Throwable>()
+        var broken = "sprawdzanie"
+        fun <T> step(name: String, value: T): T = if (broken == name) throw SecurityException(name) else value
+        val model = UpdateViewModel(
+            check = { step("sprawdzanie", result) }, backup = { step("kopia", BackupResult.Done) }, download = { step("pobieranie", file) }, waitForForm = {},
+            object : ApkInstaller {
+                override fun isAllowed() = true
+                override suspend fun install(apk: File): String? = step("instalacja", null)
+            },
+            settings, now = { now }, note = { noted += it },
+        )
+        model.checkNow()
+        assertEquals(UpdateState.CheckFailed, model.state.value)
+        broken = "kopia"
+        model.checkNow()
+        model.update()
+        assertEquals(UpdateState.BackupFailed(release, "Nieoczekiwany błąd (SecurityException)."), model.state.value)
+        broken = "pobieranie"
+        model.updateWithoutBackup()
+        assertEquals(UpdateState.Failed(release, "Nieoczekiwany błąd (SecurityException)."), model.state.value)
+        broken = "instalacja"
+        model.update()
+        assertEquals(UpdateState.Failed(release, "Nieoczekiwany błąd (SecurityException)."), model.state.value)
+        broken = ""
+        model.update()
+        assertEquals(UpdateState.Installing(release), model.state.value)
+        assertEquals(listOf("sprawdzanie", "kopia", "pobieranie", "instalacja"), noted.map { it.message })
+    }
 }

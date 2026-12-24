@@ -259,6 +259,22 @@ class CrashLogTest {
         assertFalse(log.isLooping())
     }
 
+    @Test fun `złapany błąd jest tylko w raporcie`() {
+        repeat(7) {
+            now = now.plusSeconds(1)
+            log.note(IllegalStateException("Złapany $it"))
+        }
+        now = now.plusSeconds(1)
+        log.note(IllegalStateException("Złapany 6"))
+        val report = report()
+        assertContains(report, "błąd, który nie wyłączył aplikacji")
+        assertFalse("Złapany 2" in report)
+        assertContains(report, "Złapany 5")
+        assertEquals(5, File(context.filesDir, "awarie").listFiles()!!.size)
+        assertNull(unseen())
+        assertFalse(log.isLooping())
+    }
+
     @Test fun `długi ślad jest skrócony, ale z każdą przyczyną`() {
         val deep = "A: x\n" + "\tat a.b\n".repeat(300) + "Caused by: B: y\n" + "\tat c.d\n".repeat(300)
         val short = shortTrace(deep)

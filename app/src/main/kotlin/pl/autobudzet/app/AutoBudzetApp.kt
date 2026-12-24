@@ -2,6 +2,7 @@ package pl.autobudzet.app
 
 import android.app.Application
 import android.content.Context
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,9 +36,9 @@ open class AutoBudzetApp : Application() {
     val http by lazy { OkHttpClient() }
     val settings by lazy { SettingsStore(this) }
     val repository by lazy { EntryRepository(openDatabase(), settings) }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> crashes.note(e) })
     val trash by lazy { EntryTrash(repository, scope) }
-    val backupRunner by lazy { BackupRunner(backups, settings, scope) }
+    val backupRunner by lazy { BackupRunner(backups, settings, scope, crashes::note) }
 
     /** Czy na ekranie jest formularz albo import, którego aktualizacja nie może przerwać. */
     val formOpen = MutableStateFlow(false)
@@ -48,7 +49,7 @@ open class AutoBudzetApp : Application() {
 
     /** Ekran wskazany przez dotknięte powiadomienie. */
     val openFromNotification = MutableStateFlow<String?>(null)
-    private val driveAuth by lazy { DriveAuth(this) }
+    private val driveAuth by lazy { DriveAuth(this, crashes::note) }
     val crashes by lazy { CrashLog(this) }
 
     /** Najwcześniejsza chwila, w której da się coś zapisać: przed startem prac w tle. */
@@ -73,7 +74,7 @@ open class AutoBudzetApp : Application() {
     open suspend fun driveToken(): AuthResult = driveAuth.token()
 
     protected open fun createBackups(): BackupManager {
-        return BackupManager(::driveToken, driveAuth::forget, googleDrive(), repository, settings, filesDir, BuildConfig.VERSION_CODE)
+        return BackupManager(::driveToken, driveAuth::forget, googleDrive(), repository, settings, filesDir, BuildConfig.VERSION_CODE, note = crashes::note)
     }
 
     protected open fun openDatabase(): AppDatabase = AppDatabase.open(this)
@@ -86,7 +87,7 @@ open class AutoBudzetApp : Application() {
             download = { checker.download(it, cacheDir) },
             waitForForm = { formOpen.first { open -> !open } },
             installer = UpdateInstaller(this),
-            settings = settings,
+            settings = settings, note = crashes::note,
         )
     }
 }
