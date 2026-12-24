@@ -73,7 +73,6 @@ import pl.autobudzet.app.ui.reminders.ReminderScreen
 import pl.autobudzet.app.ui.reminders.ReminderViewModel
 import pl.autobudzet.app.ui.reminders.RemindersScreen
 import pl.autobudzet.app.ui.reminders.RemindersViewModel
-import pl.autobudzet.app.ui.start.DriveProbeScreen
 import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsViewModel
@@ -106,8 +105,6 @@ import pl.autobudzet.core.Refuel
 @Serializable internal object ImportRoute
 
 @Serializable internal object ReviewRoute
-
-@Serializable internal object DriveRoute
 
 /** Dlaczego aplikacja się wyłączała. */
 @Serializable internal object CrashRoute
@@ -264,7 +261,7 @@ fun AppNav(app: AutoBudzetApp) {
                 updates, viewModel { BackupViewModel(app.backupRunner, app.repository, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
                 actions, onCarData = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } }, purchase,
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
-                onCategories = { nav.navigate(CategoriesRoute) }, onDrive = { nav.navigate(DriveRoute) }, onCrashes = { nav.navigate(CrashRoute) { launchSingleTop = true } },
+                onCategories = { nav.navigate(CategoriesRoute) }, onCrashes = { nav.navigate(CrashRoute) { launchSingleTop = true } },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
             )
         }
@@ -340,7 +337,6 @@ fun AppNav(app: AutoBudzetApp) {
         composable<ImportRoute> {
             ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.of(it).reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
         }
-        composable<DriveRoute> { DriveProbeScreen { nav.popBackStack() } }
         composable<CrashRoute> { CrashScreen(app.crashes) { nav.popBackStack() } }
     }
 }

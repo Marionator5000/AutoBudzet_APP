@@ -1,6 +1,8 @@
 package pl.autobudzet.app.ui.more
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +44,7 @@ import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.drive.AuthResult
 import pl.autobudzet.app.drive.BackupList
 import pl.autobudzet.app.drive.BackupManager
+import pl.autobudzet.app.drive.DriveApi
 import pl.autobudzet.app.drive.DriveFile
 import pl.autobudzet.app.drive.LocalCopy
 import pl.autobudzet.app.drive.RestoreResult
@@ -50,13 +54,18 @@ import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.core.BackupContent
+import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BackupKind
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.plural
 
-/** Kopia z Dysku albo stan sprzed odtworzenia, zapisany w telefonie ([local]). [car] to stały numer auta. */
-data class RestoreChoice(val id: String, val car: String, val createdAt: Instant, val entryCount: Int?, val note: String?, val local: Boolean)
+/** Kopia z Dysku albo stan sprzed odtworzenia, zapisany w telefonie ([local]). [car] to stały numer auta. Kopia z pliku ma od razu [content]. */
+data class RestoreChoice(
+    val id: String, val car: String, val createdAt: Instant, val entryCount: Int?, val note: String?, val local: Boolean, val content: BackupContent? = null,
+)
 
 /** Kopie jednego auta, od najnowszej, albo [older]: te z czasu, gdy aplikacja znała jedno auto. */
 data class RestoreGroup(val title: String, val copies: List<RestoreChoice>, val older: Boolean = false)
@@ -136,6 +145,17 @@ class RestoreViewModel(
         (_state.value as? RestoreState.Cars)?.let { pick(it.newest) }
     }
 
+    /** Kopia wybrana ręcznie, na przykład z poprzedniej instalacji aplikacji. [read] oddaje null, gdy pliku nie da się odczytać. */
+    fun pickFile(read: suspend () -> ByteArray?) {
+        viewModelScope.launch {
+            when (val result = read()?.let(BackupFormat::read) ?: ReadResult.Damaged) {
+                is ReadResult.Ok -> result.content.run { pick(RestoreChoice("", car.uid, createdAt, entries.size, null, local = false, content = this)) }
+                is ReadResult.TooNew -> _state.value = RestoreState.Problem(TOO_NEW)
+                ReadResult.Damaged -> _state.value = RestoreState.Problem("To nie jest kopia AutoBudżetu albo plik jest uszkodzony. Twoje wpisy się nie zmieniły.")
+            }
+        }
+    }
+
     private fun pick(files: List<RestoreChoice>) {
         val before = _state.value.takeIf { it !is RestoreState.Confirm && it !is RestoreState.Working } ?: return
         viewModelScope.launch {
@@ -171,10 +191,15 @@ class RestoreViewModel(
 
     private suspend fun restore(files: List<RestoreChoice>) {
         _state.value = RestoreState.Working("Odtwarzam wpisy…")
-        val result = files.singleOrNull()?.takeIf { it.local }?.let { backups.restoreLocal(it.id) } ?: backups.restore(files.map { it.id })
+        val one = files.singleOrNull()
+        val result = when {
+            one?.content != null -> backups.restore(one.content)
+            one?.local == true -> backups.restoreLocal(one.id)
+            else -> backups.restore(files.map { it.id })
+        }
         _state.value = when (result) {
             RestoreResult.Done -> RestoreState.Done
-            RestoreResult.TooNew -> RestoreState.Problem("Ta kopia pochodzi z nowszej wersji. Zaktualizuj aplikację.")
+            RestoreResult.TooNew -> RestoreState.Problem(TOO_NEW)
             RestoreResult.Damaged -> RestoreState.Problem(
                 (if (files.size == 1) "Ta kopia jest uszkodzona. Wybierz inną." else "Jedna z kopii jest uszkodzona. Odtwórz auta po kolei.") + " Twoje wpisy się nie zmieniły.",
             )
@@ -185,6 +210,7 @@ class RestoreViewModel(
 
     private companion object {
         const val SEARCHING = "Szukam kopii na Dysku…"
+        const val TOO_NEW = "Ta kopia pochodzi z nowszej wersji. Zaktualizuj aplikację."
     }
 }
 
@@ -192,6 +218,8 @@ class RestoreViewModel(
 fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBack: () -> Unit, onDone: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val connect = rememberDriveConsent(token, model::load)
+    val resolver = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.pickFile { resolver.readCsv(uri) } }
     LaunchedEffect(state) { if (state == RestoreState.Done) onDone() }
     BackHandler((state as? RestoreState.Choose)?.cars != null) { val _ = model.back() }
     // Pytanie jest nad listą, z której wybrano kopię
@@ -216,6 +244,10 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
                 is RestoreState.Cars -> Cars(shown, model::pickAll, model::open)
                 is RestoreState.Choose -> Files(shown.group.copies, model::pick, shown.group.title.takeIf { shown.cars != null })
                 is RestoreState.Confirm, RestoreState.Done -> Unit
+            }
+            if (shown !is RestoreState.Working && shown != RestoreState.Done) {
+                Message("Nie ma tu Twojej kopii? Wybierz jej plik z telefonu albo z Dysku Google, z folderu „${DriveApi.FOLDER}”.")
+                PillButton("Wybierz plik kopii", { picker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), primary = false)
             }
         }
     }

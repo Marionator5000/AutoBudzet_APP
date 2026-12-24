@@ -165,6 +165,9 @@ class BackupManager(
         }
     }
 
+    /** Przywraca kopię z pliku wybranego ręcznie. Aplikacja może nie widzieć go na Dysku, więc czeka na nową kopię. */
+    suspend fun restore(content: BackupContent): RestoreResult = mutex.withLock { replaceWith(listOf(content)) }
+
     /** Odkłada obecny stan aut przed importem z pliku; wraca się do niego jak po odtworzeniu. */
     suspend fun keepOnPhone(carIds: Set<Long>) = mutex.withLock { carIds.forEach { putAside(it) } }
 

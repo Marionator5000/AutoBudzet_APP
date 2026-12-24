@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -189,3 +190,5 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
         private const val CAR = "car"
     }
 }
+
+fun googleDrive() = DriveApi(OkHttpClient(), "https://www.googleapis.com/".toHttpUrl())

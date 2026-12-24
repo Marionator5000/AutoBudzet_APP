@@ -36,6 +36,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 28 | Sprzedaż auta (pomysł wybrany z listy) | Cena sprzedaży, kredyt i podsumowanie: ile auto kosztowało łącznie, na miesiąc i na kilometr. [Projekt](superpowers/specs/2026-12-24-sprzedaz-design.md) | 6 | ✅ 0.021 |
 | 29 | Prostszy zakup; raty mają uwzględniać zmiany stopy procentowej; zapłacone raty na liście do sprawdzenia | Rata jest propozycją na miesiąc, a jej zmiana przechodzi na następne. Oprocentowanie liczy się samo. Lista zapłaconych rat trafia do historii po akceptacji. [Projekt](superpowers/specs/2026-12-24-prostszy-zakup-design.md) | 6 | ✅ 0.022 |
 | 30 | Aplikacja sama się wyłącza i telefon każe czyścić pamięć podręczną; nie da się zaktualizować | Przyczyny nie udało się odtworzyć. Opis błędu zapisuje się w telefonie i można go skopiować, ekran awaryjny po dwóch błędach na starcie, limit czekania na usługi Google przed aktualizacją | 6 | ✅ 0.024, aktualizacja i kopia działają na telefonie; dokładny błąd Google nieznany, zapisze się, jeśli wróci |
+| 31 | Zmiana nazwy pakietu, żeby zarejestrować aplikację na darmowym koncie Google | Nowa nazwa `pl.autobudzet5000.app`, na telefonie dalej AutoBudżet. Nowa aplikacja instaluje się obok starej, a historia wraca z kopii na Dysku albo z wybranego pliku | 6 | 🔨 wydanie po potwierdzeniu rejestracji |
 
 ## Uwaga 10: kategorie
 

@@ -18,7 +18,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "pl.autobudzet.app"
+        // Zarejestrowana w Google; do 0.024 była to pl.autobudzet.app, której darmowe konto nie przyjmuje
+        applicationId = "pl.autobudzet5000.app"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode
