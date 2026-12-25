@@ -120,7 +120,7 @@ private fun Arrow(icon: ImageVector, label: String, id: Long?, onShow: (Long) ->
 /** Kwota, a przy racie pod nią jej kategoria. */
 @Composable
 private fun Lead(preview: Preview) {
-    Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         CategoryIcon(preview.row.categoryId, preview.row.mainId)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.End) {
             BigNumber("${Numbers.money(preview.entry.amountGr)} zł", size = 50)
@@ -249,7 +249,7 @@ private fun Fact(label: String, value: String, unit: String = "", note: String? 
 /** Przebieg pod kwotą, większy i bez kreski. */
 @Composable
 private fun Mileage(km: Int) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(end = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Text("Przebieg", Modifier.weight(1f), color = App.colors.secondary, fontSize = 16.sp, lineHeight = 20.sp)
         WithUnit(tight(Numbers.km(km)), "km", 26, FontWeight.Medium)
     }
