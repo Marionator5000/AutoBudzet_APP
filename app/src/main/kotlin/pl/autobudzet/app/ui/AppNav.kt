@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ import pl.autobudzet.app.ui.reminders.RemindersScreen
 import pl.autobudzet.app.ui.reminders.RemindersViewModel
 import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
+import pl.autobudzet.app.ui.stats.StatsStart
 import pl.autobudzet.app.ui.stats.StatsViewModel
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Entry
@@ -85,7 +87,8 @@ import pl.autobudzet.core.Refuel
 
 @Serializable internal object HistoryRoute
 
-@Serializable internal object StatsRoute
+/** [period] to miesiąc, od którego zacząć, na przykład „2026-11”, a [wholeYear] cały jego rok; bez niego statystyki zaczynają się od bieżącego roku. */
+@Serializable internal data class StatsRoute(val period: String? = null, val wholeYear: Boolean = false)
 
 @Serializable internal object MoreRoute
 
@@ -203,6 +206,7 @@ fun AppNav(app: AutoBudzetApp) {
                     actions,
                     onOpen = { nav.navigate(PreviewRoute(it.id)) { launchSingleTop = true } },
                     onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
+                    onPeriod = { month, wholeYear -> nav.navigate(StatsRoute(month.toString(), wholeYear)) { popUpTo<HistoryRoute>(); launchSingleTop = true } },
                     deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
                     banner = {
                         val crash by app.crashes.unseen.collectAsStateWithLifecycle()
@@ -228,6 +232,8 @@ fun AppNav(app: AutoBudzetApp) {
         composable<PreviewRoute> { entry ->
             val model = viewModel { PreviewViewModel(createSavedStateHandle(), app.repository, entry.toRoute<PreviewRoute>().id) }
             val state by model.state.collectAsStateWithLifecycle()
+            // Kto obejrzał ratę, nie potrzebuje już powiadomienia o niej
+            state.preview?.takeIf { it.installment != null }?.entry?.id?.let { id -> LaunchedEffect(id) { Notifications(app).hideInstallment(id) } }
             // Podgląd znika raz, nawet gdy wpis zniknie w tej samej chwili, w której ktoś dotknie „Wróć”
             fun leave() { nav.popBackStack<PreviewRoute>(inclusive = true) }
             PreviewScreen(
@@ -250,8 +256,9 @@ fun AppNav(app: AutoBudzetApp) {
                 onDelete = id?.let { { app.trash.delete(it); if (!nav.popBackStack<PreviewRoute>(inclusive = true)) nav.popBackStack() } },
             )
         }
-        composable<StatsRoute> {
-            val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository) }
+        composable<StatsRoute> { entry ->
+            val route = entry.toRoute<StatsRoute>()
+            val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository, route.period?.let { StatsStart(YearMonth.parse(it), route.wholeYear) }) }
             val state by model.state.collectAsStateWithLifecycle()
             StatsScreen(state, LocalDate.now(), model, actions)
         }
@@ -363,7 +370,7 @@ private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.i
 
 private fun NavController.openTab(tab: AppTab) = when (tab) {
     AppTab.HISTORY -> navigate(HistoryRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
-    AppTab.STATS -> navigate(StatsRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
+    AppTab.STATS -> navigate(StatsRoute()) { popUpTo<HistoryRoute>(); launchSingleTop = true }
     AppTab.REMINDERS -> navigate(RemindersRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
     AppTab.MORE -> navigate(MoreRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
 }

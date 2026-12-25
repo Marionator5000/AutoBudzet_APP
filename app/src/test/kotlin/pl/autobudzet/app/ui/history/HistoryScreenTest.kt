@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -160,6 +161,22 @@ class HistoryScreenTest {
         assertEquals("koło wystaje nad menu", true, plus.fetchSemanticsNode().boundsInRoot.top < menu.top)
         plus.performTouchInput { click(Offset(centerX, 6f)) }
         rule.onNodeWithText("Pozostałe").assertIsDisplayed()
+    }
+
+    @Test fun `dotknięcie podsumowania mówi, jaki miesiąc albo rok pokazać`() {
+        val asked = mutableListOf<Pair<YearMonth, Boolean>>()
+        rule.show { HistoryScreen(historyState(sampleEntries, categories, today), actions(), onOpen = {}, onPeriod = { month, year -> asked += month to year }) }
+        rule.onNodeWithText("612,43 zł").performClick()
+        rule.onNodeWithText("639 km  ·  cały rok 2272,43 zł").performClick()
+        rule.onNodeWithText("Listopad 2026").performClick()
+        assertEquals(listOf(YearMonth.of(2026, 12) to false, YearMonth.of(2026, 12) to true, YearMonth.of(2026, 11) to false), asked)
+    }
+
+    @Test fun `dotknięcie minionego roku pokazuje cały ten rok`() {
+        var asked: Pair<YearMonth, Boolean>? = null
+        rule.show { HistoryScreen(historyState(sampleEntries, categories, LocalDate.of(2027, 1, 5)), actions(), onOpen = {}, onPeriod = { month, year -> asked = month to year }) }
+        rule.onNodeWithText("Rok 2026").performClick()
+        assertEquals(YearMonth.of(2026, 12) to true, asked)
     }
 
     @Test fun `powiększona czcionka`() {

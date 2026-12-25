@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -201,6 +202,21 @@ class AppFlowTest : FlowTest() {
         waitFor("Kategorie")
         tap("Historia")
         waitFor("0,00 zł")
+    }
+
+    @Test fun `z podsumowania miesiąca do statystyk i z powrotem`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00 zł")
+        tap("240,00 zł")
+        waitFor(Dates.month(YearMonth.now()))
+        waitFor("Paliwo i ładowanie")
+        rule.photo("statystyki-z-historii")
+        // Zakładka na dole pokazuje znowu bieżący rok
+        tap("Historia")
+        waitFor("240,00")
+        tap("Statystyki")
+        waitFor("${LocalDate.now().year}")
     }
 
     @Test fun `podgląd - strzałki, poprawka i usunięcie z formularza wracają tam, gdzie trzeba`() {

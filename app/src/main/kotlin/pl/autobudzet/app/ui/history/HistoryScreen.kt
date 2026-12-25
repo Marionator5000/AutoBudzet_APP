@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import java.time.YearMonth
 import kotlinx.coroutines.delay
 import pl.autobudzet.app.ui.AppTab
 import pl.autobudzet.app.ui.PLUS_SPACE
@@ -62,6 +64,8 @@ fun HistoryScreen(
     actions: TabActions,
     onOpen: (Entry) -> Unit,
     onReview: () -> Unit = {},
+    /** Dotknięte podsumowanie miesiąca albo, gdy drugi argument to prawda, całego jego roku. */
+    onPeriod: (YearMonth, Boolean) -> Unit = { _, _ -> },
     deleted: Entry? = null,
     onUndo: () -> Unit = {},
     onUndoExpired: (Entry) -> Unit = {},
@@ -81,15 +85,20 @@ fun HistoryScreen(
                 }
                 if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { actions.onTab(AppTab.MORE) } }
                 item {
-                    Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(6.dp)) {
-                        Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                        BigNumber("${Numbers.money(state.current.totalGr)} zł")
+                    Column(Modifier.padding(bottom = 10.dp)) {
+                        val month = state.current.month
+                        Column(Modifier.fillMaxWidth().summary { onPeriod(month, false) }, Arrangement.spacedBy(6.dp)) {
+                            Text(Dates.month(month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            BigNumber("${Numbers.money(state.current.totalGr)} zł")
+                        }
                         val year = state.currentYear?.takeIf { it.totalGr != state.current.totalGr }
                         val lines = listOfNotNull(
                             state.current.km?.let { "${tight(Numbers.km(it))} km" },
                             year?.let { "cały rok ${tight(Numbers.money(it.totalGr))} zł" },
                         )
-                        if (lines.isNotEmpty()) Text(lines.joinToString("  ·  "), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
+                        if (lines.isNotEmpty()) Text(
+                            lines.joinToString("  ·  "), Modifier.summary { onPeriod(month, year != null) }.padding(top = 6.dp, bottom = 4.dp), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp,
+                        )
                     }
                 }
                 if (state.isEmpty) item { EmptyHistory() }
@@ -100,10 +109,10 @@ fun HistoryScreen(
                     when (node) {
                         is HistoryNode.Row -> EntryRow(node.row, line) { onOpen(node.row.entry) }
                         is HistoryNode.Month -> node.month.run {
-                            PeriodCard(Dates.month(month), totalGr, km, compared(totalGr, previousGr, Dates.monthIn(month.minusMonths(1))), line, space)
+                            PeriodCard(Dates.month(month), totalGr, km, compared(totalGr, previousGr, Dates.monthIn(month.minusMonths(1))), line, space) { onPeriod(month, false) }
                         }
                         is HistoryNode.Year -> node.year.run {
-                            PeriodCard("Rok $year", totalGr, km, compared(totalGr, previousGr, "w ${year - 1} roku"), line, space, strong = true)
+                            PeriodCard("Rok $year", totalGr, km, compared(totalGr, previousGr, "w ${year - 1} roku"), line, space, strong = true) { onPeriod(minOf(YearMonth.of(year, 12), state.current.month), true) }
                         }
                     }
                 }
@@ -125,15 +134,18 @@ private fun Modifier.timeline(from: Float, to: Float): Modifier {
     }
 }
 
+/** Dotknięcie podsumowania pokazuje statystyki z tego samego okresu. */
+private fun Modifier.summary(onClick: () -> Unit) = clip(AppShape).clickable(onClickLabel = "Pokaż statystyki", onClick = onClick)
+
 /** Podsumowanie miesiąca albo, wyraźniejsze ([strong]), roku. */
 @Composable
-private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: String?, line: Modifier, space: Dp, strong: Boolean = false) {
+private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: String?, line: Modifier, space: Dp, strong: Boolean = false, onClick: () -> Unit) {
     val (back, ink, faint) = if (strong) Triple(App.colors.ink, App.colors.background, App.colors.background) else Triple(App.colors.card, App.colors.ink, App.colors.secondary)
     Row(Modifier.fillMaxWidth().then(line).padding(top = space), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Box(Modifier.width(circle), Alignment.Center) {
             Box(Modifier.size(if (strong) 18.dp else 14.dp).background(if (strong) App.colors.accent else App.colors.secondary, CircleShape))
         }
-        Column(Modifier.weight(1f).background(back, AppShape).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f).background(back, AppShape).summary(onClick).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Text(title, color = faint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             val distance = km?.let { "  ·  ${tight(Numbers.km(it))} km" }.orEmpty()
             Text("${tight(Numbers.money(totalGr))} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = if (strong) 27.sp else 24.sp)

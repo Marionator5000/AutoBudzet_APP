@@ -1,5 +1,7 @@
 package pl.autobudzet.core
 
+import java.time.LocalDate
+
 /**
  * Tankowanie w podglądzie. [km] to odległość od poprzedniego tankowania, a [mlPer100Km] i [grPerKm] dotyczą całego odcinka od pełnego baku do pełnego.
  * Puste, gdy nie ma z czego policzyć. [tankPercent] mówi, jaką część baku zatankowano.
@@ -18,8 +20,11 @@ fun Refuel.details(entries: List<Entry>, tankMl: Long?): RefuelDetails {
     return RefuelDetails(driven, segment?.mlPer100Km, grPerKm, tankMl?.takeIf { it > 0 }?.let { ((volumeMl * 100 + it / 2) / it).toInt() })
 }
 
-/** Rata w podglądzie. [creditGr] i [interestGr] są puste, gdy raty nie podzielono, [leftGr], gdy nie znamy kwoty kredytu. [km] liczy się od ostatniej wcześniejszej raty z przebiegiem. */
-data class InstallmentDetails(val creditGr: Long?, val interestGr: Long?, val leftGr: Long?, val km: Int?)
+/**
+ * Rata w podglądzie. [creditGr] i [interestGr] są puste, gdy raty nie podzielono, [leftGr], gdy nie znamy kwoty kredytu. [km] liczy się od ostatniej
+ * wcześniejszej raty z przebiegiem, a [kmSince] to jej dzień, gdy nie jest to rata tuż przed tą.
+ */
+data class InstallmentDetails(val creditGr: Long?, val interestGr: Long?, val leftGr: Long?, val km: Int?, val kmSince: LocalDate? = null)
 
 /** Sama rata albo wcześniejsza spłata, bez niczego więcej. */
 val Expense.isLoanPayment: Boolean get() = items.isNotEmpty() && items.all { it.isInstallment }
@@ -28,8 +33,9 @@ fun Expense.installmentDetails(entries: List<Entry>, loan: Loan?): InstallmentDe
     val earlier = entries.filterIsInstance<Expense>().filter { entry -> entry.items.any { it.isInstallment } }.sortedWith(entryOrder).takeWhile { it.id != id }
     val interest = items.filter { it.categoryId == BuiltInCategories.INTEREST }.takeIf { it.isNotEmpty() }?.sumOf { it.amountGr }
     val left = loan?.credit?.takeIf { date >= it.from }?.let { credit -> (earlier.filter { it.date >= credit.from } + this).fold(credit.amountGr) { left, entry -> entry.leftAfter(left) } }
-    val km = odometerKm?.let { now -> earlier.lastOrNull { it.odometerKm != null }?.let { now - it.odometerKm!! } }?.takeIf { it > 0 }
-    return InstallmentDetails(interest?.let { installmentGr - it }, interest, left, km)
+    val reading = earlier.lastOrNull { it.odometerKm != null }
+    val km = odometerKm?.let { now -> reading?.let { now - it.odometerKm!! } }?.takeIf { it > 0 }
+    return InstallmentDetails(interest?.let { installmentGr - it }, interest, left, km, reading?.date?.takeIf { km != null && reading != earlier.last() })
 }
 
 /** [note] to opis obok nazwy podkategorii. */

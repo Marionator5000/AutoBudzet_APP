@@ -1,12 +1,15 @@
 package pl.autobudzet.app.ui.entry
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
@@ -60,7 +63,7 @@ class PreviewScreenTest : FormTest() {
         runBlocking { repo.save(lastRefuel().copy(time = LocalTime.of(17, 42))) }
         open(lastRefuel().id)
         assertEquals("kwota jest u góry i w tabelce", 2, rule.countText("268,13 zł"))
-        shown("21 grudnia 2026, 17:42", "6,08 zł", "44,10 l", "84320 km", "74%", "44,10 l z 60 l baku", "Do pełna", "639 km", "6,9 l/100 km", "0,42 zł")
+        shown("21 grudnia 2026, 17:42", "6,08 zł", "44,10 l", "84320 km", "74%", "44,10 l z 60 l baku", "Do pełna", "Przy obwodnicy", "639 km", "6,9 l/100 km", "0,42 zł")
         rule.onNodeWithContentDescription("Nowszy wpis").assertIsNotEnabled()
         rule.onNodeWithText("Tankowanie").assertIsDisplayed()
         rule.photo("podglad-tankowanie")
@@ -82,6 +85,36 @@ class PreviewScreenTest : FormTest() {
         rule.photo("podglad-tankowanie-nie-do-pelna")
     }
 
+    @Test fun `pominięte tankowanie tłumaczy brak odległości i zużycia`() {
+        tank(60_000)
+        runBlocking { repo.save(lastRefuel().copy(missedPrevious = true)) }
+        open(lastRefuel().id)
+        shown("Przy obwodnicy", "Pominięto poprzednie tankowanie")
+        assertEquals("odległość, zużycie i cena kilometra", 3, rule.countText("–"))
+        rule.photo("podglad-tankowanie-pominiete")
+    }
+
+    @Test fun `bardzo duża czcionka na wąskim telefonie zmniejsza liczby zamiast je ucinać`() {
+        tank(60_000)
+        runBlocking { repo.save(lastRefuel().copy(amountGr = 123456)) }
+        open(lastRefuel().id, fontScale = 2f)
+        shown("Cena za kilometr")
+        rule.photo("podglad-tankowanie-ogromna-czcionka")
+        for (text in listOf("1234,56 zł", "6,9 l/100 km", "6,08 zł", "84320 km", "44,10 l", "0,42 zł")) {
+            val results = mutableListOf<TextLayoutResult>()
+            rule.onAllNodesWithText(text).fetchSemanticsNodes().forEach { it.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+            assertEquals("cała liczba się mieści: $text", List(results.size) { false }, results.map { it.hasVisualOverflow })
+        }
+    }
+
+    @Test fun `długi opis jedynej pozycji widać w całości`() {
+        val text = "Wymiana uszczelki pod głowicą i planowanie głowicy razem z nowymi śrubami i płynem"
+        val id = runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 4), null, listOf(ExpenseItem(BuiltInCategories.SERVICE, 180000, text)))) }
+        open(id)
+        val results = mutableListOf<TextLayoutResult>().also { list -> rule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(list) }
+        assertEquals(false, results.single().hasVisualOverflow)
+    }
+
     @Test fun `wydatek z kilku pozycji`() {
         val id = runBlocking {
             repo.save(Expense(0, 1, LocalDate.of(2026, 12, 3), 83790, listOf(
@@ -89,7 +122,7 @@ class PreviewScreenTest : FormTest() {
             ), "Auto Serwis", LocalTime.of(9, 15)))
         }
         val model = open(id)
-        shown("3 grudnia 2026, 9:15", "309,30 zł", "Auto Serwis", "83 790 km", "Serwis i naprawy", "Olej silnikowy", "214,30", "Filtr oleju", "35,00", "Robocizna", "60,00")
+        shown("3 grudnia 2026, 9:15", "309,30 zł", "83790 km", "Serwis i naprawy", "Olej silnikowy", "214,30", "Filtr oleju", "35,00", "Robocizna", "60,00")
         rule.photo("podglad-wydatek")
         rule.onNodeWithContentDescription("Starszy wpis").performClick()
         rule.waitUntil(5_000) { model.state.value.preview?.entry?.id != id }

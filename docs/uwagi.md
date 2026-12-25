@@ -42,6 +42,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 34 | Zapisany wpis bez aparatu i bez uwagi, że przebieg jest sprzed iluś kilometrów | Uwagi pojawiają się dopiero po zmianie przebiegu albo daty | od razu | ✅ 0.026 |
 | 35 | Dotknięcie wpisu w historii ma pokazać podgląd, edycję i usuwanie, a podgląd ma wyglądać inaczej niż dodawanie, z kanistrem pokazującym, ile było paliwa | Makiety 19–22, poprawione własnoręcznie: dotknięcie wpisu otwiera od razu podgląd z koszem i ołówkiem, bez przycisków w historii i na dole. Kanister pokazuje, jaką część baku zatankowano (litry przez pojemność baku z „Danych auta”) | 7 | ✅ 0.027 |
 | 36 | Wygoda na co dzień: klawiatura od razu, ostatnie kategorie, „Dodaj podobny”, lupa, skróty z ikony | Makiety zatwierdzone; czeka, aż wygląd będzie ustalony | 7 | ⬜ po ustaleniu wyglądu |
+| 37 | Dotknięcie podsumowania miesiąca albo roku w historii ma pokazać statystyki z tego okresu | Także nagłówek z bieżącym miesiącem i „cały rok”. Statystyki doliczają wtedy raty i zakup, żeby suma była taka sama jak w historii | od razu | ✅ 0.027 |
 
 ## Uwaga 10: kategorie
 

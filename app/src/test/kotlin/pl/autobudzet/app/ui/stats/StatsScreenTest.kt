@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,6 +34,7 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
+import pl.autobudzet.core.History
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Refuel
@@ -116,6 +118,14 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("71,00 zł").assertIsDisplayed()
         rule.onNodeWithText("Opony i koła").performScrollTo()
         rule.photo("statystyki-podkategorie")
+    }
+
+    @Test fun `otwarte z historii zaczynają się od jej okresu i mają tę samą sumę, razem z ratami`() {
+        runBlocking { repo.save(Expense(20, 1, LocalDate.of(2026, 11, 5), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500)))) }
+        fun from(month: YearMonth, wholeYear: Boolean) = StatsViewModel(SavedStateHandle(), repo, StatsStart(month, wholeYear)) { today }.state.await { it != null }!!
+        val november = History.build(entries(), BuiltInCategories.all).single { it.month == YearMonth.of(2026, 11) }
+        assertEquals(Triple("Listopad 2026", StatsMode.MONTH, november.totalGr), from(YearMonth.of(2026, 11), false).run { Triple(label, mode, stats.totalGr) })
+        assertEquals(Triple("2026", StatsMode.YEAR, entries().sumOf { it.amountGr }), from(YearMonth.of(2026, 12), true).run { Triple(label, mode, stats.totalGr) })
     }
 
     @Test fun `zakup auta jest osobno, a przełącznik go dolicza`() {

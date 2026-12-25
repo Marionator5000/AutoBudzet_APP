@@ -42,9 +42,10 @@ class EntryDetailsTest {
     fun `rata mówi, z czego się składa i ile zostało po niej`() {
         val rates = loan.due(LocalDate.of(2026, 12, 23), emptyList(), creating = true).entries.mapIndexed { i, it -> it.copy(id = i + 1L, odometerKm = if (i == 8) 82000 else if (i == 11) 84105 else null) }
         val paid = loan.copy(added = 12)
-        assertEquals(InstallmentDetails(86390, 38110, 5004650, 2105), rates[11].installmentDetails(rates.reversed(), paid))
+        assertEquals("przebieg liczy się od raty z września", InstallmentDetails(86390, 38110, 5004650, 2105, LocalDate.of(2026, 9, 10)), rates[11].installmentDetails(rates.reversed(), paid))
         assertEquals("ostatni znany przebieg jest sprzed kilku rat, a wcześniejszego nie ma", null, rates[8].installmentDetails(rates, paid).km)
-        assertEquals("bez rat w aplikacji zostaje sam podział", InstallmentDetails(86390, 38110, null, 2105), rates[11].installmentDetails(rates, null))
+        assertEquals("bez rat w aplikacji zostaje sam podział", InstallmentDetails(86390, 38110, null, 2105, LocalDate.of(2026, 9, 10)), rates[11].installmentDetails(rates, null))
+        assertEquals("rata tuż przed tą nie potrzebuje daty", 600 to null, rates[11].installmentDetails(rates.map { if (it.id == 11L) it.copy(odometerKm = 83505) else it }, paid).run { km to kmSince })
         val plain = Expense(20, 1, LocalDate.of(2026, 5, 1), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500, "5 z 60")))
         assertEquals("bez podziału", InstallmentDetails(null, null, null, null), plain.installmentDetails(listOf(plain), loan.copy(credit = null)))
     }

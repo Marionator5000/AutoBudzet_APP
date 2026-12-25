@@ -38,10 +38,14 @@ data class StatsUiState(
     val several: Boolean get() = cars.count { it.stats != null } > 1
 }
 
+/** Okres, od którego zaczynają się statystyki otwarte z podsumowania w historii: miesiąc albo cały jego rok. */
+data class StatsStart(val month: YearMonth, val wholeYear: Boolean)
+
 /** Wybrany okres przeżywa zamknięcie aplikacji przez system. */
 class StatsViewModel(
     private val saved: SavedStateHandle,
     private val repository: EntryRepository,
+    start: StatsStart? = null,
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
     /**
@@ -54,11 +58,12 @@ class StatsViewModel(
 
     private val selection = MutableStateFlow(
         Selection(
-            mode = saved.get<String>(MODE)?.let(StatsMode::valueOf) ?: StatsMode.YEAR,
-            month = saved.get<String>(MONTH)?.let(YearMonth::parse) ?: YearMonth.from(today()),
+            mode = saved.get<String>(MODE)?.let(StatsMode::valueOf) ?: if (start == null || start.wholeYear) StatsMode.YEAR else StatsMode.MONTH,
+            month = saved.get<String>(MONTH)?.let(YearMonth::parse) ?: start?.month ?: YearMonth.from(today()),
             from = saved.get<String>(FROM)?.let(LocalDate::parse),
             to = saved.get<String>(TO)?.let(LocalDate::parse),
-            withPurchase = saved.get<Boolean>(PURCHASE) ?: false,
+            // Historia liczy też raty i zakup, a po dotknięciu jej podsumowania suma ma być ta sama
+            withPurchase = saved.get<Boolean>(PURCHASE) ?: (start != null),
             picked = saved.get<LongArray>(CARS)?.toSet().orEmpty(),
             pickedAt = saved.get<Long>(CARS_AT),
         ),

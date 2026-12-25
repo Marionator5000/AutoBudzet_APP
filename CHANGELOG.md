@@ -7,6 +7,8 @@ Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wyd
 - Dotknięcie wpisu w historii otwiera podgląd zamiast formularza. U góry są kosz i ołówek, a strzałkami przejdziesz do sąsiednich wpisów.
 - Podgląd tankowania pokazuje cenę za litr, ilość paliwa, przebieg, odległość, zużycie, koszt i cenę za kilometr. Kanister mówi, jaką część baku zatankowano i czy do pełna. Potrzebuje pojemności baku z „Danych auta”.
 - Podgląd raty pokazuje, ile w niej kredytu i odsetek i ile zostało do spłaty, a podgląd wydatku jego pozycje.
+- Pod kanistrem jest nazwa stacji i przypomnienie, gdy pominięto poprzednie tankowanie. Wtedy odległości, zużycia i ceny za kilometr nie da się policzyć.
+- Dotknięcie podsumowania miesiąca albo roku w historii otwiera statystyki z tego okresu, z tą samą sumą.
 - W historii kwoty i kilometry w podsumowaniach miesięcy są bez odstępu w tysiącach.
 
 ## 0.026
