@@ -40,7 +40,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 32 | Obecny wygląd nie do końca pasuje; makiety poprawione własnoręcznie w dwóch turach | Krój Inter, marginesy 15, zaokrąglenia 10, jaśniejsze karty i pola, cieńsze obwódki, ciaśniejsza historia, niższy pasek zakładek, duże liczby bez odstępu, „Dodaj auto” w „Więcej” | 7 | ✅ 0.026, do oceny na telefonie |
 | 33 | Po poprawieniu liczby rat historia nadal pokazuje starą | Historia pokazuje obecną liczbę. „Zmień raty” pyta, czy to poprawiona pomyłka (odsetki w dodanych ratach liczą się od nowa), czy zmiana z banku (zostają) | od razu | ✅ 0.026 |
 | 34 | Zapisany wpis bez aparatu i bez uwagi, że przebieg jest sprzed iluś kilometrów | Uwagi pojawiają się dopiero po zmianie przebiegu albo daty | od razu | ✅ 0.026 |
-| 35 | Dotknięcie wpisu w historii ma pokazać podgląd, edycję i usuwanie, a podgląd ma wyglądać inaczej niż dodawanie, z kanistrem pokazującym, ile było paliwa | Makiety 19–22. Kanister wymaga pojemności baku z „Danych auta” i tankowania do pełna | 7 | 🔨 makiety do oceny |
+| 35 | Dotknięcie wpisu w historii ma pokazać podgląd, edycję i usuwanie, a podgląd ma wyglądać inaczej niż dodawanie, z kanistrem pokazującym, ile było paliwa | Makiety 19–22, poprawione własnoręcznie: dotknięcie wpisu otwiera od razu podgląd z koszem i ołówkiem, bez przycisków w historii i na dole. Kanister pokazuje, jaką część baku zatankowano (litry przez pojemność baku z „Danych auta”) | 7 | 🔨 makiety do oceny |
 | 36 | Wygoda na co dzień: klawiatura od razu, ostatnie kategorie, „Dodaj podobny”, lupa, skróty z ikony | Makiety zatwierdzone; czeka, aż wygląd będzie ustalony | 7 | ⬜ po ustaleniu wyglądu |
 
 ## Uwaga 10: kategorie
