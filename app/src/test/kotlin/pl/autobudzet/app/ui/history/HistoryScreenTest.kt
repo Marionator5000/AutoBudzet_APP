@@ -68,8 +68,8 @@ class HistoryScreenTest {
         rule.onNodeWithText("Grudzień 2026").assertIsDisplayed()
         rule.onNodeWithText("612,43 zł").assertIsDisplayed()
         rule.onNodeWithText("Listopad 2026").assertIsDisplayed()
-        rule.onNodeWithText("639 km  ·  cały rok 2 272,43 zł").assertIsDisplayed()
-        rule.onNodeWithText("522,40 zł  ·  1 192 km").assertIsDisplayed()
+        rule.onNodeWithText("639 km  ·  cały rok 2272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("522,40 zł  ·  1192 km").assertIsDisplayed()
         rule.onNodeWithText("Wydano 54% mniej niż w październiku").assertIsDisplayed()
         rule.photo("historia")
     }
@@ -129,7 +129,7 @@ class HistoryScreenTest {
     @Test fun `zakończony rok ma kartę nad swoim ostatnim miesiącem`() {
         open(twoYears, LocalDate.of(2026, 1, 28))
         rule.onNodeWithText("Rok 2025").assertIsDisplayed()
-        rule.onNodeWithText("2 272,43 zł  ·  1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("2272,43 zł  ·  1831 km").assertIsDisplayed()
         rule.onNodeWithText("Grudzień 2025").assertIsDisplayed()
         assertEquals("styczeń to na razie cały rok, więc nie powtarza sumy", 0, rule.onAllNodesWithText("cały rok", substring = true).fetchSemanticsNodes().size)
         rule.photo("historia-rok")

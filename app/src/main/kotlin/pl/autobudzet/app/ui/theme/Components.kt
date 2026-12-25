@@ -26,11 +26,13 @@ import androidx.compose.ui.unit.sp
 /** Odstęp między tysiącami; w dużych liczbach tylko by je rozrywał. */
 private val thousands = Regex("(?<=\\d)[ \u00A0](?=\\d{3})")
 
+fun tight(text: String): String = text.replace(thousands, "")
+
 /** Największa liczba na ekranie, pisana bez odstępu w tysiącach; gdy się nie mieści w wierszu, jest pisana mniejszą czcionką. */
 @Composable
 fun BigNumber(text: String, modifier: Modifier = Modifier, size: Int = 58, color: Color = App.colors.ink) {
     Text(
-        text.replace(thousands, ""), modifier, color = color, autoSize = TextAutoSize.StepBased((size / 2).sp, size.sp, 1.sp), lineHeight = 1.05.em,
+        tight(text), modifier, color = color, autoSize = TextAutoSize.StepBased((size / 2).sp, size.sp, 1.sp), lineHeight = 1.05.em,
         letterSpacing = (-0.03).em, fontWeight = FontWeight.Normal, maxLines = 1, softWrap = false,
     )
 }

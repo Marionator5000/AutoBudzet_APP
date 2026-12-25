@@ -34,11 +34,7 @@ class DataFlowTest : FlowTest() {
         tap("Historia")
         waitFor("240,00")
         rule.waitUntil(5_000) { rule.countText("Wpisy nie mają jeszcze kopii") == 0 }
-        tap("240,00")
-        waitFor("80100")
-        tap("Usuń")
-        waitFor("Usunąć ten wpis?")
-        rule.onAllNodesWithText("Usuń")[1].performClick()
+        delete("240,00")
         waitFor("0,00 zł")
         tap("Więcej")
         waitFor("Odtwórz")
@@ -128,11 +124,7 @@ class DataFlowTest : FlowTest() {
 
         tap("Historia")
         waitFor("240,00")
-        tap("240,00")
-        waitFor("Usuń")
-        tap("Usuń")
-        waitFor("Usunąć ten wpis?")
-        rule.onAllNodesWithText("Usuń")[1].performClick()
+        delete("240,00")
         waitFor("0,00 zł")
 
         tap("Więcej")

@@ -139,7 +139,12 @@ class PurchaseFlowTest : FlowTest() {
         waitFor("Kredyt spłacony")
         tap("Historia")
         waitFor("Spłata kredytu")
-        tap("Spłata kredytu")
+        open("Spłata kredytu")
+        waitFor("Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić.")
+        waitFor("Po tej wpłacie zostało")
+        rule.photo("podglad-splata")
+        icon("Popraw").performClick()
+        waitFor("Zapisz")
         waitFor("Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić.")
     }
 
@@ -148,7 +153,7 @@ class PurchaseFlowTest : FlowTest() {
         val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1), rateNano(6000000, 124500, 60)!!)
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
         waitFor("Rata 13 z 60")
-        tap("Rata 13 z 60")
+        edit("Rata 13 z 60")
         waitFor("374,63 zł")
         waitFor("870,37 zł")
         rule.photo("rata-podzial")
@@ -159,6 +164,9 @@ class PurchaseFlowTest : FlowTest() {
         type("W tym odsetki, zł", "370")
         waitFor("875,00 zł")
         tap("Zapisz")
+        waitForIcon("Popraw")
+        waitFor("370,00 zł")
+        icon("Wróć").performClick()
         waitForPlus()
         val last = entries().maxBy { it.date } as Expense
         assertEquals(listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 87500, "13 z 60"), ExpenseItem(BuiltInCategories.INTEREST, 37000)), last.items)
@@ -187,7 +195,7 @@ class PurchaseFlowTest : FlowTest() {
         val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1))
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
         waitFor("Rata 13 z 60")
-        tap("Rata 13 z 60")
+        edit("Rata 13 z 60")
         waitFor("374,63 zł")
         assertEquals("dopóki kwota jest ta sama, nie ma o co pytać", 0, rule.countText("Od teraz taka rata co miesiąc"))
         rule.onNodeWithContentDescription("Kwota, zł").performTextClearance()
@@ -196,6 +204,9 @@ class PurchaseFlowTest : FlowTest() {
         waitFor("47 rat, do ${Dates.full(YearMonth.from(today).plusMonths(47).atDay(1))}")
         rule.photo("rata-zmiana")
         tap("Zapisz")
+        waitForIcon("Popraw")
+        waitFor("1210,00 zł")
+        icon("Wróć").performClick()
         waitForPlus()
         val last = entries().maxBy { it.date } as Expense
         assertEquals(121000L to 2, last.amountGr to last.items.size)

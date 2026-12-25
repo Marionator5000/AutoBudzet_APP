@@ -45,6 +45,7 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
@@ -85,8 +86,8 @@ fun HistoryScreen(
                         BigNumber("${Numbers.money(state.current.totalGr)} zł")
                         val year = state.currentYear?.takeIf { it.totalGr != state.current.totalGr }
                         val lines = listOfNotNull(
-                            state.current.km?.let { "${Numbers.km(it)} km" },
-                            year?.let { "cały rok ${Numbers.money(it.totalGr)} zł" },
+                            state.current.km?.let { "${tight(Numbers.km(it))} km" },
+                            year?.let { "cały rok ${tight(Numbers.money(it.totalGr))} zł" },
                         )
                         if (lines.isNotEmpty()) Text(lines.joinToString("  ·  "), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
                     }
@@ -134,8 +135,8 @@ private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: Strin
         }
         Column(Modifier.weight(1f).background(back, AppShape).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Text(title, color = faint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            val distance = km?.let { "  ·  ${Numbers.km(it)} km" }.orEmpty()
-            Text("${Numbers.money(totalGr)} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = if (strong) 27.sp else 24.sp)
+            val distance = km?.let { "  ·  ${tight(Numbers.km(it))} km" }.orEmpty()
+            Text("${tight(Numbers.money(totalGr))} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = if (strong) 27.sp else 24.sp)
             if (comparison != null) Text("Wydano $comparison", color = faint, fontSize = 14.sp, lineHeight = 18.sp)
         }
     }

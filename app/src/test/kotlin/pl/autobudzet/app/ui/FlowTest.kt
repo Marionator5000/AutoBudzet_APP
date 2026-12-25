@@ -59,6 +59,34 @@ abstract class FlowTest {
     protected fun waitForPlus() =
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Dodaj wpis").fetchSemanticsNodes().isNotEmpty() }
 
+    protected fun icon(label: String) = rule.onNodeWithContentDescription(label)
+    protected fun waitForIcon(label: String) = rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Podgląd wpisu z historii. */
+    protected fun open(text: String) {
+        tap(text)
+        waitForIcon("Popraw")
+    }
+
+    /** Od wpisu w historii do formularza. */
+    protected fun edit(text: String) {
+        open(text)
+        editOpened()
+    }
+
+    /** „Zapisz” widać od razu, a pola dopiero, gdy formularz się wczyta. */
+    protected fun editOpened() {
+        icon("Popraw").performClick()
+        waitForIcon("Data")
+    }
+
+    protected fun delete(text: String) {
+        open(text)
+        icon("Usuń").performClick()
+        waitFor("Usunąć ten wpis?")
+        tap("Usuń")
+    }
+
     protected fun add(what: String) {
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
         waitFor("Pozostałe")

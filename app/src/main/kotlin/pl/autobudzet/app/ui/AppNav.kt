@@ -37,6 +37,8 @@ import pl.autobudzet.app.ui.entry.EntryKind
 import pl.autobudzet.app.ui.entry.EntryScreen
 import pl.autobudzet.app.ui.entry.ExpenseViewModel
 import pl.autobudzet.app.ui.entry.PickerViewModel
+import pl.autobudzet.app.ui.entry.PreviewScreen
+import pl.autobudzet.app.ui.entry.PreviewViewModel
 import pl.autobudzet.app.ui.entry.RefuelViewModel
 import pl.autobudzet.app.ui.history.HistoryScreen
 import pl.autobudzet.app.ui.history.HistoryViewModel
@@ -111,6 +113,9 @@ import pl.autobudzet.core.Refuel
 
 /** [id] równe 0 to nowy wpis. */
 @Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null)
+
+/** Zapisany wpis do obejrzenia. */
+@Serializable internal data class PreviewRoute(val id: Long)
 
 /** Wybór kategorii przed nowym wydatkiem; [open] to kategoria rozwinięta od razu. */
 @Serializable internal data class CategoryRoute(val open: Long? = null)
@@ -196,7 +201,7 @@ fun AppNav(app: AutoBudzetApp) {
                     // Zaraz po zmianie auta może tu jeszcze być historia poprzedniego
                     state?.takeIf { it.carId == cars.selected },
                     actions,
-                    onOpen = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
+                    onOpen = { nav.navigate(PreviewRoute(it.id)) { launchSingleTop = true } },
                     onReview = { nav.navigate(ReviewRoute) { launchSingleTop = true } },
                     deleted = deleted, onUndo = app.trash::undo, onUndoExpired = app.trash::forget,
                     banner = {
@@ -220,6 +225,16 @@ fun AppNav(app: AutoBudzetApp) {
                 onBack = { nav.popBackStack() }, startOpen = entry.toRoute<CategoryRoute>().open,
             )
         }
+        composable<PreviewRoute> { entry ->
+            val model = viewModel { PreviewViewModel(createSavedStateHandle(), app.repository, entry.toRoute<PreviewRoute>().id) }
+            val state by model.state.collectAsStateWithLifecycle()
+            // Podgląd znika raz, nawet gdy wpis zniknie w tej samej chwili, w której ktoś dotknie „Wróć”
+            fun leave() { nav.popBackStack<PreviewRoute>(inclusive = true) }
+            PreviewScreen(
+                state, onBack = ::leave, onShow = model::show, onEdit = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
+                onDelete = { app.trash.delete(it); leave() }, onTank = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } },
+            )
+        }
         composable<EntryRoute> { entry ->
             val route = entry.toRoute<EntryRoute>()
             val id = route.id.takeIf { it != 0L }
@@ -231,7 +246,8 @@ fun AppNav(app: AutoBudzetApp) {
                     EntryKind.EXPENSE -> viewModel { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
                 },
                 app.camera, onLeave = { nav.popBackStack() },
-                onDelete = id?.let { { app.trash.delete(it); nav.popBackStack() } },
+                // Po usunięciu nie ma już czego podglądać, więc razem z formularzem znika też podgląd
+                onDelete = id?.let { { app.trash.delete(it); if (!nav.popBackStack<PreviewRoute>(inclusive = true)) nav.popBackStack() } },
             )
         }
         composable<StatsRoute> {

@@ -133,6 +133,9 @@ private fun LastingRow(lasting: Boolean, plan: InstallmentPlan, change: Installm
     CheckRow(if (change.following > 0) "Następne raty też takie" else "Od teraz taka rata co miesiąc", lasting, onChange, detail = detail)
 }
 
+/** Przy spłacie całości, w formularzu i w podglądzie. */
+const val PAID_OFF_NOTE = "Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić."
+
 /** Rata podzielona na kredyt i odsetki. */
 @Composable
 private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInput) {
@@ -151,7 +154,7 @@ private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInp
         }
     }
     FieldNote(
-        if (early) "Kredyt jest spłacony, więc raty nie dochodzą. Po usunięciu tego wpisu zaczną znowu dochodzić." else "Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.",
+        if (early) PAID_OFF_NOTE else "Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.",
         warning = null,
     )
 }

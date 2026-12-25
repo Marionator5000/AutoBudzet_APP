@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.027
+
+- Dotknięcie wpisu w historii otwiera podgląd zamiast formularza. U góry są kosz i ołówek, a strzałkami przejdziesz do sąsiednich wpisów.
+- Podgląd tankowania pokazuje cenę za litr, ilość paliwa, przebieg, odległość, zużycie, koszt i cenę za kilometr. Kanister mówi, jaką część baku zatankowano i czy do pełna. Potrzebuje pojemności baku z „Danych auta”.
+- Podgląd raty pokazuje, ile w niej kredytu i odsetek i ile zostało do spłaty, a podgląd wydatku jego pozycje.
+- W historii kwoty i kilometry w podsumowaniach miesięcy są bez odstępu w tysiącach.
+
 ## 0.026
 
 - Nowy wygląd według Twoich makiet: krój pisma Inter, węższe marginesy, ciaśniejsza historia, jaśniejsze karty i pola, mniejsze zaokrąglenia, cieńsze obwódki i niższy pasek zakładek. Duże liczby są bez odstępu w tysiącach.

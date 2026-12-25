@@ -3,12 +3,15 @@ package pl.autobudzet.app.ui
 import android.Manifest
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
@@ -35,12 +38,13 @@ class AppFlowTest : FlowTest() {
         waitFor("450,00 zł")
         rule.onNodeWithText("7,0\u00A0l/100\u00A0km", substring = true).assertIsDisplayed()
 
-        tap("210,00")
-        waitFor("80600")
-        rule.onNodeWithContentDescription("Przebieg, km").assertTextContains("80600")
-        tap("Usuń")
+        open("210,00")
+        waitFor("500 km")
+        waitFor("7,0 l/100 km")
+        rule.photo("podglad-bez-baku")
+        icon("Usuń").performClick()
         waitFor("Usunąć ten wpis?")
-        rule.onAllNodesWithText("Usuń")[1].performClick()
+        tap("Usuń")
         waitFor("240,00 zł")
         rule.onNodeWithText("Wpis usunięty").assertIsDisplayed()
         tap("Cofnij")
@@ -199,15 +203,53 @@ class AppFlowTest : FlowTest() {
         waitFor("0,00 zł")
     }
 
+    @Test fun `podgląd - strzałki, poprawka i usunięcie z formularza wracają tam, gdzie trzeba`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        addRefuel("80600", "210")
+        waitFor("450,00 zł")
+        open("210,00")
+        icon("Nowszy wpis").assertIsNotEnabled()
+        icon("Starszy wpis").performClick()
+        waitFor("240,00 zł")
+        icon("Starszy wpis").assertIsNotEnabled()
+        editOpened()
+        rule.onNodeWithContentDescription("Kwota, zł").performTextClearance()
+        type("Kwota, zł (policzone)", "246")
+        waitFor("Cena razy litry daje 240,00 zł. Zapiszę kwotę, którą wpisano.")
+        tap("Zapisz")
+        // Po zapisaniu widać poprawiony wpis, a nie ten, od którego zaczęto
+        waitFor("246,00 zł")
+        editOpened()
+        tap("Usuń")
+        waitFor("Usunąć ten wpis?")
+        rule.onAllNodesWithText("Usuń")[1].performClick()
+        waitFor("Wpis usunięty")
+        waitFor("210,00 zł")
+        tap("Cofnij")
+        waitFor("456,00 zł")
+    }
+
+    @Test fun `podgląd bez pojemności baku prowadzi do danych auta`() {
+        setUpCar()
+        addRefuel("80100", "240")
+        waitFor("240,00")
+        open("240,00")
+        rule.onNodeWithText("Uzupełnij dane auta").performScrollTo().performClick()
+        waitFor("Dane auta")
+        rule.onNodeWithContentDescription("Pojemność baku, l").performScrollTo()
+        type("Pojemność baku, l", "50")
+        tap("Zapisz")
+        waitFor("80%")
+        waitFor("40,00 l z 50 l baku")
+        rule.photo("podglad-tankowanie-przeplyw")
+    }
+
     @Test fun `cofnięcie usunięcia znika po przejściu na inny ekran`() {
         setUpCar()
         addRefuel("80100", "240")
         waitFor("240,00")
-        tap("240,00")
-        waitFor("80100")
-        tap("Usuń")
-        waitFor("Usunąć ten wpis?")
-        rule.onAllNodesWithText("Usuń")[1].performClick()
+        delete("240,00")
         waitFor("Wpis usunięty")
         tap("Więcej")
         waitFor("Kategorie")

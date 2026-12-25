@@ -15,6 +15,9 @@ object Dates {
     private val locative = listOf(
         "styczniu", "lutym", "marcu", "kwietniu", "maju", "czerwcu", "lipcu", "sierpniu", "wrześniu", "październiku", "listopadzie", "grudniu",
     )
+    private val genitive = listOf(
+        "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia",
+    )
     private val short = DateTimeFormatter.ofPattern("dd.MM")
     private val full = DateTimeFormatter.ofPattern("d.MM.yyyy")
     private val time = DateTimeFormatter.ofPattern("H:mm")
@@ -29,6 +32,9 @@ object Dates {
 
     /** „21 gru” */
     fun day(date: LocalDate): String = "${date.dayOfMonth} ${monthShort(YearMonth.from(date))}"
+
+    /** „21 grudnia 2026” */
+    fun long(date: LocalDate): String = "${date.dayOfMonth} ${genitive[date.monthValue - 1]} ${date.year}"
 
     fun short(date: LocalDate): String = date.format(short)
 
