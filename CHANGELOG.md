@@ -2,6 +2,15 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.026
+
+- Nowy wygląd według Twoich makiet: krój pisma Inter, węższe marginesy, ciaśniejsza historia, jaśniejsze karty i pola, mniejsze zaokrąglenia, cieńsze obwódki i niższy pasek zakładek. Duże liczby są bez odstępu w tysiącach.
+- „Dodaj auto” jest teraz w „Więcej”, a na liście aut pod górnym paskiem zostają same auta.
+- Poprawka: po zmianie liczby rat historia pokazuje nową, a nie starą.
+- „Zmień raty” pyta teraz, skąd inna liczba rat. Gdy to poprawiona pomyłka, odsetki w dodanych już ratach liczą się od nowa. Gdy zmienił ją bank, zostają takie, jakie są.
+- Wpis otwarty z historii nie ma już przycisku aparatu ani uwag o przebiegu. Uwaga pojawi się dopiero, gdy zmienisz w nim przebieg albo datę na podejrzane.
+- Pole, w którym piszesz, ma czerwoną ramkę.
+
 ## 0.025
 
 - Przeprowadzka: ta wersja instaluje się obok dotychczasowej aplikacji, a nie na niej. W starej nie dotykaj „Zaktualizuj”, tylko pobierz nową przez przeglądarkę. Starą usuń dopiero, gdy historia będzie w nowej.

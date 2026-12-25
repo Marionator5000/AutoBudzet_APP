@@ -33,6 +33,7 @@ import java.time.ZoneId
 import pl.autobudzet.app.crash.Crash
 import pl.autobudzet.app.crash.CrashLog
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.Dates
 
@@ -54,7 +55,7 @@ fun CrashScreen(crashes: CrashLog, onBack: () -> Unit) {
     LaunchedEffect(Unit) { crashes.markSeen() }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Opis błędów", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN), Arrangement.spacedBy(14.dp)) {
             Text(
                 "Skopiuj opis i wklej go w rozmowie, w której powstaje aplikacja. Nic nie wysyła się samo. " +
                     "To zapis techniczny, ale przejrzyj go wcześniej, bo może zawierać fragment tego, co wpisano.",

@@ -84,7 +84,7 @@ class RemindersScreenTest {
     @Test fun `bez tempa i bez odczytów nie zgaduje dni`() {
         open(listOf(reminder("Rozrząd", null, 90000)), Mileage(84390, null))
         rule.onNodeWithText("Ostatni przebieg: 84 390 km").assertIsDisplayed()
-        rule.onNodeWithText("za 5 610 km").assertIsDisplayed()
+        rule.onNodeWithText("za 5610 km").assertIsDisplayed()
     }
 
     @Test fun `bez żadnego odczytu`() {

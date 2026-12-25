@@ -45,7 +45,7 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
     }
     Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp)) {
         Text("Spalanie, l/100 km", color = App.colors.secondary, fontSize = 14.sp)
-        Text(state.consumption, color = App.colors.accentInk, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.03).em, fontWeight = FontWeight.Light)
+        Text(state.consumption, color = App.colors.accentInk, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.03).em, fontWeight = FontWeight.Normal)
     }
 }
 

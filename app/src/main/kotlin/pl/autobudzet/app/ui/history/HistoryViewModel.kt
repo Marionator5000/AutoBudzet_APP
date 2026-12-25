@@ -29,7 +29,7 @@ class HistoryViewModel(
         val (car, entries) = current ?: return@combine null
         val backup = settings.of(car.uid)
         val hasData = Snapshot(car, categories, entries, reminders, loan).hasData
-        historyState(entries, categories, today())
+        historyState(entries, categories, today(), loan)
             .copy(
                 carId = car.id,
                 notice = BackupPolicy.notice(hasData, backup.lastBackupAt, backup.dirtySince, now()),

@@ -6,10 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -49,14 +51,14 @@ class PurchaseScreenTest : FormTest() {
 
     @Test fun `ekran jak na makiecie`() {
         open()
-        listOf("39 940,00 zł", "1 245,00 zł", "10. dnia miesiąca, następna 10.01.2027", "12 z 60 rat, zostało 59 760,00 zł", "Wpłata własna", "3.12.2025", "25 000,00")
+        listOf("39940,00 zł", "1245,00 zł", "10. dnia miesiąca, następna 10.01.2027", "12 z 60 rat, zostało 59 760,00 zł", "Wpłata własna", "3.12.2025", "25 000,00")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("zakup-makieta")
     }
 
     @Test fun `kredyt i odsetki jak na makiecie`() {
         open(divided, bought = bought)
-        listOf("39 940,00 zł", "12 z 60 zapłaconych, następna 10.01.2027", "9 953,50 zł", "4 986,50 zł", "Do spłaty zostało 50 046,50 zł kredytu", "Nadpłać", "Spłać całość", "Harmonogram rat", "Zmień raty", "Zakończ")
+        listOf("39940,00 zł", "12 z 60 zapłaconych, następna 10.01.2027", "9 953,50 zł", "4 986,50 zł", "Do spłaty zostało 50 046,50 zł kredytu", "Nadpłać", "Spłać całość", "Harmonogram rat", "Zmień raty", "Zakończ")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.onNodeWithText("3.12.2025, 29,4% ceny").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Zapłacono do tej pory").performScrollTo()
@@ -115,8 +117,20 @@ class PurchaseScreenTest : FormTest() {
         val model = LoanViewModel(SavedStateHandle(), repo) { today }.also { it.state.await { s -> s.ready } }
         model.change { it.copy(amount = "1245,00", date = "2026-01-10", count = "60") }
         rule.show { LoanScreen(model, today) {} }
-        rule.onNodeWithText("74 700,00").assertIsDisplayed()
+        rule.onNodeWithText("74700,00").assertIsDisplayed()
         rule.onNodeWithText("10.12.2030").assertIsDisplayed()
         rule.photo("raty")
+    }
+
+    @Test fun `zmieniona liczba rat pyta, czy to pomyłka`() {
+        runBlocking { repo.save(divided.copy(added = 0), today) }
+        val model = LoanViewModel(SavedStateHandle(), repo) { today }.also { it.state.await { s -> s.ready } }
+        model.change { it.copy(count = "72") }
+        rule.show { LoanScreen(model, today) {} }
+        rule.onNodeWithText("Skąd inna liczba rat?").assertIsDisplayed()
+        rule.photo("raty-pomylka")
+        rule.onNodeWithText("Zmienił ją bank albo nadpłata").performClick()
+        rule.waitUntil { !model.state.value.corrects }
+        rule.onNodeWithText("Dodane już raty (12) zostają bez zmian.").performScrollTo().assertIsDisplayed()
     }
 }

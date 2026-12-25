@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
@@ -141,7 +142,7 @@ fun ImportScreen(model: ImportViewModel, onBack: () -> Unit, onDone: () -> Unit)
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Wczytaj z pliku CSV", onBack)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp), Arrangement.spacedBy(14.dp),
         ) {
             when (val now = state) {
                 ImportState.Choose -> {

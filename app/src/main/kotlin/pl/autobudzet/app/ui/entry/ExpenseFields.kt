@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +31,9 @@ import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.purchase.SplitRow
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.CheckRow
@@ -103,13 +104,13 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
     FieldBox("W tym odsetki, zł", form.items[1].amount, on::setInterest, keyboard = KeyboardType.Decimal, computed = plan?.interestGr?.let(Numbers::money), last = true)
     val gr = Numbers.parse(form.whole, 2) ?: return
     val interest = plan?.interestGr ?: return
-    Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
         SplitRow("Kredyt", gr - interest, creditColor)
         SplitRow("Odsetki", interest, App.colors.accent)
         SplitBar(gr - interest, interest)
     }
     plan.leftGr?.let { left ->
-        Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(5.dp)) {
             Text("Po tej racie zostanie", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             BigNumber("${Numbers.money(left)} zł", size = 32)
             plan.lastDate?.let { Text("${plural(plan.remaining, "rata", "raty", "rat")}, do ${Dates.full(it)}", color = App.colors.secondary, fontSize = 15.sp) }
@@ -120,12 +121,14 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
 
 @Composable
 private fun LastingRow(lasting: Boolean, plan: InstallmentPlan, change: InstallmentChange, onChange: (Boolean) -> Unit) {
-    val before = Numbers.money(plan.beforeGr)
+    // Twarda spacja, żeby kwota nie łamała się w połowie
+    fun zl(gr: Long) = "${Numbers.money(gr)} zł".replace(' ', '\u00a0')
+    val before = zl(plan.beforeGr)
     val detail = when {
-        !lasting -> "Zmieni się tylko ta rata." + if (plan.nextDate != null) " Następna, ${Dates.full(plan.nextDate)}, będzie za ${Numbers.money(plan.nextGr)} zł." else ""
-        change.following > 0 -> "Zmienią się też późniejsze raty z historii: ${change.following}. Dotąd $before zł."
-        plan.nextDate != null -> "Dotąd $before zł. Następna, ${Dates.full(plan.nextDate)}, będzie za ${Numbers.money(plan.nextGr)} zł."
-        else -> "Dotąd $before zł."
+        !lasting -> "Zmieni się tylko ta rata." + if (plan.nextDate != null) " Następna, ${Dates.full(plan.nextDate)}, będzie za ${zl(plan.nextGr)}." else ""
+        change.following > 0 -> "Zmienią się też późniejsze raty z historii: ${change.following}. Dotąd $before."
+        plan.nextDate != null -> "Dotąd $before. Następna, ${Dates.full(plan.nextDate)}, będzie za ${zl(plan.nextGr)}."
+        else -> "Dotąd $before."
     }
     CheckRow(if (change.following > 0) "Następne raty też takie" else "Od teraz taka rata co miesiąc", lasting, onChange, detail = detail)
 }
@@ -141,7 +144,7 @@ private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInp
     val creditGr = credit.amountGr
     if (creditGr != null) {
         val interestGr = interest.amountGr ?: 0
-        Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
             SplitRow("Kredyt", creditGr, creditColor)
             SplitRow("Odsetki", interestGr, App.colors.accent)
             SplitBar(creditGr, interestGr)
@@ -201,7 +204,7 @@ fun SuggestionCard(suggestion: Suggestion, onPick: () -> Unit) {
 private fun CategoryCard(category: Category, text: String?, action: String?, picked: Boolean, onClick: () -> Unit) {
     val look = CategoryLook.of(category.parentId ?: category.id)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (picked) look.back else App.colors.surface).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(AppShape).background(if (picked) look.back else App.colors.card).clickable(onClick = onClick)
             .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {

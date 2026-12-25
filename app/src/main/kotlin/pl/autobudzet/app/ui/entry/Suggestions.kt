@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
 
 /** Ostatnio używane wartości; znikają, gdy pole jest już wypełnione czymś innym. */
 @Composable
@@ -32,8 +32,8 @@ fun Suggestions(values: List<String>, typed: String, onPick: (String) -> Unit) {
 @Composable
 fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, color: Color = App.colors.surface, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) App.colors.ink else color)
-            .then(modifier).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        Modifier.clip(AppShape).background(if (selected) App.colors.ink else color)
+            .then(modifier).clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 18.dp),
         Alignment.Center,
     ) {
         Text(text, color = if (selected) App.colors.background else App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)

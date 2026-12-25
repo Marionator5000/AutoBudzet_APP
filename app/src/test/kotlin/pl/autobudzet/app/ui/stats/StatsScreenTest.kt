@@ -90,10 +90,10 @@ class StatsScreenTest : FormTest() {
 
     @Test fun `pokazuje liczby i cztery wykresy`() {
         open(model())
-        rule.onNodeWithText("2 272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("6,9").assertIsDisplayed()
         rule.onNodeWithText("1,24").assertIsDisplayed()
-        rule.onNodeWithText("1 831").assertIsDisplayed()
+        rule.onNodeWithText("1831").assertIsDisplayed()
         rule.onNodeWithContentDescription("Następny okres").assertIsNotEnabled()
         rule.photo("statystyki")
         rule.onNodeWithContentDescription("Spalanie: 3 pomiary, od 6,8 do 7,1, ostatni 6,9").performScrollTo().assertIsDisplayed()
@@ -121,13 +121,13 @@ class StatsScreenTest : FormTest() {
     @Test fun `zakup auta jest osobno, a przełącznik go dolicza`() {
         runBlocking { repo.save(Expense(20, 1, LocalDate.of(2026, 12, 5), null, listOf(ExpenseItem(2002, 2000000)))) }
         open(model())
-        rule.onNodeWithText("2 272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("1 831 km").assertIsDisplayed()
         rule.onNodeWithText("1,24").assertIsDisplayed()
         rule.onNodeWithText("12,16").assertIsDisplayed()
         rule.photo("statystyki-zakup")
         rule.onNodeWithText("Licz też zakup auta").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("22 272,43 zł").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("22272,43 zł").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("1,24").assertIsDisplayed()
     }
 
@@ -238,7 +238,7 @@ class StatsScreenTest : FormTest() {
         open(model)
         rule.onNodeWithText("Drugie auto").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("2 auta razem").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("3 037,23 zł").assertIsDisplayed()
+        rule.onNodeWithText("3037,23 zł").assertIsDisplayed()
         rule.onNodeWithText("6,9 l/100 km · 1,24 zł/km · 1 831 km").assertIsDisplayed()
         rule.onNodeWithText("Koszty miesięczne, zł").performScrollTo()
         rule.photo("statystyki-dwa-auta")

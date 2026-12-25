@@ -145,7 +145,7 @@ class NewCarViewModelTest : FormTest() {
         val model = model().fill()
         rule.show { NewCarScreen(model, today, {}) {} }
         listOf(
-            "29,4", "60 000,00 zł", "Cena minus wkład własny", "Popraw", "Od zakupu minęło już 12 rat. Pokażę je na następnym ekranie do sprawdzenia.", "Dalej: sprawdź raty",
+            "29,4", "60000,00 zł", "Cena minus wkład własny", "Popraw", "Od zakupu minęło już 12 rat. Pokażę je na następnym ekranie do sprawdzenia.", "Dalej: sprawdź raty",
         ).forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("auto-krok-3")
     }
@@ -157,7 +157,7 @@ class NewCarViewModelTest : FormTest() {
         rule.photo("auto-krok-3-duza-czcionka")
         rule.onNodeWithText("Popraw").performClick()
         rule.onNodeWithContentDescription("Kwota kredytu, zł").performScrollTo().performTextInput("61200")
-        rule.waitUntil { rule.countText("61 200,00 zł") == 1 }
+        rule.waitUntil { rule.countText("61200,00 zł") == 1 }
         rule.onNodeWithText("Kwota podana przez Ciebie").assertExists()
     }
 

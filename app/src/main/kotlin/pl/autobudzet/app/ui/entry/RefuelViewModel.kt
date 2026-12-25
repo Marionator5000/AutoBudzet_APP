@@ -149,6 +149,8 @@ class RefuelViewModel(
     private fun describe(form: RefuelForm, entries: List<Entry>, car: Car, stations: List<String>, saving: EntrySaveState): RefuelUiState {
         val date = LocalDate.parse(form.date)
         val km = OdometerInput.parse(form.odometer)
+        // Zapisany wpis pokazuje się bez podpowiedzi, dopóki nikt go nie poprawia
+        val kept = entryId != null && isAsBefore(form) { it.odometer to it.date }
         val draft = form.toRefuel(entryId ?: DRAFT_ID, car)
         val consumption = draft?.let { refuel ->
             Consumption.segments(entries.filter { it.id != entryId } + refuel, refuel.fuel).find { it.endEntryId == refuel.id }
@@ -158,11 +160,11 @@ class RefuelViewModel(
             ready = true,
             isNew = entryId == null,
             changed = isChanged(form),
-            odometerHint = OdometerInput.hint(km, date, entryId, entries, car),
-            odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
+            odometerHint = if (kept) null else OdometerInput.hint(km, date, entryId, entries, car),
+            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { entryId == null || it.suspicious },
             consumption = consumption?.let { Numbers.consumption(it.mlPer100Km) } ?: "–",
             computed = form.completed().run { computed?.let { Computed(it, text(it)) } },
-            amountNote = amountNote(form),
+            amountNote = if (entryId != null && !isChanged(form)) null else amountNote(form),
             problem = problem(form),
             stations = stations,
             lastKm = OdometerInput.last(date, entryId, entries, car),

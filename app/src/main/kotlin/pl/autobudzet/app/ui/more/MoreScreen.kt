@@ -39,6 +39,7 @@ import pl.autobudzet.app.ui.purchase.PurchaseUiState
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.app.update.UpdateState
@@ -54,6 +55,7 @@ fun MoreScreen(
     onRestore: () -> Unit,
     actions: TabActions,
     onCarData: () -> Unit,
+    onAddCar: () -> Unit,
     purchase: PurchaseUiState?,
     onPurchase: () -> Unit,
     onCategories: () -> Unit,
@@ -66,10 +68,11 @@ fun MoreScreen(
     val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(export::save) }
     var csvOpen by rememberSaveable { mutableStateOf(false) }
     TabScaffold(AppTab.MORE, actions) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = MARGIN, bottom = PLUS_SPACE)) {
             UpdateBanner(updates, Modifier.padding(bottom = 12.dp))
             BackupCard(backup, onRestore)
             MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", onCarData)
+            MoreRow(AppIcons.Plus, BuiltInCategories.FUEL, "Dodaj auto", "Następne auto obok obecnego", onAddCar)
             MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(purchase), onPurchase)
             MoreRow(AppIcons.Tag, BuiltInCategories.ROADS, "Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)
@@ -106,13 +109,13 @@ private fun loanText(purchase: PurchaseUiState?): String {
 @Composable
 private fun MoreRow(icon: ImageVector, color: Long, title: String, text: String, onClick: () -> Unit, open: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp).padding(vertical = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         RoundIcon(icon, CategoryLook.of(color), 42.dp)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(title, color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
         }
         Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 90f else 0f), App.colors.secondary)
     }
@@ -122,7 +125,7 @@ private fun MoreRow(icon: ImageVector, color: Long, title: String, text: String,
 /** Nagłówek ekranu otwieranego z „Więcej”. */
 @Composable
 fun ScreenTitle(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 12.dp, end = MARGIN, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onBack) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
         Text(title, color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
     }

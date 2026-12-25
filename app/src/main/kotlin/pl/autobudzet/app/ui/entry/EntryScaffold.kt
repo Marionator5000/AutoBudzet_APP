@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 
@@ -63,26 +65,26 @@ fun FormScaffold(
     val leave = { if (changed) asking = true else onBack() }
     BackHandler(enabled = changed) { asking = true }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 12.dp, end = MARGIN), verticalAlignment = Alignment.CenterVertically) {
             IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
             Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
-            if (onDelete != null) TextButton(onDelete) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            if (onDelete != null) TextButton(onDelete, contentPadding = PaddingValues(start = 12.dp)) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             if (onScan != null) {
                 IconButton(onScan, Modifier.size(52.dp).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Camera, "Odczytaj aparatem", Modifier.size(28.dp), Color.White) }
             }
         }
         header()
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = MARGIN, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), content = content,
         )
         if (problem != null) {
             Text(
-                problem, Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = App.colors.secondary, fontSize = 14.sp,
+                problem, Modifier.fillMaxWidth().padding(horizontal = MARGIN), color = App.colors.secondary, fontSize = 14.sp,
                 lineHeight = 19.sp, textAlign = TextAlign.Center,
             )
         }
-        PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), enabled = !blocked)
+        PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), enabled = !blocked)
     }
     if (doubting && doubt != null) {
         Question(doubtTitle, doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FieldBox
@@ -104,7 +105,7 @@ fun PurchaseFields(
 private fun CreditCard(form: PurchaseForm, math: PurchaseMath, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit) {
     var fixing by rememberSaveable { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(start = 18.dp, top = 14.dp, end = 8.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(start = CARD_PADDING, top = CARD_PADDING, end = 4.dp, bottom = CARD_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {

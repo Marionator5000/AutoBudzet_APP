@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +30,9 @@ import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
@@ -114,7 +115,7 @@ private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart
 /** Kiedy i za ile auto zmieniło właściciela. */
 @Composable
 private fun FormerCard(former: Former, enabled: Boolean, onChange: () -> Unit, onCost: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(8.dp)) {
         val sale = former.saleGr
         Text("${if (sale != null) "Sprzedane" else "Nie mam go od"} ${Dates.full(former.since)}", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         if (sale != null) BigNumber("${Numbers.money(sale)} zł", size = 40)

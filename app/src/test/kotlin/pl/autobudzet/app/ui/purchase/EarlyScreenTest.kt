@@ -57,7 +57,7 @@ class EarlyScreenTest : FormTest() {
 
     @Test fun `spłata całości jak na makiecie`() {
         open(true, form = EarlyForm("2026-12-20"))
-        shown("50 169,67", "50 046,50 zł", "123,17 zł", "Odsetki, których już nie zapłacisz", "9 590,33 zł", "Zapisz spłatę")
+        shown("50 169,67", "50 046,50 zł", "123,17 zł", "Odsetki, których już nie zapłacisz", "9590,33 zł", "Zapisz spłatę")
         rule.photo("splata")
     }
 

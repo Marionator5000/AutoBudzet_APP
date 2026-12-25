@@ -30,8 +30,9 @@ import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.CORNER
 import pl.autobudzet.app.ui.theme.CategoryLook
-import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
@@ -63,21 +64,21 @@ class CarLinesViewModel(repository: EntryRepository) : ViewModel() {
 
 /** Lista aut wysuwana spod paska u góry. */
 @Composable
-fun CarPanel(cars: CarLines, onPick: (Long) -> Unit, onAdd: () -> Unit) {
+fun CarPanel(cars: CarLines, onPick: (Long) -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(App.colors.background, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+        Modifier.fillMaxWidth().background(App.colors.background, RoundedCornerShape(bottomStart = CORNER, bottomEnd = CORNER))
+            .verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 8.dp, bottom = 8.dp),
     ) {
         val (former, owned) = cars.all.partition { it.former }
         (owned + former).forEachIndexed { i, car ->
             if (i == owned.size) Text("Dawne auta", Modifier.padding(top = 12.dp), color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             val on = car.id == cars.selected
             Row(
-                Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { onPick(car.id) }.heightIn(min = 74.dp).padding(vertical = 10.dp),
+                Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { onPick(car.id) }.heightIn(min = 68.dp).padding(vertical = 8.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
                 RoundIcon(AppIcons.Car, CategoryLook.of(if (on) BuiltInCategories.SERVICE else BuiltInCategories.OTHER))
-                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(car.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                     Text(car.details, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
                 }
@@ -88,6 +89,5 @@ fun CarPanel(cars: CarLines, onPick: (Long) -> Unit, onAdd: () -> Unit) {
                 }
             }
         }
-        PillButton("Dodaj auto", onAdd, Modifier.fillMaxWidth().padding(top = 10.dp), primary = false, minHeight = 52.dp, icon = AppIcons.Plus)
     }
 }

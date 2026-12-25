@@ -35,6 +35,7 @@ import pl.autobudzet.core.isPayOff
 import pl.autobudzet.core.mainId
 import pl.autobudzet.core.numberOf
 import pl.autobudzet.core.schedule
+import pl.autobudzet.core.withCurrentCount
 
 /** [text] to pole „Co to było?”, a po wybraniu kategorii zostaje opisem. */
 @Serializable
@@ -163,17 +164,19 @@ class ExpenseViewModel(
         val km = OdometerInput.parse(form.odometer)
         val date = LocalDate.parse(form.date)
         val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
+        // Zapisany wpis pokazuje się bez podpowiedzi, dopóki nikt go nie poprawia
+        val kept = entryId != null && isAsBefore(form) { it.odometer to it.date }
         val hint = OdometerInput.hint(km, date, entryId, entries, car)
         val open = form.items[form.open]
         val stored = entries.find { it.id == entryId } as? Expense
         ExpenseUiState(
             form = form, ready = true, changed = isChanged(form), categories = data.categories, suggester = data.suggester,
             suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
-            odometerHint = if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
-            odometerNotice = OdometerInput.notice(km, date, entryId, entries, car),
+            odometerHint = if (kept) null else if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
+            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { entryId == null || it.suspicious },
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
-            installment = stored?.installment(), early = stored?.isEarly == true,
+            installment = stored?.let { data.loan?.withCurrentCount(entries)?.get(it.id) ?: it }?.installment(), early = stored?.isEarly == true,
             plan = if (stored == null || form.stored == null) null else data.loan?.takeIf { it.carId == stored.carId }?.let { plan(form, stored, it, entries, stopped = car?.former?.repaying == false) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ExpenseUiState(ExpenseForm(now().toLocalDate().toString())))

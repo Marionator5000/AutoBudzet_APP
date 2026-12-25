@@ -68,8 +68,7 @@ class HistoryScreenTest {
         rule.onNodeWithText("Grudzień 2026").assertIsDisplayed()
         rule.onNodeWithText("612,43 zł").assertIsDisplayed()
         rule.onNodeWithText("Listopad 2026").assertIsDisplayed()
-        rule.onNodeWithText("639 km").assertIsDisplayed()
-        rule.onNodeWithText("W 2026 roku: 2 272,43 zł  ·  1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("639 km  ·  cały rok 2 272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("522,40 zł  ·  1 192 km").assertIsDisplayed()
         rule.onNodeWithText("Wydano 54% mniej niż w październiku").assertIsDisplayed()
         rule.photo("historia")
@@ -132,7 +131,7 @@ class HistoryScreenTest {
         rule.onNodeWithText("Rok 2025").assertIsDisplayed()
         rule.onNodeWithText("2 272,43 zł  ·  1 831 km").assertIsDisplayed()
         rule.onNodeWithText("Grudzień 2025").assertIsDisplayed()
-        assertEquals("styczeń to na razie cały rok, więc nie powtarza sumy", 0, rule.onAllNodesWithText("W 2026 roku", substring = true).fetchSemanticsNodes().size)
+        assertEquals("styczeń to na razie cały rok, więc nie powtarza sumy", 0, rule.onAllNodesWithText("cały rok", substring = true).fetchSemanticsNodes().size)
         rule.photo("historia-rok")
     }
 
@@ -144,7 +143,7 @@ class HistoryScreenTest {
     @Test fun `lista aut przy dużej czcionce`() {
         rule.show(1.3f) { HistoryScreen(historyState(sampleEntries, categories, today), actions(), onOpen = {}) }
         rule.onNodeWithText("84 320 km").performClick()
-        rule.onNodeWithText("Dodaj auto").assertIsDisplayed()
+        rule.onNodeWithText("Diesel, od 14.06.2024").assertIsDisplayed()
         rule.photo("auta-lista-duza-czcionka")
     }
 
@@ -155,7 +154,7 @@ class HistoryScreenTest {
         rule.onNodeWithText("84 320 km").performClick()
         rule.onNodeWithText("Diesel, od 14.06.2024").performClick()
         assertEquals(2L, car)
-        rule.onNodeWithText("Dodaj auto").assertDoesNotExist()
+        rule.onNodeWithText("Diesel, od 14.06.2024").assertDoesNotExist()
         val plus = rule.onNodeWithContentDescription("Dodaj wpis")
         val menu = rule.onNodeWithText("Statystyki").fetchSemanticsNode().boundsInRoot
         assertEquals("koło wystaje nad menu", true, plus.fetchSemanticsNode().boundsInRoot.top < menu.top)

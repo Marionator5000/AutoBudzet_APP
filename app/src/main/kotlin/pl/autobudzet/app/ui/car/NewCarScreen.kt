@@ -28,6 +28,7 @@ import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.core.FuelType
 
 @Composable
@@ -92,7 +93,7 @@ private fun Mileage(form: NewCarForm, model: NewCarViewModel) {
 @Composable
 private fun Progress(step: Int) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp).semantics { contentDescription = "Krok $step z ${NewCarViewModel.STEPS}" },
+        Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 12.dp).semantics { contentDescription = "Krok $step z ${NewCarViewModel.STEPS}" },
         Arrangement.spacedBy(6.dp),
     ) {
         repeat(NewCarViewModel.STEPS) { i -> Box(Modifier.weight(1f).height(6.dp).background(if (i < step) App.colors.accent else App.colors.bar, CircleShape)) }

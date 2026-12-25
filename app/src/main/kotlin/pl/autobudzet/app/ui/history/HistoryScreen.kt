@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -40,8 +40,10 @@ import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
@@ -66,8 +68,8 @@ fun HistoryScreen(
 ) {
     TabScaffold(AppTab.HISTORY, actions, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
         if (state != null) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = PLUS_SPACE)) {
-                item { Box(Modifier.padding(top = 12.dp)) { banner() } }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MARGIN, end = MARGIN, bottom = PLUS_SPACE)) {
+                item { Box(Modifier.padding(top = MARGIN)) { banner() } }
                 if (state.toReview > 0) {
                     item {
                         val count = plural(state.toReview, "wpisu", "wpisów", "wpisów")
@@ -78,27 +80,29 @@ fun HistoryScreen(
                 }
                 if (state.notice != BackupNotice.NONE) item { NoticeBanner(state.notice) { actions.onTab(AppTab.MORE) } }
                 item {
-                    Column(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(6.dp)) {
                         Text(Dates.month(state.current.month), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         BigNumber("${Numbers.money(state.current.totalGr)} zł")
                         val year = state.currentYear?.takeIf { it.totalGr != state.current.totalGr }
                         val lines = listOfNotNull(
                             state.current.km?.let { "${Numbers.km(it)} km" },
-                            year?.let { "W ${it.year} roku: ${Numbers.money(it.totalGr)} zł${it.km?.let { km -> "  ·  ${Numbers.km(km)} km" }.orEmpty()}" },
+                            year?.let { "cały rok ${Numbers.money(it.totalGr)} zł" },
                         )
-                        lines.forEach { Text(it, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp) }
+                        if (lines.isNotEmpty()) Text(lines.joinToString("  ·  "), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
                     }
                 }
                 if (state.isEmpty) item { EmptyHistory() }
                 itemsIndexed(state.nodes, key = { _, node -> node.key }) { i, node ->
                     val line = Modifier.timeline(from = if (i == 0) 0.5f else 0f, to = if (i == state.nodes.lastIndex) 0.5f else 1f)
+                    // Dwa podsumowania obok siebie zlałyby się w jedno
+                    val space = if (i > 0 && node !is HistoryNode.Row && state.nodes[i - 1] !is HistoryNode.Row) 8.dp else 0.dp
                     when (node) {
                         is HistoryNode.Row -> EntryRow(node.row, line) { onOpen(node.row.entry) }
                         is HistoryNode.Month -> node.month.run {
-                            PeriodCard(Dates.month(month), totalGr, km, compared(totalGr, previousGr, Dates.monthIn(month.minusMonths(1))), line)
+                            PeriodCard(Dates.month(month), totalGr, km, compared(totalGr, previousGr, Dates.monthIn(month.minusMonths(1))), line, space)
                         }
                         is HistoryNode.Year -> node.year.run {
-                            PeriodCard("Rok $year", totalGr, km, compared(totalGr, previousGr, "w ${year - 1} roku"), line, strong = true)
+                            PeriodCard("Rok $year", totalGr, km, compared(totalGr, previousGr, "w ${year - 1} roku"), line, space, strong = true)
                         }
                     }
                 }
@@ -122,17 +126,17 @@ private fun Modifier.timeline(from: Float, to: Float): Modifier {
 
 /** Podsumowanie miesiąca albo, wyraźniejsze ([strong]), roku. */
 @Composable
-private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: String?, line: Modifier, strong: Boolean = false) {
-    val (back, ink, faint) = if (strong) Triple(App.colors.ink, App.colors.background, App.colors.background) else Triple(App.colors.surface, App.colors.ink, App.colors.secondary)
-    Row(Modifier.fillMaxWidth().then(line).padding(vertical = 10.dp), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: String?, line: Modifier, space: Dp, strong: Boolean = false) {
+    val (back, ink, faint) = if (strong) Triple(App.colors.ink, App.colors.background, App.colors.background) else Triple(App.colors.card, App.colors.ink, App.colors.secondary)
+    Row(Modifier.fillMaxWidth().then(line).padding(top = space), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Box(Modifier.width(circle), Alignment.Center) {
             Box(Modifier.size(if (strong) 18.dp else 14.dp).background(if (strong) App.colors.accent else App.colors.secondary, CircleShape))
         }
-        Column(Modifier.weight(1f).background(back, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f).background(back, AppShape).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Text(title, color = faint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             val distance = km?.let { "  ·  ${Numbers.km(it)} km" }.orEmpty()
-            Text("${Numbers.money(totalGr)} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = 27.sp, letterSpacing = (-0.01).em)
-            if (comparison != null) Text("Wydano $comparison", color = faint, fontSize = 14.sp, lineHeight = 19.sp)
+            Text("${Numbers.money(totalGr)} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = if (strong) 27.sp else 24.sp)
+            if (comparison != null) Text("Wydano $comparison", color = faint, fontSize = 14.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -140,19 +144,18 @@ private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: Strin
 @Composable
 private fun EntryRow(row: HistoryRow, line: Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).then(line).heightIn(min = 72.dp).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).then(line).heightIn(min = 68.dp).padding(vertical = 6.dp),
         Arrangement.spacedBy(gap), Alignment.CenterVertically,
     ) {
         CategoryIcon(row.categoryId, row.mainId, circle)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.title, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 Text(Numbers.money(row.entry.amountGr), color = App.colors.ink, fontSize = 22.sp, letterSpacing = (-0.02).em)
             }
-            // Bez dodatkowych odstępów między literami, żeby tankowanie zmieściło się w jednym wierszu
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(details(row), Modifier.weight(1f), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
-                Text(Dates.day(row.entry.date), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+                Text(details(row), Modifier.weight(1f), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
+                Text(Dates.day(row.entry.date), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
     }
@@ -193,7 +196,7 @@ private fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> Un
         onExpired(deleted)
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(App.colors.ink, RoundedCornerShape(16.dp)).padding(start = 18.dp, end = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = MARGIN).background(App.colors.ink, AppShape).padding(start = 18.dp, end = 6.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
         Text("Wpis usunięty", color = App.colors.background, fontSize = 16.sp)

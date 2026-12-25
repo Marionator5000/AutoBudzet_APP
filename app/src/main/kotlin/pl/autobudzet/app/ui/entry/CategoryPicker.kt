@@ -45,6 +45,7 @@ import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
@@ -70,7 +71,7 @@ fun CategoryPicker(
     val current = categories.find { it.id == picked }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Wybierz kategorię", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN)) {
             FieldBox("Szukaj", text, { text = it }, placeholder = "np. klocki, winieta", last = true)
             val suggestions = remember(text, suggester) { suggester.suggest(text) }
             if (suggestions.isNotEmpty()) {
@@ -116,11 +117,11 @@ fun CategoryTree(categories: List<Category>, startOpen: Long? = null, content: @
     categories.filter { it.parentId == null }.forEach { main ->
         val on = main.id == open
         Row(
-            Modifier.fillMaxWidth().clickable { open = if (on) null else main.id }.heightIn(min = 60.dp)
+            Modifier.fillMaxWidth().clickable { open = if (on) null else main.id }.heightIn(min = 57.dp)
                 .semantics { stateDescription = if (on) "rozwinięta" else "zwinięta" },
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
-            CategoryIcon(main, 42.dp)
+            CategoryIcon(main, 40.dp)
             Text(main.name, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
             Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp).rotate(if (on) 90f else 0f), App.colors.secondary)
         }

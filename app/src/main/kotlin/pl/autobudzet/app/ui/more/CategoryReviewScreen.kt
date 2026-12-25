@@ -47,6 +47,7 @@ import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.Category
@@ -134,7 +135,7 @@ fun CategoryReviewScreen(model: CategoryReviewViewModel, onLeave: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Nowe kategorie", onLeave)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(
                 "Oto propozycje dokładniejszych kategorii. Dotknij, żeby wybrać inną. Kwoty, daty i przebiegi się nie zmienią.",
                 color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp,
@@ -143,7 +144,7 @@ fun CategoryReviewScreen(model: CategoryReviewViewModel, onLeave: () -> Unit) {
             Changes("Te pasują jednoznacznie", state, sure = true) { picking = it }
         }
         FieldNote(hint = null, warning = state.problem)
-        Column(Modifier.padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
             PillButton("Zapisz nowe kategorie", model::save, Modifier.fillMaxWidth(), enabled = !state.saving)
             PillButton("Zostaw, jak jest", { skipping = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.saving, minHeight = 52.dp)
         }

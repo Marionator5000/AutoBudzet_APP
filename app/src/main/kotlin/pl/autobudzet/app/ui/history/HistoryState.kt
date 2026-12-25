@@ -9,6 +9,7 @@ import pl.autobudzet.core.History
 import pl.autobudzet.core.HistoryMonth
 import pl.autobudzet.core.HistoryRow
 import pl.autobudzet.core.HistoryYear
+import pl.autobudzet.core.Loan
 
 /** Bieżący miesiąc jest zawsze na górze, nawet pusty; [earlier] to pozostałe miesiące z wpisami. */
 data class HistoryState(
@@ -55,8 +56,8 @@ sealed interface HistoryNode {
     }
 }
 
-fun historyState(entries: List<Entry>, categories: List<Category>, today: LocalDate): HistoryState {
-    val months = History.build(entries, categories)
+fun historyState(entries: List<Entry>, categories: List<Category>, today: LocalDate, loan: Loan? = null): HistoryState {
+    val months = History.build(entries, categories, loan)
     val now = YearMonth.from(today)
     val (current, earlier) = months.partition { it.month == now }
     return HistoryState(current.firstOrNull() ?: HistoryMonth(now, 0, emptyList()), earlier, years = History.years(entries))

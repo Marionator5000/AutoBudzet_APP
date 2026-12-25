@@ -22,8 +22,10 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.agreed
 import pl.autobudzet.core.due
+import pl.autobudzet.core.canRecount
 import pl.autobudzet.core.forecast
 import pl.autobudzet.core.installmentsUntil
+import pl.autobudzet.core.looksMiscounted
 import pl.autobudzet.core.plural
 import pl.autobudzet.core.repaid
 import pl.autobudzet.core.yearlyBasisPoints
@@ -37,6 +39,8 @@ data class LoanForm(
     /** Raty dodane w chwili otwarcia formularza i data następnej; pusta, gdy rat jeszcze nie było. */
     val added: Int = 0,
     val planned: String? = null,
+    /** Odpowiedź na pytanie, skąd inna liczba rat: pomyłka czy bank. */
+    val correction: Boolean? = null,
 )
 
 /** [notes] mówią przed zapisem, co się stanie. */
@@ -49,16 +53,19 @@ data class LoanUiState(
     val summary: LoanSummary? = null,
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
+    /** Czy zapytać, skąd inna liczba rat niż w historii; [corrects] to odpowiedź, że była pomylona. */
+    val asks: Boolean = false,
+    val corrects: Boolean = false,
 ) {
     val isNew get() = form.planned == null
 }
 
 /** Nowe raty albo zmiana obecnych, zależnie od tego, czy jakieś są. */
 /** Co się stanie z ratami: które dojdą od razu, które już są i kiedy przyjdą następne. [added] to liczba rat dodanych wcześniej. */
-fun loanNotes(loan: Loan, due: DueInstallments, added: Int, stopped: Boolean = false, paidOff: Boolean = false): List<String> = buildList {
+fun loanNotes(loan: Loan, due: DueInstallments, added: Int, stopped: Boolean = false, paidOff: Boolean = false, corrects: Boolean = false): List<String> = buildList {
     val overdue = due.entries
     val repeated = due.added - loan.added - overdue.size
-    if (added > 0) add("Dodane już raty (${added}) zostają bez zmian.")
+    if (added > 0) add(if (corrects) "Kwoty dodanych już rat (${added}) się nie zmienią." else "Dodane już raty (${added}) zostają bez zmian.")
     if (overdue.size == 1) add("Dodam od razu ratę, która już minęła: ${Dates.full(overdue[0].date)}, ${Numbers.money(loan.amountGr)} zł.")
     if (overdue.size > 1) {
         val total = Numbers.money(overdue.sumOf { it.amountGr })
@@ -85,7 +92,13 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
     val state: StateFlow<LoanUiState> = combine(form, repository.current, repository.loan, saving) { form, current, before, saving ->
         if (form == null || current == null) return@combine LoanUiState()
         val problem = problem(form)
-        LoanUiState(form, true, isChanged(form), if (problem == null) summary(form, loan(form, before, current.car.id, current.entries), current.car, current.entries, creating = before == null) else null, problem, saving)
+        if (problem != null) return@combine LoanUiState(form, true, isChanged(form), null, problem, saving)
+        val loan = loan(form, before, current.car.id, current.entries)
+        val corrects = corrects(form, loan, before, current.entries)
+        LoanUiState(
+            form, true, isChanged(form), summary(form, loan, current.car, current.entries, creating = before == null, corrects), null, saving,
+            asks = isAsked(loan, before, current.entries), corrects = corrects,
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LoanUiState())
 
     init {
@@ -102,7 +115,23 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
     fun save() {
         val form = currentForm ?: return
         if (problem(form) != null) return
-        submit { repository.carId().let { id -> repository.save(loan(form, repository.loan.first(), id, repository.entriesOf(id)), today()) } }
+        submit {
+            val id = repository.carId()
+            val before = repository.loan.first()
+            val entries = repository.entriesOf(id)
+            val loan = loan(form, before, id, entries)
+            repository.save(loan, today(), corrected = corrects(form, loan, before, entries))
+        }
+    }
+
+    /** Bez kwoty kredytu od liczby rat nie zależą żadne odsetki, więc nie ma o co pytać. */
+    private fun isAsked(loan: Loan, before: Loan?, entries: List<Entry>): Boolean =
+        before != null && loan.credit != null && loan.canRecount(entries) && (loan.count != before.count || loan.looksMiscounted(entries))
+
+    /** Dopóki nikt nie odpowiedział, liczy się to, na co wygląda historia. */
+    private fun corrects(form: LoanForm, loan: Loan, before: Loan?, entries: List<Entry>): Boolean = when {
+        isAsked(loan, before, entries) -> form.correction ?: loan.looksMiscounted(entries)
+        else -> before != null && loan.credit == null && loan.looksMiscounted(entries)
     }
 
     /** Wywoływane tylko dla formularza bez błędów. Rata mogła dojść w czasie wpisywania, więc licznik nigdy się nie cofa. */
@@ -130,12 +159,13 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
         }
     }
 
-    private fun summary(form: LoanForm, loan: Loan, car: Car, entries: List<Entry>, creating: Boolean): LoanSummary {
-        val due = loan.due(car.installmentsUntil(today()), entries, creating)
+    private fun summary(form: LoanForm, loan: Loan, car: Car, before: List<Entry>, creating: Boolean, corrects: Boolean): LoanSummary {
+        val due = loan.due(car.installmentsUntil(today()), before, creating, corrected = corrects)
+        val entries = due.divided.associateBy { it.id }.let { changed -> before.map { changed[it.id] ?: it } }
         val forecast = loan.forecast(entries)
         val left = loan.count - loan.added
         val paidOff = loan.repaid(entries)?.leftGr == 0L
-        val notes = loanNotes(loan, due, form.added, stopped = car.former?.repaying == false, paidOff) + listOfNotNull(
+        val notes = loanNotes(loan, due, form.added, stopped = car.former?.repaying == false, paidOff, corrects) + listOfNotNull(
             forecast?.takeIf { it.unpaidGr > 0 }?.let { "Po ostatniej racie zostanie do spłaty ${Numbers.money(it.unpaidGr)} zł. Sprawdź kwotę raty." },
             forecast?.takeIf { it.installments < left && !paidOff }?.let {
                 "Dzięki nadpłatom kredyt spłaci się wcześniej, po ${plural(it.installments, "racie", "ratach", "ratach")}."

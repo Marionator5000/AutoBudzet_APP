@@ -28,8 +28,11 @@ import pl.autobudzet.core.Reminder
 
 /** Kilka aut: dodawanie, przełączanie, powiadomienia i kopie. */
 class CarsFlowTest : FlowTest() {
+    /** Wiersz auta na liście pod paskiem. */
+    private val details = "Benzyna"
+
     private fun addSecondCar() {
-        tap("Moje auto")
+        tap("Więcej")
         waitFor("Dodaj auto")
         tap("Dodaj auto")
         waitFor("Nowe auto")
@@ -62,7 +65,7 @@ class CarsFlowTest : FlowTest() {
 
     @Test fun `kreator pamięta kroki, a „wstecz” cofa po jednym`() {
         setUpCar()
-        tap("Moje auto")
+        tap("Więcej")
         waitFor("Dodaj auto")
         tap("Dodaj auto")
         waitFor("Wpisz nazwę auta")
@@ -98,28 +101,28 @@ class CarsFlowTest : FlowTest() {
     @Test fun `ponowne dotknięcie paska zamyka listę`() {
         setUpCar()
         tap("Moje auto")
-        waitFor("Dodaj auto")
+        waitFor(details)
         rule.onNodeWithContentDescription("Dodaj wpis").assertExists()
         rule.onAllNodesWithText("Moje auto").onFirst().performClick()
-        waitGone("Dodaj auto")
+        waitGone(details)
     }
 
     @Test fun `lista zamyka się po dotknięciu plusa i po przejściu na inną zakładkę`() {
         setUpCar()
         tap("Moje auto")
-        waitFor("Dodaj auto")
+        waitFor(details)
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
-        waitGone("Dodaj auto")
+        waitGone(details)
         waitFor("Pozostałe")
         rule.onNodeWithContentDescription("Zamknij").performClick()
         waitGone("Pozostałe")
         tap("Moje auto")
-        waitFor("Dodaj auto")
+        waitFor(details)
         tap("Statystyki")
-        waitGone("Dodaj auto")
+        waitGone(details)
         tap("Historia")
         waitFor("0,00 zł")
-        assertEquals(0, rule.countText("Dodaj auto"))
+        assertEquals(0, rule.countText(details))
     }
 
     @Test fun `po zmianie auta nie da się już cofnąć usunięcia w poprzednim`() {
@@ -264,7 +267,7 @@ class CarsFlowTest : FlowTest() {
         rule.waitUntil(5_000) { runBlocking { app.repository.car.first() }!!.name == "Moje auto" }
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Mam je znowu")
-        waitFor("20 000,00 zł")
+        waitFor("20000,00 zł")
         waitFor("Cena sprzedaży zniknie, a auto wróci na górę listy.")
         rule.onNodeWithText("Usuń auto").performScrollTo()
         rule.photo("auto-dawne")

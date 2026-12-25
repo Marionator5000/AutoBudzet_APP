@@ -208,8 +208,8 @@ private class ChartText(val value: TextStyle, val axis: TextStyle) {
     companion object {
         @Composable
         fun current() = ChartText(
-            TextStyle(color = App.colors.ink, fontFamily = Lexend, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-            TextStyle(color = App.colors.secondary, fontFamily = Lexend, fontSize = 12.sp),
+            TextStyle(color = App.colors.ink, fontFamily = Inter, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            TextStyle(color = App.colors.secondary, fontFamily = Inter, fontSize = 12.sp),
         )
     }
 }

@@ -72,7 +72,7 @@ class ScanScreenTest {
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
         rule.photo("skan-start")
         camera.see(listOf(at(0.1f, "14:18"), at(0.2f, "zasięg 540 km"), at(0.5f, "84320 km")))
-        rule.onNodeWithText("84 320 km").assertIsDisplayed()
+        rule.onNodeWithText("84320 km").assertIsDisplayed()
         rule.onNodeWithText("530 km od ostatniego wpisu").assertIsDisplayed()
         rule.photo("skan-licznik")
         rule.onNodeWithText("Zatwierdź").performClick()

@@ -84,4 +84,15 @@ class HistoryTest {
 
     @Test
     fun `brak wpisów to pusta historia`() = assertEquals(emptyList<HistoryMonth>(), History.build(emptyList(), categories))
+
+    @Test
+    fun `rata pokazuje obecną liczbę rat, także obok innej pozycji`() {
+        val loan = Loan(1, 110000, YearMonth.of(2026, 9), day = 10, count = 72, added = 2)
+        fun rata(id: Long, month: Int, vararg more: ExpenseItem) = Expense(id, 1, LocalDate.of(2026, month, 10), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 124500, "$id z 60"), *more))
+        val own = Expense(3, 1, LocalDate.of(2026, 11, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 5000, "3 z 5")))
+        val entries = listOf(rata(1, 9), rata(2, 10, ExpenseItem(BuiltInCategories.CAR_WASH, 3500)), own)
+        fun titles(loan: Loan?) = History.build(entries, categories, loan).flatMap { it.rows }.map { it.title }
+        assertEquals("bez planu tak, jak zapisano", listOf("Rata 3 z 5", "Rata 2 z 60 i myjnia", "Rata 1 z 60"), titles(null))
+        assertEquals(listOf("Rata 3 z 5", "Rata 2 z 72 i myjnia", "Rata 1 z 72"), titles(loan.copy(count = 72)))
+    }
 }

@@ -50,7 +50,7 @@ class PurchaseFlowTest : FlowTest() {
         type("Kwota, zł", "25000")
         waitGone("Wpisz kwotę")
         tap("Zapisz")
-        waitFor("25 000,00 zł")
+        waitFor("25000,00 zł")
         waitFor("Wpłata własna")
 
         tap("Dodaj same raty")
@@ -63,7 +63,7 @@ class PurchaseFlowTest : FlowTest() {
         // Kalendarz pokazuje dni w języku telefonu, więc daty wpisuje repozytorium; formularz ma własne testy
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(2), day = 1, count = 60), today) }
         waitFor("3 z 60 rat, zostało 70 965,00 zł")
-        waitFor("28 735,00 zł")
+        waitFor("28735,00 zł")
         rule.photo("zakup")
         assertEquals("za zaległe raty nie ma powiadomień", 0, notifications.size())
 
@@ -83,7 +83,7 @@ class PurchaseFlowTest : FlowTest() {
         tap("Zakończ raty")
         waitFor("Dodaj same raty")
         waitFor("3 wpisy w historii")
-        rule.onNodeWithText("28 735,00 zł").assertExists()
+        rule.onNodeWithText("28735,00 zł").assertExists()
         assertEquals("wpisy zostają", 4, entries().size)
     }
 
@@ -201,6 +201,6 @@ class PurchaseFlowTest : FlowTest() {
         assertEquals(121000L to 2, last.amountGr to last.items.size)
         assertEquals(121000L, runBlocking { app.repository.loan.first() }!!.amountGr)
         openPurchase()
-        waitFor("1 210,00 zł")
+        waitFor("1210,00 zł")
     }
 }

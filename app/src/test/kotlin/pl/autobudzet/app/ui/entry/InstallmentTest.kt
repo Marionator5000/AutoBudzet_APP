@@ -161,7 +161,7 @@ class InstallmentTest : FormTest() {
         model.setWhole("1200,47")
         model.now()
         rule.show { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), {}, {}, january) }
-        listOf("Rata 13 z 60", "Od teraz taka rata co miesiąc", "Dotąd 1 245,00 zł. Następna, 10.02.2027, będzie za 1 200,47 zł.", "W tym odsetki, zł").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Rata 13 z 60", "Od teraz taka rata co miesiąc", "Dotąd 1\u00a0245,00\u00a0zł. Następna, 10.02.2027, będzie za 1\u00a0200,47\u00a0zł.", "W tym odsetki, zł").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("rata-nowa-kwota")
         rule.onNodeWithText("47 rat, do 10.12.2030").performScrollTo().assertIsDisplayed()
         rule.photo("rata-nowa-kwota-dol")

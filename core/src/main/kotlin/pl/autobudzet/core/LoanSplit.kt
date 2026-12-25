@@ -58,6 +58,37 @@ private val LABEL = Regex("""(\d{1,9}) z (\d{1,9})""")
 internal val Expense.label: Pair<Int, Int>?
     get() = items.singleOrNull { it.categoryId == BuiltInCategories.INSTALLMENT }?.description?.let { LABEL.matchEntire(it) }?.destructured?.let { (number, count) -> number.toInt() to count.toInt() }
 
+internal fun Expense.withCount(count: Int): Expense =
+    label?.let { (number, _) -> copy(items = items.map { if (it.categoryId == BuiltInCategories.INSTALLMENT) it.copy(description = "$number z $count") else it }) } ?: this
+
+private fun Loan.labelled(entries: List<Entry>): List<Expense> =
+    matching(entries.filterIsInstance<Expense>(), 1..added, creating = false).toSortedMap().values.filter { it.label != null }
+
+/** Raty z liczbą rat w opisie poprawioną na obecną. Wcześniejsza zmiana przez bank zostaje: poprawia się tylko ta liczba, którą mają ostatnie raty. */
+internal fun Loan.recounted(entries: List<Entry>): List<Expense> {
+    val labelled = labelled(entries)
+    val wrong = labelled.lastOrNull()?.label?.second
+    val all = looksMiscounted(entries)
+    return labelled.filter { entry -> entry.label!!.second.let { it != count && (all || it == wrong) } }.map { it.withCount(count) }
+}
+
+/**
+ * Czy raty z historii wyglądają na dodane przy pomylonej liczbie rat. Z tej samej kwoty i tego samego długu liczba rat wynika jednoznacznie,
+ * więc gdy wszystkie są takie same jak teraz, żadnej nie brakuje i nie było nadpłat, to raczej nie bank coś zmienił. Pewność ma tylko właściciel.
+ */
+fun Loan.looksMiscounted(entries: List<Entry>): Boolean {
+    val expenses = entries.filterIsInstance<Expense>()
+    val paid = matching(expenses, 1..added, creating = false).values
+    return paid.size == added && paid.any { it.label?.second.let { own -> own != null && own != count } } && paid.all { it.installmentGr == amountGr } && expenses.none { it.isEarly }
+}
+
+/** Czy da się przyjąć, że obecna liczba rat obowiązywała od początku. Po spłacie całości i przy oprocentowaniu wpisanym ręcznie już nie. */
+fun Loan.canRecount(entries: List<Entry>): Boolean {
+    val labelled = labelled(entries)
+    return credit?.rateNano == null && recounted(entries).isNotEmpty() && entries.none { it is Expense && it.isPayOff } &&
+        (credit == null || labelled.maxOf { it.installmentGr } * count >= credit.amountGr)
+}
+
 /** Ile zostanie po tej wpłacie. Spłata całości zamyka kredyt także wtedy, gdy bank policzył trochę inaczej niż aplikacja. */
 internal fun Expense.leftAfter(leftGr: Long): Long = if (isPayOff) 0 else (leftGr - sumOf(BuiltInCategories.INSTALLMENT)).coerceAtLeast(0)
 

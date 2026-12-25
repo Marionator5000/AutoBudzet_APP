@@ -37,6 +37,11 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 29 | Prostszy zakup; raty mają uwzględniać zmiany stopy procentowej; zapłacone raty na liście do sprawdzenia | Rata jest propozycją na miesiąc, a jej zmiana przechodzi na następne. Oprocentowanie liczy się samo. Lista zapłaconych rat trafia do historii po akceptacji. [Projekt](superpowers/specs/2026-12-24-prostszy-zakup-design.md) | 6 | ✅ 0.022 |
 | 30 | Aplikacja sama się wyłącza i telefon każe czyścić pamięć podręczną; nie da się zaktualizować | Przyczyny nie udało się odtworzyć. Opis błędu zapisuje się w telefonie i można go skopiować, ekran awaryjny po dwóch błędach na starcie, limit czekania na usługi Google przed aktualizacją | 6 | ✅ 0.024, aktualizacja i kopia działają na telefonie; dokładny błąd Google nieznany, zapisze się, jeśli wróci |
 | 31 | Zmiana nazwy pakietu, żeby zarejestrować aplikację na darmowym koncie Google | Nowa nazwa `pl.autobudzet5000.app`, na telefonie dalej AutoBudżet. Nowa aplikacja instaluje się obok starej, a historia wraca z kopii na Dysku albo z wybranego pliku | 6 | ✅ 0.025, historia przeniesiona |
+| 32 | Obecny wygląd nie do końca pasuje; makiety poprawione własnoręcznie w dwóch turach | Krój Inter, marginesy 15, zaokrąglenia 10, jaśniejsze karty i pola, cieńsze obwódki, ciaśniejsza historia, niższy pasek zakładek, duże liczby bez odstępu, „Dodaj auto” w „Więcej” | 7 | ✅ 0.026, do oceny na telefonie |
+| 33 | Po poprawieniu liczby rat historia nadal pokazuje starą | Historia pokazuje obecną liczbę. „Zmień raty” pyta, czy to poprawiona pomyłka (odsetki w dodanych ratach liczą się od nowa), czy zmiana z banku (zostają) | od razu | ✅ 0.026 |
+| 34 | Zapisany wpis bez aparatu i bez uwagi, że przebieg jest sprzed iluś kilometrów | Uwagi pojawiają się dopiero po zmianie przebiegu albo daty | od razu | ✅ 0.026 |
+| 35 | Dotknięcie wpisu w historii ma pokazać podgląd, edycję i usuwanie, a podgląd ma wyglądać inaczej niż dodawanie, z kanistrem pokazującym, ile było paliwa | Makiety 19–22. Kanister wymaga pojemności baku z „Danych auta” i tankowania do pełna | 7 | 🔨 makiety do oceny |
+| 36 | Wygoda na co dzień: klawiatura od razu, ostatnie kategorie, „Dodaj podobny”, lupa, skróty z ikony | Makiety zatwierdzone; czeka, aż wygląd będzie ustalony | 7 | ⬜ po ustaleniu wyglądu |
 
 ## Uwaga 10: kategorie
 

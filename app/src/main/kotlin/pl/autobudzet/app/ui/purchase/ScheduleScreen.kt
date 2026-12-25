@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -32,6 +31,9 @@ import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.more.ScreenTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.CARD_PADDING
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.ScheduleRow
@@ -48,7 +50,7 @@ fun ScheduleScreen(state: PurchaseUiState?, onBack: () -> Unit) {
         val next = rows.indexOfFirst { !it.paid }
         Summary(state, rows)
         LazyColumn(
-            Modifier.weight(1f), rememberLazyListState((if (next < 0) rows.size else next).minus(2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            Modifier.weight(1f), rememberLazyListState((if (next < 0) rows.size else next).minus(2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 4.dp),
         ) {
             items(rows) { row -> Installment(row, isNext = !row.paid && row === rows[next]) }
         }
@@ -59,7 +61,7 @@ fun ScheduleScreen(state: PurchaseUiState?, onBack: () -> Unit) {
 private fun Summary(state: PurchaseUiState, rows: List<ScheduleRow>) {
     val repaid = state.repaid!!
     val future = rows.filter { !it.paid }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = MARGIN, vertical = 8.dp).fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             val left = future.size
             val title = when {

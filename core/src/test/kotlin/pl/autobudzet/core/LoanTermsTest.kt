@@ -392,4 +392,75 @@ class LoanTermsTest {
         val undone = with.divideAgain(entry, null, after)!!
         assertEquals(loan to once[11], undone.first to undone.second.single { it.id == 12L })
     }
+
+    /** Raty dodane przy liczbie rat [old], a potem plan z [new]. */
+    private fun recounted(old: Int, new: Int, amount: Long = 124500, history: (Int) -> Expense = { rata(it, amount, old) }): Pair<Loan, List<Expense>> =
+        plan(amount, new).copy(added = 12) to plan(amount, old).copy(added = 12).divided((1..12).map(history))
+
+    private fun Loan.correct(entries: List<Expense>): List<Expense> =
+        due(dateOf(added), entries, corrected = true).divided.associateBy { it.id }.let { new -> entries.map { new[it.id] ?: it } }
+
+    private val overpayment = Expense(60, 1, LocalDate.of(2026, 6, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 500000, OVERPAYMENT)))
+
+    @Test
+    fun `poprawiona liczba rat obowiązuje od pierwszej raty, razem z odsetkami`() {
+        listOf(72 to 60, 60 to 72).forEach { (wrong, right) ->
+            val (loan, before) = recounted(wrong, right)
+            assertEquals("wygląda na pomyłkę", true to true, loan.canRecount(before) to loan.looksMiscounted(before))
+            assertEquals("bez odpowiedzi nic się nie zmienia", emptyList<Expense>(), loan.due(loan.dateOf(12), before).divided)
+            val expected = loan.divided((1..12).map { rata(it, 124500, right) })
+            assertEquals("z $wrong na $right", expected, loan.correct(before))
+            assertEquals("potem nie ma już czego poprawiać", false to false, loan.canRecount(expected) to loan.looksMiscounted(expected))
+            assertEquals(right - 12 to 0L, loan.forecast(expected)!!.run { installments to unpaidGr })
+        }
+    }
+
+    @Test
+    fun `poprawiona liczba rat bez kwoty kredytu zmienia sam opis`() {
+        val loan = plan(124500, 60).copy(added = 3, credit = null)
+        assertEquals((1..3).map { rata(it, 124500, 60) }, loan.correct((1..3).map { rata(it, 124500, 48) }))
+    }
+
+    @Test
+    fun `liczba poprawiona wcześniej obejmuje też raty sprzed poprawki, choć doszły już następne`() {
+        val history = plan(124500, 72).copy(added = 12).divided((1..12).map { rata(it, 124500, if (it <= 10) 72 else 60) })
+        val loan = plan(124500, 60).copy(added = 12)
+        assertTrue(loan.looksMiscounted(history))
+        assertEquals(loan.divided((1..12).map { rata(it, 124500, 60) }), loan.correct(history))
+    }
+
+    @Test
+    fun `pomyłkę w liczbie rat da się cofnąć także po nadpłacie`() {
+        val loan = plan(124500, 60).copy(added = 12)
+        val right = loan.divided(((1..12).map { rata(it, 124500, 60) } + overpayment).sortedWith(entryOrder))
+        val wrong = loan.copy(count = 72)
+        val spoiled = wrong.correct(right)
+        assertTrue(spoiled != right)
+        assertEquals(right, loan.correct(spoiled))
+    }
+
+    @Test
+    fun `zmiana przez bank albo nadpłata nie wygląda na pomyłkę`() {
+        val (loan, before) = recounted(60, 72)
+        assertEquals("inna kwota", false, loan.copy(amountGr = 110000).looksMiscounted(before))
+        assertEquals("zmieniona ostatnia rata", false, recounted(60, 72) { rata(it, if (it == 12) 110000 else 124500) }.let { it.first.copy(amountGr = 110000).looksMiscounted(it.second) })
+        assertEquals("brakuje raty", false, loan.looksMiscounted(before - before[7]))
+        assertEquals("nadpłata", false, plan(124500, 49).copy(added = 12).looksMiscounted(before + overpayment))
+    }
+
+    @Test
+    fun `nie pyta o pomyłkę, gdy taka liczba rat nie mogła obowiązywać`() {
+        val (loan, before) = recounted(60, 72)
+        assertEquals("tyle rat nie spłaciłoby kredytu", false, recounted(60, 40).let { it.first.canRecount(it.second) })
+        assertEquals("oprocentowanie wpisane ręcznie", false, loan.copy(credit = loan.credit!!.copy(rateNano = 7000000)).canRecount(before))
+        val payOff = Expense(61, 1, LocalDate.of(2026, 12, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 5004650, PAYOFF)))
+        assertEquals("spłacony w całości", false, loan.canRecount(before + payOff))
+    }
+
+    @Test
+    fun `poprawka po dawnej zmianie przez bank dotyczy tylko ostatniej liczby`() {
+        val history = (1..12).map { if (it <= 6) rata(it, 124500, 60) else rata(it, 110000, 72) }
+        val loan = plan(110000, 74).copy(added = 12)
+        assertEquals((1..12).map { if (it <= 6) "$it z 60" else "$it z 74" }, loan.correct(plan(110000, 72).copy(added = 12).divided(history)).map { it.items[0].description })
+    }
 }

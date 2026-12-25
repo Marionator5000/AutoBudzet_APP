@@ -29,6 +29,7 @@ import pl.autobudzet.app.ui.entry.CategoryTree
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BuiltInCategories
@@ -45,7 +46,7 @@ fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Kategorie", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN)) {
             CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }) { main, parts ->
                 Column(Modifier.padding(bottom = 12.dp)) {
                     parts.forEach { part ->

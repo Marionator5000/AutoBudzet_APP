@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,13 +23,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 
 /** Pierwsze uruchomienie: nowa historia albo odtworzenie z Dysku. */
 @Composable
 fun StartScreen(onNew: () -> Unit, onRestore: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().padding(20.dp)) {
+    Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().padding(MARGIN)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
             Spacer(Modifier.height(110.dp))
             Odometer()
@@ -53,9 +54,9 @@ private fun Odometer() {
         repeat(6) { i ->
             val last = i == 5
             Box(
-                Modifier.weight(1f).height(92.dp).background(if (last) App.colors.accent else App.colors.ink, RoundedCornerShape(14.dp)),
+                Modifier.weight(1f).height(92.dp).background(if (last) App.colors.accent else App.colors.ink, AppShape),
                 Alignment.Center,
-            ) { Text("0", color = if (last) Color.White else App.colors.background, fontSize = 52.sp, fontWeight = FontWeight.Light) }
+            ) { Text("0", color = if (last) Color.White else App.colors.background, fontSize = 52.sp, fontWeight = FontWeight.Normal) }
         }
     }
 }

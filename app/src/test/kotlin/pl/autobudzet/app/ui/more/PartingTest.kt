@@ -201,10 +201,10 @@ class PartingTest : FormTest() {
         model().apply { fill { it.copy(price = "72000", date = "2026-12-20", km = "84500") } }.saveNow()
         val state = CarCostViewModel(repo, id).state.await { it != null }
         rule.show { CarCostScreen(state, {}) {} }
-        shown("Auto z makiety, 3.12.2025 – 20.12.2026, 22\u00a0400\u00a0km", "2 757 zł", "1,54 zł", "13 000,00 zł", "Z 85 000,00 zł na 72 000,00 zł", "5 109,67 zł", "16 494,00 zł", "9 744,00")
+        shown("Auto z makiety, 3.12.2025 – 20.12.2026, 22\u00a0400\u00a0km", "2757 zł", "1,54 zł", "13 000,00 zł", "Z 85 000,00 zł na 72 000,00 zł", "5 109,67 zł", "16 494,00 zł", "9 744,00")
         rule.onNodeWithText("106 603,67 zł").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("− 72 000,00 zł").performScrollTo().assertIsDisplayed()
-        assertEquals("koszt na górze i w rachunku", 2, rule.countText("34 603,67 zł"))
+        assertEquals("koszt na górze i w rachunku", 1 to 1, rule.countText("34603,67 zł") to rule.countText("34 603,67 zł"))
         rule.onNodeWithText("Auto z makiety, 3.12.2025 – 20.12.2026, 22\u00a0400\u00a0km").performScrollTo()
         rule.photo("podsumowanie")
     }
@@ -221,7 +221,7 @@ class PartingTest : FormTest() {
         var asked = 0
         val state = CarCostViewModel(repo, id).state.await { it != null }
         rule.show(1.3f) { CarCostScreen(state, {}) { asked++ } }
-        shown("Jazda, utrzymanie i odsetki", "21 480,50 zł")
+        shown("Jazda, utrzymanie i odsetki", "21480,50 zł")
         assertEquals(0, rule.countText("Skąd ta kwota"))
         rule.photo("podsumowanie-bez-ceny")
         rule.onNodeWithText("Uzupełnij zakup").performScrollTo().performClick()

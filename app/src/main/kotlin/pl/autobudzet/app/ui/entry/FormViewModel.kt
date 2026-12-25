@@ -53,6 +53,9 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
 
     protected fun isChanged(form: F): Boolean = form != initial
 
+    /** Czy [part] formularza jest taka sama jak na początku. */
+    protected fun isAsBefore(form: F, part: (F) -> Any?): Boolean = initial?.let(part) == part(form)
+
     /** Drugie dotknięcie „Zapisz” nic nie robi. */
     protected fun submit(write: suspend () -> Unit) = submitIf { write(); true }
 

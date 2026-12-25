@@ -183,7 +183,7 @@ fun AppNav(app: AutoBudzetApp) {
     }
     val cars by viewModel { CarLinesViewModel(app.repository) }.state.collectAsStateWithLifecycle()
     val actions = TabActions(
-        cars, onCar = pickCar, onAddCar = { nav.navigate(CarRoute(0)) { launchSingleTop = true } }, onTab = { nav.openTab(it) }, onAdd = add,
+        cars, onCar = pickCar, onTab = { nav.openTab(it) }, onAdd = add,
     )
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
@@ -259,7 +259,8 @@ fun AppNav(app: AutoBudzetApp) {
             val purchase by viewModel { PurchaseViewModel(app.repository) }.state.collectAsStateWithLifecycle()
             MoreScreen(
                 updates, viewModel { BackupViewModel(app.backupRunner, app.repository, app.settings, app::driveToken) }, { nav.navigate(RestoreRoute) },
-                actions, onCarData = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } }, purchase,
+                actions, onCarData = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } },
+                onAddCar = { nav.navigate(CarRoute(0)) { launchSingleTop = true } }, purchase,
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onCrashes = { nav.navigate(CrashRoute) { launchSingleTop = true } },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },

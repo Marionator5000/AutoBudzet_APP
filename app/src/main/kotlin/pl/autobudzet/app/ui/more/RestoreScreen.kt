@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +49,10 @@ import pl.autobudzet.app.drive.LocalCopy
 import pl.autobudzet.app.drive.RestoreResult
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.app.ui.theme.RoundIcon
@@ -227,7 +229,7 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Odtwórz z kopii") { if (!model.back()) onBack() }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp), Arrangement.spacedBy(12.dp),
         ) {
             when (shown) {
                 is RestoreState.Working -> Message(shown.text)
@@ -267,7 +269,7 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
 private fun Cars(state: RestoreState.Cars, onAll: () -> Unit, onOpen: (RestoreGroup) -> Unit) {
     val several = state.newest.size > 1
     Column(
-        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp),
     ) {
         Text("Nowy telefon?", color = App.colors.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Message(if (several) "Przywraca najnowszą kopię każdego auta naraz." else "Przywraca najnowszą kopię auta.")

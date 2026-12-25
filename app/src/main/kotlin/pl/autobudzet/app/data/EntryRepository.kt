@@ -130,8 +130,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     suspend fun deleteReminder(id: Long) = changingCars(dao.carOfReminder(id)) { dao.deleteReminder(id) }
 
-    /** Zapisuje raty i od razu dodaje te, które już minęły. */
-    suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE) = changingCars(loan.carId) { dao.save(loan, today, divide) }
+    /** Zapisuje raty i od razu dodaje te, które już minęły. [corrected]: dotychczasowa liczba rat była pomyłką. */
+    suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE, corrected: Boolean = false) = changingCars(loan.carId) { dao.save(loan, today, divide, corrected = corrected) }
 
     /** Nadpłata albo spłata całości: wpis, raty i nowy podział późniejszych rat razem albo wcale. */
     suspend fun repayEarly(result: EarlyRepayment, today: LocalDate) = changingCars(result.loan.carId) { dao.repayEarly(result.loan, result.numbered, result.entry, today) }

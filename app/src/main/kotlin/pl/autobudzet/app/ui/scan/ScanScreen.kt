@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -60,7 +59,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
@@ -79,10 +81,10 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { torch = false }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         Header(scan, torch, onBack) { torch = !torch }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(28.dp)).background(App.colors.ink), Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = MARGIN).clip(AppShape).background(App.colors.ink), Alignment.Center) {
             if (allowed.granted) View(scan, camera, torch) else NoCamera(allowed)
         }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
@@ -95,9 +97,9 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
 @Composable
 private fun Header(scan: Scan, torch: Boolean, onBack: () -> Unit, onTorch: () -> Unit) {
     val odometer = scan.step == ScanStep.ODOMETER
-    val margin = Modifier.padding(horizontal = 20.dp)
+    val margin = Modifier.padding(horizontal = MARGIN)
     Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 12.dp, end = MARGIN), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
             Text(if (odometer) "Licznik" else "Paragon", Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
             IconButton(onTorch, Modifier.size(52.dp).background(if (torch) App.colors.ink else App.colors.surface, CircleShape)) {
@@ -171,7 +173,7 @@ private fun Found(scan: Scan, lastKm: Int?) {
         }
     }
     Column(
-        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).heightIn(min = 100.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(App.colors.card, AppShape).heightIn(min = 100.dp).padding(horizontal = CARD_PADDING, vertical = 12.dp),
         Arrangement.spacedBy(3.dp),
     ) {
         Text(title, color = App.colors.secondary, fontSize = 14.sp)

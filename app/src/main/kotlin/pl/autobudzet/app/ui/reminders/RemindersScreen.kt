@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -42,8 +41,11 @@ import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.BuiltInCategories
@@ -77,7 +79,7 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
     var finishing by rememberSaveable { mutableStateOf<Long?>(null) }
     TabScaffold(AppTab.REMINDERS, actions) {
         if (state != null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = PLUS_SPACE)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = MARGIN, bottom = PLUS_SPACE)) {
                 state.formerSince?.let {
                     Text(
                         "To dawne auto, od ${Dates.full(it)}. O jego terminach już nie przypominam.", Modifier.padding(bottom = 16.dp),
@@ -95,7 +97,7 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
                     Nearest(nearest, { onOpen(nearest.reminder.id) }) { finishing = nearest.reminder.id }
                     state.list.drop(1).forEach { ReminderRow(it) { onOpen(it.reminder.id) } }
                 }
-                PillButton("Dodaj termin", { onOpen(null) }, Modifier.padding(top = 18.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+                PillButton("Dodaj termin", { onOpen(null) }, Modifier.padding(top = 14.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
                 state.mileage?.let {
                     val label = if (it.perDay == null) "Ostatni przebieg" else "Przewidywany przebieg"
                     Text("$label: ${Numbers.km(it.km)} km", Modifier.padding(top = 16.dp), color = App.colors.secondary, fontSize = 15.sp)
@@ -114,10 +116,10 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
 private fun Nearest(status: ReminderStatus, onOpen: () -> Unit, onDone: () -> Unit) {
     val near = status.stage != ReminderStage.NONE
     Text("Najbliższy termin", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-    left(status)?.let { BigNumber(it, Modifier.padding(top = 6.dp), color = if (near) App.colors.accentInk else App.colors.ink) }
+    left(status)?.let { BigNumber(it, Modifier.padding(top = 10.dp), color = if (near) App.colors.accentInk else App.colors.ink) }
     Column(
-        Modifier.padding(top = 14.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(App.colors.surface).clickable(onClick = onOpen).padding(18.dp),
-        Arrangement.spacedBy(14.dp),
+        Modifier.padding(top = 14.dp, bottom = 8.dp).fillMaxWidth().clip(AppShape).background(App.colors.card).clickable(onClick = onOpen).padding(CARD_PADDING),
+        Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             ReminderIcon(status.reminder.name)
@@ -131,7 +133,7 @@ private fun Nearest(status: ReminderStatus, onOpen: () -> Unit, onDone: () -> Un
 private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
     val near = status.stage != ReminderStage.NONE
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 78.dp).padding(vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 67.dp).padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         ReminderIcon(status.reminder.name)
         NameAndDate(status, Modifier.weight(1f))
@@ -144,7 +146,7 @@ private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
 
 @Composable
 private fun NameAndDate(status: ReminderStatus, modifier: Modifier) {
-    Column(modifier, Arrangement.spacedBy(3.dp)) {
+    Column(modifier, Arrangement.spacedBy(2.dp)) {
         Text(status.reminder.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
         Text(details(status), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
     }

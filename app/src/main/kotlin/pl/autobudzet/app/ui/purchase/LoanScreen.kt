@@ -17,6 +17,7 @@ import java.time.LocalDate
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
+import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.FieldBox
@@ -37,6 +38,17 @@ fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave
                 { date -> model.change { it.copy(date = date?.toString()) } }, Modifier.weight(1f),
             )
             FieldBox("Liczba rat", form.count, { v -> model.change { it.copy(count = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
+        }
+        if (state.asks) {
+            SectionTitle("Skąd inna liczba rat?")
+            Choice(
+                "Poprawiam pomyłkę", "Tyle rat było od początku. Odsetki w dodanych już ratach policzę od nowa, także poprawione ręcznie.", state.corrects,
+                { model.change { it.copy(correction = true) } },
+            )
+            Choice(
+                "Zmienił ją bank albo nadpłata", "Dodane już raty zostają takie, jakie są, a nowa liczba dotyczy następnych.", !state.corrects,
+                { model.change { it.copy(correction = false) } },
+            )
         }
         state.summary?.let { summary ->
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {

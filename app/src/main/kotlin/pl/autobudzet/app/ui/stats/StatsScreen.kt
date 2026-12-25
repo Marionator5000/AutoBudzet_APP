@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -45,10 +46,12 @@ import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.LineChart
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.MonthBars
 import pl.autobudzet.app.ui.theme.MonthPart
 import pl.autobudzet.app.ui.theme.Segments
@@ -63,8 +66,8 @@ fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, a
     TabScaffold(AppTab.STATS, actions) {
         if (state != null) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = PLUS_SPACE),
-                Arrangement.spacedBy(16.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = PLUS_SPACE),
+                Arrangement.spacedBy(13.dp),
             ) {
                 if (state.cars.isNotEmpty()) CarPicks(state.cars, model::toggleCar)
                 Segments(StatsMode.entries, state.mode, StatsMode::label, model::setMode)
@@ -89,7 +92,7 @@ private fun PeriodPicker(state: StatsUiState, today: LocalDate, model: StatsView
             DateField("Do", state.period.to, today, model::setTo, Modifier.weight(1f))
         }
     } else {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Arrow(AppIcons.Back, "Poprzedni okres", true, model::previous)
             Text(state.label, Modifier.weight(1f), color = App.colors.ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             Arrow(AppIcons.Forward, "Następny okres", state.hasNext, model::next)
@@ -97,15 +100,16 @@ private fun PeriodPicker(state: StatsUiState, today: LocalDate, model: StatsView
     }
 }
 
+/** Przycisk jest większy niż miejsce na strzałkę, żeby stała na marginesie, a trafiało się w nią łatwo. */
 @Composable
 private fun Arrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = IconButtonDefaults.iconButtonColors(contentColor = App.colors.ink, disabledContentColor = App.colors.line)
-    IconButton(onClick, Modifier.size(52.dp), enabled, colors) { Icon(icon, label, Modifier.size(26.dp)) }
+    Box(Modifier.size(24.dp, 28.dp), Alignment.Center) { IconButton(onClick, Modifier.requiredSize(48.dp), enabled, colors) { Icon(icon, label, Modifier.size(24.dp)) } }
 }
 
 @Composable
 private fun Summary(stats: Stats) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BigNumber("${Numbers.money(stats.totalGr)} zł")
             // Przy dwóch kosztach kilometra brakuje miejsca na trzecią liczbę
@@ -128,7 +132,7 @@ private fun Summary(stats: Stats) {
 @Composable
 private fun Figure(value: String?, unit: String, modifier: Modifier) {
     Column(modifier.semantics(mergeDescendants = false) {}, Arrangement.spacedBy(2.dp)) {
-        BigNumber(value ?: "–", size = 32)
+        BigNumber(value ?: "–", size = 34)
         Text(unit, color = App.colors.secondary, fontSize = 14.sp)
     }
 }
@@ -141,7 +145,7 @@ private fun CarPicks(cars: List<StatsCar>, onToggle: (Long) -> Unit) {
             val on = car.stats != null
             val color = carColor(i)
             Row(
-                Modifier.clip(CircleShape).background(App.colors.surface).toggleable(on, role = Role.Checkbox) { onToggle(car.id) }
+                Modifier.clip(AppShape).background(App.colors.surface).toggleable(on, role = Role.Checkbox) { onToggle(car.id) }
                     .heightIn(min = 48.dp).padding(start = 14.dp, end = 18.dp),
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {

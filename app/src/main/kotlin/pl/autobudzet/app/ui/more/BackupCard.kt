@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +32,9 @@ import pl.autobudzet.app.drive.BackupRunner
 import pl.autobudzet.app.drive.DriveApi
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
@@ -63,7 +64,7 @@ fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
     val state = model.state.collectAsStateWithLifecycle().value ?: BackupUiState(busy = true)
     val connect = rememberDriveConsent(model.token, model::backUpNow)
     Column(
-        Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(AppIcons.Cloud, CategoryLook.of(BuiltInCategories.UPKEEP))

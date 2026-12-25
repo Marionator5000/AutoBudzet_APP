@@ -18,7 +18,7 @@ import pl.autobudzet.core.ReceiptReader
 
 enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek") }
 
-/** Nowy wpis ([onDelete] puste) albo poprawianie istniejącego; rodzaj wybiera się przed otwarciem. */
+/** Nowy wpis ([onDelete] puste) albo zapisany, bez aparatu i podpowiedzi; rodzaj wybiera się przed otwarciem. */
 @Composable
 fun EntryScreen(
     kind: EntryKind, model: FormViewModel<*>, camera: TextCamera, onLeave: () -> Unit, onDelete: (() -> Unit)?, today: LocalDate = LocalDate.now(),
@@ -34,7 +34,7 @@ fun EntryScreen(
     fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, onScan: () -> Unit, title: String = kind.label, fields: @Composable () -> Unit) {
         LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { ready }, scroll) {
+        FormScaffold(title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { ready && onDelete == null }, scroll) {
             if (ready) fields()
         }
     }

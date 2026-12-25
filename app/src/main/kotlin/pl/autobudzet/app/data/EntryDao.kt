@@ -95,23 +95,23 @@ abstract class EntryDao {
 
     /** Wpisy i licznik razem albo wcale, więc przerwane dodawanie nie zgubi raty ani jej nie powtórzy. */
     @Transaction
-    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, reviewed: Reviewed? = null): List<Entry> {
+    open suspend fun addDueInstallments(carId: Long, today: LocalDate, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, reviewed: Reviewed? = null, corrected: Boolean = false): List<Entry> {
         val loan = currentLoan(carId)?.toLoan() ?: return emptyList()
         val until = currentCar(carId)!!.toCar().installmentsUntil(today)
-        val due = loan.due(until, currentEntries(carId).map { it.toEntry() }, creating, divide, after, reviewed)
+        val due = loan.due(until, currentEntries(carId).map { it.toEntry() }, creating, divide, after, reviewed, corrected)
         due.divided.forEach { save(it) }
         if (due.added != loan.added) putLoan(loan.copy(added = due.added).toRow())
         return due.entries.map { it.copy(id = save(it)) }
     }
 
     @Transaction
-    open suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE, reviewed: Reviewed? = null) {
+    open suspend fun save(loan: Loan, today: LocalDate, divide: Divide = Divide.NONE, reviewed: Reviewed? = null, corrected: Boolean = false) {
         val before = currentLoan(loan.carId)?.toLoan()
         if (before != null && before.amountGr != loan.amountGr) before.numbered(currentEntries(loan.carId).map { it.toEntry() }).forEach { save(it) }
         putLoan(loan.toRow())
         // Raty wpisane ręcznie dostają numery, żeby po zmianie kwoty nadal było wiadomo, które to są
         reviewed?.known?.forEach { (number, id) -> (entry(id)?.toEntry() as? Expense)?.numbered(number, loan.count)?.let { save(it) } }
-        addDueInstallments(loan.carId, today, creating = before == null, divide, reviewed = reviewed)
+        addDueInstallments(loan.carId, today, creating = before == null, divide, reviewed = reviewed, corrected = corrected)
     }
 
     /**

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,8 +41,11 @@ import pl.autobudzet.app.ui.more.ScreenTitle
 import pl.autobudzet.app.ui.reminders.NotificationsOff
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.Bought
@@ -66,7 +68,7 @@ fun PurchaseScreen(
         ScreenTitle("Zakup auta i raty", onBack)
         if (state == null) return@Column
         val (purchase, loan, bought, repaid) = state
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp)) {
             SectionTitle("Zapłacono do tej pory")
             BigNumber("${Numbers.money(purchase.paidGr)} zł", size = 50)
             if (loan != null) {
@@ -115,7 +117,7 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
     val stopped = state.stopped
     // Po nadpłacie kredyt może się skończyć przed ostatnią zaplanowaną ratą
     val next = loan.nextDate.takeIf { repaid?.leftGr != 0L && !stopped }
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(8.dp)) {
         val paidOff = loan.nextDate == null || repaid?.leftGr == 0L
         Text(if (stopped && !paidOff) "Raty zatrzymane" else if (next == null) "Raty spłacone" else "Rata co miesiąc", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         BigNumber("${Numbers.money(loan.amountGr)} zł", size = 40)
@@ -134,7 +136,7 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
             val left = if (next == null) "" else ", zostało ${Numbers.money(loan.leftGr)} zł"
             Text("${loan.added} z ${plural(loan.count, "raty", "rat", "rat")}$left", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         } else {
-            Box(Modifier.padding(vertical = 6.dp)) { SplitBar(repaid.creditGr, repaid.interestGr) }
+            Box(Modifier.padding(vertical = 2.dp)) { SplitBar(repaid.creditGr, repaid.interestGr) }
             SplitRow("Spłacony kredyt", repaid.creditGr, creditColor)
             SplitRow("Zapłacone odsetki", repaid.interestGr, App.colors.accent)
             if (repaid.leftGr > 0) Text("Do spłaty zostało ${Numbers.money(repaid.leftGr)} zł kredytu", Modifier.padding(top = 4.dp), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.update.Release
 import pl.autobudzet.app.update.UpdateState
@@ -72,7 +73,7 @@ private val Release.number get() = VersionNumber.format(code)
 @Composable
 fun Banner(title: String, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
     Column(
-        modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp),
+        modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING),
         Arrangement.spacedBy(10.dp),
     ) {
         Text(title, color = App.colors.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

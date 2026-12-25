@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -37,8 +36,11 @@ import pl.autobudzet.app.ui.car.Note
 import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.CarCost
@@ -61,7 +63,7 @@ fun CarCostScreen(state: CarCostUiState?, onBack: () -> Unit, onPurchase: () -> 
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Podsumowanie auta", onBack)
         val cost = state?.cost ?: return@Column
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
             // Twarda spacja, żeby liczba nie rozstała się z jednostką
             val driven = cost.km?.let { ", " + "${Numbers.km(it)} km".replace(' ', '\u00a0') }.orEmpty()
             Text("${state.name}, ${Dates.full(cost.from)} – ${Dates.full(cost.to)}$driven", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
@@ -95,7 +97,7 @@ private fun signed(gr: Long) = if (gr < 0) "− ${Numbers.money(-gr)}" else Numb
 
 @Composable
 private fun Card(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(App.colors.surface, RoundedCornerShape(24.dp)).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
         Text(title, color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         content()
     }

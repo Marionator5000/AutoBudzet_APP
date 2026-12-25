@@ -11,10 +11,12 @@ import org.junit.Test
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormTest
 import pl.autobudzet.app.ui.expense
+import pl.autobudzet.app.ui.history.historyState
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.forecast
 import pl.autobudzet.core.rateNano
@@ -81,6 +83,59 @@ class LoanViewModelTest : FormTest() {
         assertEquals(Loan(1, 130000, YearMonth.of(2026, 1), 10, 48, added = 12), loan())
         assertEquals(setOf(124500L), installments().map { it.amountGr }.toSet())
         assertEquals("Dodano już 12 rat, więc nie może być ich mniej", model().apply { change { it.copy(count = "11") } }.now().problem)
+    }
+
+    private fun credited(count: Int) = Loan(1, 124500, YearMonth.of(2026, 1), 10, count, credit = Credit(6000000, LocalDate.of(2026, 1, 10)))
+    private fun titles() = historyState(entries(), BuiltInCategories.all, today, loan()).run { listOf(current) + earlier }.flatMap { it.rows }.map { it.title }.filter { it.startsWith("Rata") }
+
+    /** Pozycje rat, gdyby od razu wpisano dobrą liczbę. */
+    private fun rightItems(): List<List<ExpenseItem>> {
+        stored(credited(60))
+        return installments().map { it.items }.also { runBlocking { repo.deleteLoan(1); installments().forEach { repo.delete(it.id) } } }
+    }
+
+    @Test fun `poprawiona pomyłka w liczbie rat jest też w historii, razem z odsetkami`() {
+        val right = rightItems()
+        stored(credited(72))
+        assertEquals("Rata 12 z 72", titles().first())
+        assertFalse("bez zmiany nie ma o co pytać", model().now().asks)
+        val state = model().apply { change { it.copy(count = "60") } }.now()
+        assertEquals(true to true, state.asks to state.corrects)
+        assertEquals("Kwoty dodanych już rat (12) się nie zmienią.", state.summary!!.notes.first())
+        assertEquals("50 046,50" to "10.12.2030", state.summary!!.run { money to lastDate })
+        model().apply { change { it.copy(count = "60") } }.saveNow()
+        assertEquals((12 downTo 1).map { "Rata $it z 60" }, titles())
+        assertEquals("tak samo, jakby od razu wpisano 60", right, installments().map { it.items })
+    }
+
+    @Test fun `gdy liczbę rat zmienił bank, odsetki w dodanych ratach zostają`() {
+        stored(credited(60))
+        val before = installments()
+        val model = model().apply { change { it.copy(count = "72", correction = false) } }
+        assertEquals("Dodane już raty (12) zostają bez zmian.", model.now().summary!!.notes.first())
+        model.saveNow()
+        assertEquals(before, installments())
+        assertEquals("w historii widać obecną liczbę", "Rata 12 z 72", titles().first())
+        runBlocking { repo.addDueInstallments(1, today) }
+        assertEquals("codzienne sprawdzenie też ich nie rusza", before, installments())
+    }
+
+    @Test fun `razem z nową kwotą domyślna odpowiedź to bank`() {
+        stored(credited(60))
+        assertEquals(true to false, model().apply { change { it.copy(amount = "1100", count = "72") } }.now().run { asks to corrects })
+    }
+
+    @Test fun `liczbę poprawioną w starszej wersji można dokończyć samym zapisaniem`() {
+        val right = rightItems()
+        stored(credited(60))
+        // Stan po zmianie liczby w starszej wersji: plan ma nową, a raty starą
+        runBlocking { installments().forEach { rata -> repo.save(rata.copy(items = rata.items.map { it.copy(description = it.description?.replace("z 60", "z 48")) })) } }
+        assertEquals("historia pokazuje obecną", "Rata 12 z 60", titles().first())
+        val model = model()
+        assertEquals(true to true, model.now().run { asks to corrects })
+        model.saveNow()
+        assertEquals(right, installments().map { it.items })
+        assertFalse(model().now().asks)
     }
 
     @Test fun `nowy dzień następnej raty przesuwa też kolejne`() {

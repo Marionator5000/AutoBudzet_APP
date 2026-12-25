@@ -27,14 +27,15 @@ fun compared(totalGr: Long, previousGr: Long?, period: String): String? {
 }
 
 object History {
-    /** Miesiące i wpisy od najnowszych. */
-    fun build(entries: List<Entry>, categories: List<Category>): List<HistoryMonth> {
+    /** Miesiące i wpisy od najnowszych; przy ratach z [loan] widać obecną liczbę rat. */
+    fun build(entries: List<Entry>, categories: List<Category>, loan: Loan? = null): List<HistoryMonth> {
         val names = categories.associateBy { it.id }
         val consumption = FuelType.entries.flatMap { Consumption.segments(entries, it) }.associate { it.endEntryId to it.mlPer100Km }
+        val installments = loan?.withCurrentCount(entries).orEmpty()
         val months = newestFirst(entries).groupBy { YearMonth.from(it.date) }
         return months.map { (month, inMonth) ->
             HistoryMonth(
-                month, inMonth.sumOf { it.amountGr }, inMonth.map { row(it, names, consumption[it.id]) },
+                month, inMonth.sumOf { it.amountGr }, inMonth.map { row(it, installments[it.id] ?: it, names, consumption[it.id]) },
                 km = Statistics.driven(entries, Period.month(month)), previousGr = months[month.minusMonths(1)]?.sumOf { it.amountGr },
             )
         }
@@ -50,12 +51,12 @@ object History {
         return totals.keys.sortedDescending().map { HistoryYear(it, totals.getValue(it), Statistics.driven(entries, Period.year(it)), totals[it - 1]) }
     }
 
-    private fun row(entry: Entry, categories: Map<Long, Category>, mlPer100Km: Long?): HistoryRow {
+    private fun row(entry: Entry, titled: Entry, categories: Map<Long, Category>, mlPer100Km: Long?): HistoryRow {
         val category = when (entry) {
             is Refuel -> BuiltInCategories.FUEL
             is Expense -> entry.items.firstOrNull()?.categoryId
         }
-        return HistoryRow(entry, title(entry, categories), mlPer100Km, category, categories[category]?.parentId)
+        return HistoryRow(entry, title(titled, categories), mlPer100Km, category, categories[category]?.parentId)
     }
 
     fun title(entry: Entry, categories: Map<Long, Category>): String = when (entry) {

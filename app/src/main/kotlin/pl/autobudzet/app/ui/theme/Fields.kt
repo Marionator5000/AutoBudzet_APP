@@ -3,6 +3,8 @@ package pl.autobudzet.app.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -19,11 +22,10 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,8 +65,6 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import pl.autobudzet.core.Dates
 
-private val fieldShape = RoundedCornerShape(20.dp)
-
 /** Pole z opisem w środku. [big] jest dla najważniejszej liczby formularza. */
 @Composable
 fun FieldBox(
@@ -81,14 +81,17 @@ fun FieldBox(
     last: Boolean = false,
 ) {
     val style = fieldText(big)
+    val touches = remember { MutableInteractionSource() }
+    val focused by touches.collectIsFocusedAsState()
     BasicTextField(
         rememberTwoWayText(value, onChange), modifier.semantics { contentDescription = label },
         textStyle = style, cursorBrush = SolidColor(App.colors.accentInk), lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences, keyboardType = keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next,
         ),
+        interactionSource = touches,
         decorator = { input ->
-            FieldFrame(label, big, error) {
+            FieldFrame(label, big, marked = error || focused) {
                 if (value.isEmpty()) {
                     if (computed != null) Text(computed, style = style) else Text(placeholder, style = fieldText(false), color = App.colors.secondary)
                 }
@@ -150,10 +153,10 @@ private fun DatePick(
     var open by rememberSaveable { mutableStateOf(false) }
     val text = date?.let(Dates::full)
     Box(
-        modifier.clip(fieldShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }
+        modifier.clip(AppShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }
             .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
     ) {
-        FieldFrame(label, big = false, error = false) {
+        FieldFrame(label, big = false, marked = false) {
             Text(text ?: "wybierz", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
         }
     }
@@ -189,10 +192,10 @@ fun TimeField(label: String, time: String, onChange: (LocalTime?) -> Unit, modif
     val known = time.ifEmpty { null }?.let(LocalTime::parse)
     val text = known?.let(Dates::time)
     Box(
-        modifier.clip(fieldShape).clickable(onClickLabel = "Zmień godzinę", role = Role.Button) { open = true }
+        modifier.clip(AppShape).clickable(onClickLabel = "Zmień godzinę", role = Role.Button) { open = true }
             .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
     ) {
-        FieldFrame(label, big = false, error = false) {
+        FieldFrame(label, big = false, marked = false) {
             Text(text ?: "opcjonalnie", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
         }
     }
@@ -214,7 +217,7 @@ fun TimeField(label: String, time: String, onChange: (LocalTime?) -> Unit, modif
 @Composable
 fun ValueBox(label: String, value: String, modifier: Modifier = Modifier) {
     Box(modifier.semantics(mergeDescendants = true) { contentDescription = label; stateDescription = value }) {
-        FieldFrame(label, big = false, error = false) { Text(value, style = fieldText(false), maxLines = 1) }
+        FieldFrame(label, big = false, marked = false) { Text(value, style = fieldText(false), maxLines = 1) }
     }
 }
 
@@ -225,17 +228,17 @@ private fun day(utcMillis: Long): LocalDate = Instant.ofEpochMilli(utcMillis).at
 @Composable
 fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null) {
     Row(
-        modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
+        modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 52.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 10.dp), Arrangement.spacedBy(2.dp)) {
             Text(label, color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
         }
-        Checkbox(
-            checked, onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = App.colors.accent, checkmarkColor = Color.White, uncheckedColor = App.colors.secondary),
-        )
+        val shape = RoundedCornerShape(8.dp)
+        Box(
+            Modifier.size(26.dp).then(if (checked) Modifier.background(App.colors.accent, shape) else Modifier.border(2.dp, App.colors.secondary, shape)), Alignment.Center,
+        ) { if (checked) Icon(AppIcons.Check, contentDescription = null, Modifier.size(20.dp), Color.White) }
     }
 }
 
@@ -268,11 +271,12 @@ fun NameQuestion(title: String, label: String, start: String, yes: String, onDon
     )
 }
 
+/** [marked]: pole, w którym się pisze, albo z błędem. */
 @Composable
-private fun FieldFrame(label: String, big: Boolean, error: Boolean, content: @Composable () -> Unit) {
+private fun FieldFrame(label: String, big: Boolean, marked: Boolean, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(App.colors.surface, fieldShape)
-            .border(2.dp, if (error) App.colors.accentInk else Color.Transparent, fieldShape)
+        Modifier.fillMaxWidth().background(App.colors.card, AppShape)
+            .border(2.5.dp, if (marked) App.colors.accentInk else Color.Transparent, AppShape)
             .heightIn(min = if (big) 86.dp else 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(4.dp),
     ) {
@@ -283,6 +287,6 @@ private fun FieldFrame(label: String, big: Boolean, error: Boolean, content: @Co
 
 @Composable
 private fun fieldText(big: Boolean) = TextStyle(
-    color = App.colors.ink, fontFamily = Lexend, fontWeight = FontWeight.Normal, letterSpacing = (-0.02).em,
+    color = App.colors.ink, fontFamily = Inter, fontWeight = FontWeight.Normal, letterSpacing = (-0.02).em,
     fontSize = if (big) 38.sp else 22.sp, lineHeight = if (big) 44.sp else 28.sp,
 )

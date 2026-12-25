@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Numbers
 
@@ -55,16 +56,16 @@ enum class AppTab(val label: String, val icon: ImageVector) {
 
 /** To, co robią wspólne części czterech zakładek. [onCar] dostaje numer wybranego auta. */
 class TabActions(
-    val cars: CarLines, val onCar: (Long) -> Unit, val onAddCar: () -> Unit, val onTab: (AppTab) -> Unit, val onAdd: (QuickAdd) -> Unit,
+    val cars: CarLines, val onCar: (Long) -> Unit, val onTab: (AppTab) -> Unit, val onAdd: (QuickAdd) -> Unit,
 )
 
 private val plusSize = 72.dp
 
 /** Tyle koła z plusem wystaje nad menu. */
-private val plusAbove = 30.dp
+private val plusAbove = 17.dp
 
 /** Odstęp na końcu przewijanych ekranów, żeby koło nie zasłaniało ostatniego wiersza. */
-val PLUS_SPACE = 44.dp
+val PLUS_SPACE = 32.dp
 
 /** Rama głównych ekranów: auto u góry, a menu i koło z plusem na dole, zawsze w tych samych miejscach. */
 @Composable
@@ -82,13 +83,13 @@ fun TabScaffold(tab: AppTab, actions: TabActions, above: @Composable () -> Unit 
                     }
                     if (carsOpen) {
                         Shade { carsOpen = false }
-                        CarPanel(actions.cars, onPick = { carsOpen = false; actions.onCar(it) }, onAdd = { carsOpen = false; actions.onAddCar() })
+                        CarPanel(actions.cars, onPick = { carsOpen = false; actions.onCar(it) })
                     }
                 }
             }
             if (open) {
                 Shade { open = false }
-                AddBubble(Modifier.align(Alignment.BottomCenter).padding(bottom = plusAbove + 6.dp)) {
+                AddBubble(Modifier.align(Alignment.BottomCenter).padding(bottom = plusAbove + 26.dp)) {
                     open = false
                     actions.onAdd(it)
                 }
@@ -106,7 +107,7 @@ fun TabScaffold(tab: AppTab, actions: TabActions, above: @Composable () -> Unit 
 private fun Shade(onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f))
             .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Zamknij", onClick = onClose),
     )
 }
@@ -116,7 +117,7 @@ private fun CarBar(car: CarLine?, open: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(App.colors.surface).clickable(onClickLabel = if (open) "Zamknij listę aut" else "Zmień auto", onClick = onClick)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 38.dp).padding(horizontal = 20.dp),
+            .heightIn(min = 38.dp).padding(horizontal = MARGIN),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Icon(AppIcons.Car, contentDescription = null, Modifier.size(20.dp), App.colors.ink)
@@ -144,12 +145,12 @@ private fun BottomBar(tab: AppTab, onTab: (AppTab) -> Unit, open: Boolean, onPlu
                 if (i == AppTab.entries.size / 2) Box(Modifier.width(plusSize + 4.dp))
                 val color = if (item == tab) App.colors.accentInk else App.colors.secondary
                 Column(
-                    Modifier.weight(1f).selectable(item == tab, role = Role.Tab) { onTab(item) }.heightIn(min = 68.dp).padding(vertical = 8.dp),
-                    Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                    Modifier.weight(1f).selectable(item == tab, role = Role.Tab) { onTab(item) }.heightIn(min = 75.dp).padding(top = 4.dp, bottom = 7.dp),
+                    Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
                 ) {
                     Icon(item.icon, contentDescription = null, Modifier.size(26.dp), color)
                     Text(
-                        item.label, color = color, autoSize = TextAutoSize.StepBased(9.sp, 12.sp, 0.5.sp),
+                        item.label, color = color, autoSize = TextAutoSize.StepBased(9.sp, 11.sp, 0.5.sp),
                         fontWeight = if (item == tab) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
                     )
                 }
