@@ -1,15 +1,9 @@
 package pl.autobudzet.app.ui.scan
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,23 +40,23 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.AskedPermission
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.rememberPermission
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Receipt
@@ -74,7 +67,7 @@ import pl.autobudzet.core.ScannedLine
 fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit) {
     var torch by remember { mutableStateOf(false) }
     val step = scan.step
-    val allowed = rememberCameraPermission()
+    val allowed = rememberPermission(Manifest.permission.CAMERA)
     BackHandler(onBack = onBack)
     KeepOrientation()
     // Aparat gaśnie w tle razem z lampą
@@ -200,26 +193,8 @@ private fun KeepOrientation() {
     }
 }
 
-private class CameraPermission(val granted: Boolean, val refused: Boolean, val ask: () -> Unit)
-
-/** Pyta od razu po otwarciu; po odmowie na stałe system już nie pyta, więc przycisk otwiera ustawienia. */
 @Composable
-private fun rememberCameraPermission(): CameraPermission {
-    val context = LocalContext.current
-    fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    var on by remember { mutableStateOf(granted()) }
-    var refused by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { on = it; refused = !it }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { on = granted() }
-    LaunchedEffect(Unit) { if (!on) launcher.launch(Manifest.permission.CAMERA) }
-    return CameraPermission(on, refused) {
-        if (refused) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        else launcher.launch(Manifest.permission.CAMERA)
-    }
-}
-
-@Composable
-private fun NoCamera(permission: CameraPermission) {
+private fun NoCamera(permission: AskedPermission) {
     Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
         val how = if (permission.refused) " W ustawieniach wybierz: Uprawnienia, Aparat, Zezwalaj." else ""
         Text("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.$how", color = Color.White, fontSize = 17.sp, lineHeight = 25.sp)

@@ -20,6 +20,7 @@ import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
@@ -38,6 +39,7 @@ import pl.autobudzet.core.repaid
 @Config(qualifiers = A41)
 class InstallmentTest : FormTest() {
     @get:Rule val rule = createComposeRule()
+    private val speech = FakeSpeech()
     private val plan = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, credit = Credit(6000000, LocalDate.of(2026, 1, 10)))
     private val january = LocalDate.of(2027, 1, 10)
 
@@ -160,7 +162,7 @@ class InstallmentTest : FormTest() {
         val model = model(13)
         model.setWhole("1200,47")
         model.now()
-        rule.show { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), {}, {}, january) }
+        rule.show { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), speech, {}, {}, january) }
         listOf("Rata 13 z 60", "Od teraz taka rata co miesiąc", "Dotąd 1\u00a0245,00\u00a0zł. Następna, 10.02.2027, będzie za 1\u00a0200,47\u00a0zł.", "W tym odsetki, zł").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("rata-nowa-kwota")
         rule.onNodeWithText("47 rat, do 10.12.2030").performScrollTo().assertIsDisplayed()

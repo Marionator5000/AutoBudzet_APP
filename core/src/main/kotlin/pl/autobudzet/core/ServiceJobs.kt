@@ -24,6 +24,18 @@ object ServiceJobs {
     /** Opis, który mówi więcej niż podkategoria: „Filtr oleju” zamiast „Filtry”. */
     fun nameOf(item: ExpenseItem): String? = names[item.categoryId to item.description]?.name
 
+    /** Jak o tych rzeczach się mówi: początki słów bez polskich znaków, od najdłuższych nazw, bo „filtr oleju” to nie olej. */
+    internal val spoken: List<Pair<List<String>, ServiceJob>> = run {
+        val others = mapOf(
+            "Olej" to listOf("wymian olej", "olej silnik"), "Filtr oleju" to listOf("filtr olej"), "Filtr powietrza" to listOf("filtr powietrz"), "Filtr kabinowy" to listOf("filtr kabin", "filtr przeciwpylk"),
+            "Klocki" to listOf("kloc", "kloc hamul"), "Tarcze" to listOf("tarcz", "tarcz hamul"), "Akumulator" to listOf("akumulator", "wymian akumulator"), "Świece" to listOf("swiec", "swiec zaplon"),
+            "Rozrząd" to listOf("rozrzad", "wymian rozrzad", "pasek rozrzad"), "Płyn hamulcowy" to listOf("plyn hamul", "wymian plyn hamul"), "Wycieraczki" to listOf("wycieracz"),
+            "Robocizna" to listOf("robociz"), "Przegląd serwisowy" to listOf("przeglad", "przeglad serwis"), "Diagnostyka" to listOf("diagnos", "diagnos komputer"), "Geometria" to listOf("geometri", "geometri kol", "zbieznosc"),
+            "Wymiana sezonowa" to listOf("wymian opon", "wymian sezon", "wymian kol"), "Wyważanie" to listOf("wywaz", "wywaz kol"),
+        )
+        groups.flatMap { it.second }.flatMap { job -> (others[job.name].orEmpty() + plainWord(job.name)).map { it.split(' ') to job } }.sortedByDescending { it.first.size }
+    }
+
     /** Pozycja na to, co zostaje z sumy, gdy na fakturze nie ma ceny kilku rzeczy. */
     const val UNDIVIDED = "Bez podziału na pozycje"
 }

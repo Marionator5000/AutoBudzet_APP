@@ -257,7 +257,7 @@ fun AppNav(app: AutoBudzetApp) {
                     EntryKind.REFUEL -> viewModel { RefuelViewModel(createSavedStateHandle(), app.repository, id) }
                     EntryKind.EXPENSE -> viewModel { ExpenseViewModel(createSavedStateHandle(), app.repository, id, route.categoryId, route.text) }
                 },
-                app.camera, onLeave = { nav.popBackStack() },
+                app.camera, app.speech, onLeave = { nav.popBackStack() },
                 // Po usunięciu nie ma już czego podglądać, więc razem z formularzem znika też podgląd
                 onDelete = id?.let { { app.trash.delete(it); if (!nav.popBackStack<PreviewRoute>(inclusive = true)) nav.popBackStack() } },
                 jobs = route.jobs,

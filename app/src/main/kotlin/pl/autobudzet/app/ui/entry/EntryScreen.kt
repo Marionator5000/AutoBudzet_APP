@@ -1,5 +1,6 @@
 package pl.autobudzet.app.ui.entry
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,21 +9,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import pl.autobudzet.app.ui.scan.Scan
 import pl.autobudzet.app.ui.scan.ScanScreen
 import pl.autobudzet.app.ui.scan.TextCamera
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.voice.Speech
+import pl.autobudzet.app.ui.voice.Voice
+import pl.autobudzet.app.ui.voice.VoiceSheet
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.ReceiptReader
+import pl.autobudzet.core.mainId
 
 enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek") }
 
 /** Nowy wpis ([onDelete] puste) albo zapisany, bez aparatu i podpowiedzi; rodzaj wybiera się przed otwarciem. */
 @Composable
 fun EntryScreen(
-    kind: EntryKind, model: FormViewModel<*>, camera: TextCamera, onLeave: () -> Unit, onDelete: (() -> Unit)?, today: LocalDate = LocalDate.now(),
+    kind: EntryKind, model: FormViewModel<*>, camera: TextCamera, speech: Speech, onLeave: () -> Unit, onDelete: (() -> Unit)?, today: LocalDate = LocalDate.now(),
     /** Nowy wydatek zaczyna się od listy prac z faktury. */
     jobs: Boolean = false,
 ) {
@@ -30,6 +39,10 @@ fun EntryScreen(
     var picking by rememberSaveable { mutableStateOf(false) }
     var listing by rememberSaveable { mutableStateOf(jobs) }
     var scan by remember { mutableStateOf<Scan?>(null) }
+    var voice by remember { mutableStateOf<Voice?>(null) }
+    val focus = LocalFocusManager.current
+    // Klawiatura zasłoniłaby to, co usłyszano
+    val speak = { new: Voice -> focus.clearFocus(); voice = new }
     // Zostaje także wtedy, gdy formularz ustępuje miejsca liście kategorii
     val scroll = rememberScrollState()
     // Nowy wpis zaczyna się od kwoty, z klawiaturą; tylko raz, a nie po powrocie z aparatu albo listy kategorii
@@ -38,15 +51,33 @@ fun EntryScreen(
     val unsaved by model.unsaved.collectAsStateWithLifecycle()
 
     @Composable
-    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, onScan: () -> Unit, title: String = kind.label, fields: @Composable () -> Unit) {
+    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, onScan: () -> Unit, onVoice: () -> Unit, title: String = kind.label, fields: @Composable () -> Unit) {
         LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
-        FormScaffold(title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { ready && onDelete == null }, scroll) {
-            if (!ready) return@FormScaffold
-            fields()
-            LaunchedEffect(Unit) {
-                if (!started) amount.requestFocus()
-                started = true
+        val new = ready && onDelete == null
+        Box {
+            // Pod nakładką formularza nie ma dla czytnika ekranu
+            Box(if (voice != null) Modifier.clearAndSetSemantics { } else Modifier) {
+                FormScaffold(
+                    title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { new }, onVoice.takeIf { new }, scroll,
+                ) {
+                    if (!ready) return@FormScaffold
+                    fields()
+                    LaunchedEffect(Unit) {
+                        if (!started && voice == null) amount.requestFocus()
+                        started = true
+                    }
+                }
+            }
+            voice?.let { current ->
+                VoiceSheet(
+                    current, speech,
+                    onCancel = {
+                        voice = null
+                        // Kto przyszedł z listy prac i niczego nie podyktował, wraca do niej, a nie do pustego wydatku
+                        listing = jobs && (model as? ExpenseViewModel)?.currentForm?.items?.all { it.isBlank } == true
+                    },
+                ) { voice = null }
             }
         }
     }
@@ -62,7 +93,7 @@ fun EntryScreen(
                     val receipts = ReceiptReader(today, state.stations)
                     scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start) { RefuelFields(state, today, model, amount) }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }) { RefuelFields(state, today, model, amount) }
             }
         }
         is ExpenseViewModel -> {
@@ -74,7 +105,12 @@ fun EntryScreen(
                 if (!state.ready) return
                 // Kto niczego jeszcze nie zaznaczył, wraca tam, skąd przyszedł
                 val back = { if (state.form.items.all { it.isBlank }) onLeave() else listing = false }
-                JobsPicker(state.form.items, state.categories, state.suggester, back) { model.setJobs(it); listing = false }
+                val dictate = { picked: List<ItemForm> ->
+                    model.setJobs(picked)
+                    listing = false
+                    speak(invoiceVoice(picked.mapNotNull { jobName(it, state.categories) }, model::speak))
+                }
+                JobsPicker(state.form.items, state.categories, state.suggester, back, dictate) { model.setJobs(it); listing = false }
             } else if (picking) {
                 val close = { picking = false }
                 CategoryPicker(
@@ -85,7 +121,9 @@ fun EntryScreen(
                 val start = {
                     scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
+                val service = jobs && state.form.items.all { it.isBlank } || state.form.items.any { item -> item.categoryId?.let { mainId(it, state.categories) } == BuiltInCategories.SERVICE }
+                val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(model::speak)) }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, dictate, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
             }
         }
     }

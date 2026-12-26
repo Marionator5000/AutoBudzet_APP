@@ -14,6 +14,17 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <!-- Wpisywanie głosem; bez mikrofonu reszta aplikacji działa tak samo -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Bez tego od Androida 11 nie widać rozpoznawania mowy z telefonu -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".AutoBudzetApp"
         android:allowBackup="false"

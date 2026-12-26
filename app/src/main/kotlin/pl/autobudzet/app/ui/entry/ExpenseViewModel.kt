@@ -27,6 +27,9 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Policy
 import pl.autobudzet.core.ServiceJobs
+import pl.autobudzet.core.SpokenExpense
+import pl.autobudzet.core.SpokenInvoice
+import pl.autobudzet.core.SpokenItem
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.installment
@@ -289,6 +292,28 @@ class ExpenseViewModel(
 
     override fun setJobs(items: List<ItemForm>) = edit { it.copy(items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).withoutTotal() }
 
+    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
+    fun speak(spoken: SpokenExpense) = edit { form ->
+        form.copy(
+            odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place,
+            items = form.items.mapIndexed { i, item -> if (i != form.open) item else item.copy(amount = spoken.amountGr?.let(Numbers::money) ?: item.amount, text = spoken.description ?: item.text) },
+        )
+    }
+
+    /** To samo dla faktury z serwisu: znane pozycje dostają kwoty, a nowe się dopisują. */
+    fun speak(spoken: SpokenInvoice) = edit { form ->
+        val items = form.items.filterNot { it.isBlank }.toMutableList()
+        spoken.items.forEach { said ->
+            val new = said.item(state.value.suggester)
+            val at = items.indexOfFirst { it.isSaid(said, new, state.value.categories) }
+            val gr = said.amountGr?.let(Numbers::money)
+            if (at < 0) items += new.copy(amount = gr.orEmpty()) else items[at] = items[at].copy(amount = gr ?: items[at].amount)
+        }
+        val all = (spoken.totalGr ?: spoken.plainGr)?.let(Numbers::money)
+        val filled = form.copy(odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false)
+        if (all == null) filled else if (filled.single) filled.copy(items = listOf(filled.items[0].copy(amount = all))) else filled.copy(total = all)
+    }
+
     /** Gdy została jedna pozycja, jej kwota jest na górze, więc suma z faktury nie jest już osobno. */
     private fun ExpenseForm.withoutTotal() = if (!single || total.isBlank()) this else copy(items = listOf(items[0].let { if (it.amount.isBlank()) it.copy(amount = total) else it }), total = "")
 
@@ -392,6 +417,16 @@ private fun title(form: ExpenseForm, categories: List<Category>): String {
     val items = placed.map { ExpenseItem(it.categoryId!!, it.amountGr ?: 0, it.description) }
     return History.title(Expense(0, 0, LocalDate.parse(form.date), null, items), categories.associateBy { it.id })
 }
+
+private fun SpokenItem.item(suggester: CategorySuggester) = job.let { if (it != null) ItemForm(it.description.orEmpty(), categoryId = it.categoryId) else ItemForm(name, categoryId = jobPlace(name, suggester)) }
+
+/** Ta sama pozycja: z tą samą nazwą albo sama podkategoria, wybrana wcześniej z listy i jeszcze bez kwoty. */
+private fun ItemForm.isSaid(said: SpokenItem, new: ItemForm, categories: List<Category>): Boolean =
+    jobName(this, categories).equals(said.name, ignoreCase = true) || categoryId == new.categoryId && text.isBlank() && amount.isBlank()
+
+/** Podkategoria własnej pozycji. Czego podpowiedzi nie znają, jest na fakturze z warsztatu serwisem, a nie „Inne”. */
+fun jobPlace(text: String, suggester: CategorySuggester): Long =
+    suggester.suggest(text).firstOrNull()?.category?.takeIf { (it.parentId ?: it.id) != BuiltInCategories.OTHER }?.id ?: BuiltInCategories.SERVICE
 
 /** Czy pozycje zgadzają się z sumą wpisaną z faktury. */
 private fun totalProblem(form: ExpenseForm, items: List<ItemForm>): String? {

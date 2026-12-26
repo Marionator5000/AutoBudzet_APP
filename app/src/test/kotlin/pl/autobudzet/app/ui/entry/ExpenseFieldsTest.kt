@@ -1,5 +1,7 @@
 package pl.autobudzet.app.ui.entry
 
+import android.Manifest
+import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,16 +16,19 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
@@ -34,11 +39,12 @@ import pl.autobudzet.core.ExpenseItem
 @Config(qualifiers = A41)
 class ExpenseFieldsTest : FormTest() {
     @get:Rule val rule = createComposeRule()
+    private val speech = FakeSpeech()
 
     private fun open(category: Long? = null, id: Long? = null, fontScale: Float = 1f, jobs: Boolean = false): ExpenseViewModel {
         val model = ExpenseViewModel(SavedStateHandle(), repo, id, category) { today.atTime(NOW) }
         model.state.await { it.ready }
-        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), onLeave = {}, onDelete = if (id == null) null else ({}), today, jobs) }
+        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), speech, onLeave = {}, onDelete = if (id == null) null else ({}), today, jobs) }
         if (jobs) rule.waitUntil(5_000) { rule.countText("Części i płyny") == 1 } else rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
         return model
     }
@@ -180,5 +186,59 @@ class ExpenseFieldsTest : FormTest() {
         type("Kwota, zł", "123456,78")
         rule.waitForIdle()
         rule.photo("wydatek-duza-czcionka")
+    }
+
+    private fun speak() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        rule.onNodeWithContentDescription("Powiedz").performClick()
+        rule.waitUntil(5_000) { rule.countText("Słucham…") == 1 && speech.on }
+    }
+
+    @Test fun `wydatek powiedziany jednym zdaniem`() {
+        val model = open(BuiltInCategories.PARKING)
+        speak()
+        speech.say("12 złotych gdzie parking przy dworcu przebieg 84105")
+        rule.waitUntil(5_000) { rule.countText("Parking przy dworcu") == 1 }
+        rule.photo("glos-wydatek")
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave }
+        assertEquals(listOf("12,00", "Parking przy dworcu", "84105"), model.currentForm!!.run { listOf(items.single().amount, place, odometer) })
+        assertEquals("kategoria zostaje", BuiltInCategories.PARKING, model.currentForm!!.items.single().categoryId)
+    }
+
+    @Test fun `faktura podyktowana od razu, bez zaznaczania listy`() {
+        val model = open(jobs = true)
+        speak()
+        speech.say("Olej 180, filtr oleju 35, klocki 320", "Olej 180, filtr oleju 35, kocki 320")
+        speech.say("akumulator 480 wahacz 100 robocizna razem 1740 gdzie Auto Serwis")
+        rule.waitUntil(5_000) { rule.countText("reszta z sumy, policzona") == 1 }
+        rule.photo("glos-faktura")
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave }
+        val form = model.currentForm!!
+        assertEquals(listOf("Olej" to "180,00", "Filtr oleju" to "35,00", "Klocki" to "320,00", "" to "480,00", "Wahacz" to "100,00", "Robocizna" to ""), form.items.map { it.text to it.amount })
+        assertEquals(listOf(4002L, 4003L, 4004L, 4005L, 4000L, 4000L), form.items.map { it.categoryId })
+        assertEquals("1 740,00" to 62500L, form.total to form.restGr)
+        assertEquals("Auto Serwis", form.place)
+        // Drugie mówienie poprawia to, co już jest, zamiast dopisywać
+        speak()
+        speech.say("klocki 330 wahacz 90")
+        rule.waitUntil(5_000) { rule.countText("330,00 zł") == 1 }
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.currentForm!!.items.map { it.amount } == listOf("180,00", "35,00", "330,00", "480,00", "90,00", "") }
+    }
+
+    @Test fun `bez podyktowania wraca do listy prac, a przy jednej pozycji sama kwota wystarczy`() {
+        val model = open(jobs = true)
+        speak()
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.waitUntil(5_000) { rule.countText("Co było zrobione?") == 1 }
+        rule.onNodeWithContentDescription("Klocki").performScrollTo().performClick()
+        speak()
+        speech.say("320 złotych")
+        rule.waitUntil(5_000) { rule.countText("320,00 zł") == 1 }
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave }
+        assertEquals(ItemForm("Klocki", "320,00", 4004), model.currentForm!!.items.single())
     }
 }

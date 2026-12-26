@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.030
+
+- Wpisywanie głosem: obok aparatu jest mikrofon. Mówisz w dowolnej kolejności, na przykład „84320 kilometrów przebiegu, 6,08 za litr, 44,10 litra, 268,13 zł”, i od razu widać, co zostało zrozumiane. Pomyłkę poprawisz, mówiąc to jeszcze raz.
+- Przy wydatku powiesz kwotę, przebieg, miejsce i opis, a fakturę z serwisu podyktujesz w całości: „olej 180, klocki 320, robocizna, razem 1640”. Nie trzeba wtedy niczego zaznaczać na liście.
+- Gdy cena razy litry nie daje powiedzianej kwoty, formularz ostrzega. Nic nie zapisuje się samo.
+- Telefon zapyta o zgodę na mikrofon. Mowę zamienia na tekst usługa z telefonu, zwykle Google, która może potrzebować internetu. AutoBudżet nie zapisuje nagrania.
+
 ## 0.029
 
 - Kredyt: w „Zakup auta i raty” dotknij „Według banku” i wpisz, ile zostało do spłaty. Aplikacja przyjmie tę kwotę, a różnicę rozłoży na odsetki w zapłaconych ratach. Kwoty rat się nie zmienią, a następne raty policzą się od nowa.
