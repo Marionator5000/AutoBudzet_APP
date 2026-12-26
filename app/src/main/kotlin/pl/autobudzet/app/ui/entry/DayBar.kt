@@ -41,19 +41,19 @@ import pl.autobudzet.core.Dates
 /** Strzałka na pasku dnia; bez [onClick] jest wyszarzona. */
 internal class DayArrow(val label: String, val onClick: (() -> Unit)?)
 
-/** Dzień i godzina, a po bokach strzałki. Taki sam pasek jest w podglądzie i w formularzach. */
+/** Zwykle dzień i godzina ([dayText]), a po bokach strzałki. Taki sam pasek jest w podglądzie i w formularzach. */
 @Composable
-internal fun DayBar(date: LocalDate, time: LocalTime?, back: DayArrow, forward: DayArrow, middle: Modifier = Modifier) {
+internal fun DayBar(text: String, back: DayArrow, forward: DayArrow, middle: Modifier = Modifier) {
     Row(Modifier.fillMaxWidth().background(App.colors.card, AppShape), verticalAlignment = Alignment.CenterVertically) {
         Arrow(AppIcons.Back, back)
         Box(Modifier.weight(1f).then(middle).heightIn(min = 48.dp), Alignment.Center) {
-            Text(dayText(date, time), color = App.colors.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(text, color = App.colors.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
         Arrow(AppIcons.Forward, forward)
     }
 }
 
-private fun dayText(date: LocalDate, time: LocalTime?) = Dates.long(date) + time?.let { ", ${Dates.time(it)}" }.orEmpty()
+internal fun dayText(date: LocalDate, time: LocalTime?) = Dates.long(date) + time?.let { ", ${Dates.time(it)}" }.orEmpty()
 
 @Composable
 private fun Arrow(icon: ImageVector, arrow: DayArrow) {
@@ -71,7 +71,7 @@ internal fun DayField(date: LocalDate, time: String, today: LocalDate, onDate: (
     var timing by rememberSaveable { mutableStateOf(false) }
     val known = time.ifEmpty { null }?.let(LocalTime::parse)
     DayBar(
-        date, known, DayArrow("Dzień wcześniej") { onDate(date.minusDays(1)) }, DayArrow("Dzień później", { onDate(date.plusDays(1)) }.takeIf { date < today }),
+        dayText(date, known), DayArrow("Dzień wcześniej") { onDate(date.minusDays(1)) }, DayArrow("Dzień później", { onDate(date.plusDays(1)) }.takeIf { date < today }),
         Modifier.clip(AppShape).clickable(onClickLabel = "Zmień datę albo godzinę", role = Role.Button) { picking = true }
             .semantics { contentDescription = "Data"; stateDescription = dayText(date, known) },
     )

@@ -8,8 +8,9 @@ import kotlin.math.roundToLong
 /**
  * Kredyt, z którego są raty; bez niego raty nie mają podziału. [amountGr] to dług w dniu [from], tuż przed pierwszą ratą.
  * [rateNano] to miesięczne oprocentowanie w miliardowych częściach, wpisane ręcznie w starszej wersji. Zwykle jest puste i wynika z kwot rat ([Terms]).
+ * [bank] mówi, ile po niektórych ratach zostało według banku.
  */
-data class Credit(val amountGr: Long, val from: LocalDate, val rateNano: Long? = null)
+data class Credit(val amountGr: Long, val from: LocalDate, val rateNano: Long? = null, val bank: List<BankBalance> = emptyList())
 
 /** Miesięczne oprocentowanie jako setne procenta na rok. */
 fun yearlyBasisPoints(rateNano: Long): Int = (rateNano * 12 / 100_000.0).roundToLong().toInt()
@@ -194,22 +195,27 @@ internal class Settled(val new: List<Expense>, val divided: List<Expense>, val f
 
 /**
  * Przechodzi przez wpłaty od najstarszej i dzieli raty: te do dodania ([new], po numerach) i wskazane z historii, z [after] tylko późniejsze niż ten dzień.
- * Kwot z historii nie zmienia, a rat sprawdzonych przez właściciela ([reviewed]) też nie.
+ * Kwot z historii nie zmienia, a rat sprawdzonych przez właściciela ([reviewed]) i wymienionych w [keep] też nie. Na koniec dopasowuje podział do kwot z banku,
+ * zostawiając odsetki wpisane właśnie w racie [typed].
  */
 internal fun Loan.settle(
-    entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, after: LocalDate?, today: LocalDate, creating: Boolean, reviewed: Reviewed?,
+    entries: List<Expense>, new: Map<Int, Expense>, divide: Divide, after: LocalDate?, today: LocalDate, creating: Boolean, reviewed: Reviewed?, keep: Set<Long> = emptySet(), typed: Long? = null,
 ): Settled {
     val credit = credit ?: return Settled(new.values.toList(), emptyList(), null)
     val matched = if (reviewed == null) matching(entries, planned(today, creating), creating) else entries.associateBy { it.id }.let { byId -> reviewed.known.mapNotNull { (number, id) -> byId[id]?.let { number to it } }.toMap() }
     val old = if (divide == Divide.NONE) emptySet() else matched.values
-        .filter { after == null || it.date > after }.filter { divide == Divide.ALL || it.items.none { item -> item.categoryId == BuiltInCategories.INTEREST } }.toSet()
+        .filter { (after == null || it.date > after) && it.id !in keep }.filter { divide == Divide.ALL || it.items.none { item -> item.categoryId == BuiltInCategories.INTEREST } }.toSet()
     val numbers = (matched + new).entries.associate { (number, entry) -> entry to number }
     val payments = (entries + new.values).filter { it.date >= credit.from }.sortedWith(entryOrder)
-    val terms = Terms(this, payments) { it in numbers }
+    var terms = Terms(this, payments) { it in numbers }
     val fresh = new.values.toSet()
+    val bank = activeBalances(entries).associateBy { it.number }
     var left = credit.amountGr
     val added = mutableListOf<Expense>()
-    val divided = mutableListOf<Expense>()
+    // Wpłaty z historii z numerami, już po zmianach; [checked] to ich liczba do ostatniej kwoty z banku, a [checkedGr] ta kwota
+    val walked = mutableListOf<Pair<Int?, Expense>>()
+    var checked = 0
+    var checkedGr = left
     var firstSkipped: Int? = null
     payments.forEach { entry ->
         val number = numbers[entry]
@@ -217,6 +223,7 @@ internal fun Loan.settle(
             val rest = entry.leftAfter(left)
             if (rest != left) terms.overpaid(rest, entry)
             left = rest
+            walked += null to entry
         } else if (entry in fresh) {
             if (left == 0L) {
                 firstSkipped = firstSkipped ?: number
@@ -229,19 +236,31 @@ internal fun Loan.settle(
         } else {
             val interest = terms.interestGr(left, number, entry.installmentGr, entry.label?.second)
             if (entry in old && left > 0) {
-                val changed = entry.divided(entry.installmentGr - interest, interest)
-                if (changed != entry) divided += changed
+                walked += number to entry.divided(entry.installmentGr - interest, interest)
                 left = (left - (entry.installmentGr - interest)).coerceAtLeast(0)
             } else {
+                walked += number to entry
                 left = entry.leftAfter(left)
             }
             terms.paidOnce(left, entry.installmentGr)
+            val balance = bank[number]
+            val levelled = balance?.let { levelled(walked.drop(checked), checkedGr, it.leftGr, typed) }
+            if (levelled != null) {
+                levelled.forEachIndexed { i, now -> walked[checked + i] = walked[checked + i].first to now }
+                left = balance.leftGr
+                checked = walked.size
+                checkedGr = left
+                // Oprocentowanie po zmianie raty zależy od tego, ile wtedy zostało, więc liczy się od nowa z poprawionej historii
+                terms = Terms(this, payments) { it in numbers }.also { replay(it, walked, bank.keys) }
+            }
         }
     }
+    val stored = entries.associateBy { it.id }
+    val divided = walked.map { it.second }.filter { it != stored[it.id] }
     return Settled(added, divided, firstSkipped)
 }
 
-private fun Expense.divided(creditGr: Long, interestGr: Long): Expense = copy(
+internal fun Expense.divided(creditGr: Long, interestGr: Long): Expense = copy(
     items = items.filter { it.categoryId != BuiltInCategories.INTEREST }.flatMap {
         if (it.categoryId != BuiltInCategories.INSTALLMENT) listOf(it) else listOf(it.copy(amountGr = creditGr), ExpenseItem(BuiltInCategories.INTEREST, interestGr))
     },

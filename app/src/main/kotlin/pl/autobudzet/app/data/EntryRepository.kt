@@ -136,6 +136,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     /** Nadpłata albo spłata całości: wpis, raty i nowy podział późniejszych rat razem albo wcale. */
     suspend fun repayEarly(result: EarlyRepayment, today: LocalDate) = changingCars(result.loan.carId) { dao.repayEarly(result.loan, result.numbered, result.entry, today) }
 
+    /** Ile kredytu wybranego auta zostało według banku po racie [number]; false, gdy nie da się tego pogodzić z wpłatami. */
+    suspend fun confirmBalance(number: Int, leftGr: Long): Boolean = carId().let { id -> changingCars(id) { dao.confirmBalance(id, number, leftGr) } }
+
     /** Kończy raty; dodane wpisy zostają. */
     suspend fun deleteLoan(carId: Long) = changingCars(carId) { dao.deleteLoan(carId) }
 

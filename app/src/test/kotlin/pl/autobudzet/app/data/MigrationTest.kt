@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pl.autobudzet.core.BackupFormat
+import pl.autobudzet.core.BankBalance
 import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
@@ -216,6 +217,21 @@ class MigrationTest {
         val sold = Former(LocalDate.of(2026, 12, 21), saleGr = 7200000, km = 84500)
         repo.setFormer(1, sold)
         assertEquals(sold, repo.cars.first()[0].former)
+        db.close()
+    }
+
+    @Test fun `wersja 10 przechodzi na obecną, a kredyt nie ma jeszcze kwoty z banku`() = runBlocking {
+        createOld(10) {
+            execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1')")
+            execSQL("INSERT INTO loans VALUES (1, 124500, '2026-01', 10, 60, 12, 6000000, '2026-01-10', NULL)")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        val loan = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, 12, Credit(6000000, LocalDate.of(2026, 1, 10)))
+        assertEquals(loan, repo.loan(1).first())
+        val confirmed = loan.copy(credit = loan.credit!!.copy(bank = listOf(BankBalance(6, 5500000, 747000), BankBalance(12, 5011990, 1494000))))
+        repo.save(confirmed, LocalDate.of(2026, 12, 26))
+        assertEquals(confirmed, repo.loan(1).first())
         db.close()
     }
 

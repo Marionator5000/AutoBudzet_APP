@@ -14,6 +14,8 @@ import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.History
+import pl.autobudzet.core.ServiceJobs
 
 class ExpenseViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null, category: Long? = null, text: String? = null) =
@@ -72,7 +74,7 @@ class ExpenseViewModelTest : FormTest() {
         assertEquals("Parkingi i opłaty drogowe" to "Bilet na most", suggestion.category.name to suggestion.description)
     }
 
-    @Test fun `tytuł to podkategoria, a przy kilku pozycjach to samo, co potem w historii`() {
+    @Test fun `tytuł to podkategoria, a przy kilku pozycjach kategoria główna albo ich nazwy`() {
         assertEquals("Wydatek", model().now().title)
         val model = model(category = BuiltInCategories.OIL)
         assertEquals("Wymiana oleju", model.now().title)
@@ -80,7 +82,7 @@ class ExpenseViewModelTest : FormTest() {
         model.setText("Klocki")
         assertEquals("opis nie zmienia tytułu przy każdej literze", "Serwis i naprawy", model.now().title)
         model.addItem()
-        assertEquals("Klocki", model.now().title)
+        assertEquals("Serwis i naprawy", model.now().title)
         model.setCategory(5003L)
         assertEquals("Klocki i wymiana sezonowa", model.now().title)
         assertEquals("Parking", model(id = 4).now().title)
@@ -99,7 +101,7 @@ class ExpenseViewModelTest : FormTest() {
         val model = model(category = BuiltInCategories.OIL).apply { setAmount("380"); addItem() }
         assertEquals("pusta pozycja nie przeszkadza", null, model.now().problem)
         model.setText("wymiana opon")
-        assertEquals("Wpisz kwotę pozycji „wymiana opon”", model.now().problem)
+        assertEquals("Wpisz kwotę pozycji „wymiana opon” albo sumę z faktury", model.now().problem)
         model.setAmount("200")
         assertEquals("Wybierz kategorię pozycji „wymiana opon”", model.now().problem)
         model.pick(model.now().suggestions.single())
@@ -107,6 +109,63 @@ class ExpenseViewModelTest : FormTest() {
         val saved = model.saved()
         assertEquals(listOf(ExpenseItem(BuiltInCategories.OIL, 38000), ExpenseItem(BuiltInCategories.TYRE_CHANGE, 20000, "wymiana opon")), saved.items)
         assertEquals(58000L, saved.amountGr)
+    }
+
+    private fun jobs(vararg items: Pair<String, String>) = items.map { (name, amount) ->
+        ServiceJobs.groups.flatMap { it.second }.single { it.name == name }.let { ItemForm(it.description.orEmpty(), amount, it.categoryId) }
+    }
+
+    @Test fun `suma z faktury liczy jedną brakującą kwotę`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Olej" to "180", "Klocki" to "320", "Akumulator" to "480", "Robocizna" to "")) }
+        assertEquals("Serwis i naprawy", model.now().title)
+        assertEquals("Wpisz kwotę pozycji „Robocizna” albo sumę z faktury", model.now().problem)
+        model.setTotal("1640")
+        assertEquals(66000L to null, model.now().run { form.restGr to problem })
+        val saved = model.saved()
+        assertEquals(
+            listOf(ExpenseItem(4002, 18000, "Olej"), ExpenseItem(4004, 32000, "Klocki"), ExpenseItem(4005, 48000), ExpenseItem(4000, 66000, "Robocizna")), saved.items,
+        )
+        assertEquals(164000L, saved.amountGr)
+        assertEquals("Olej, klocki i 2 inne", History.title(saved, BuiltInCategories.all.associateBy { it.id }))
+        val again = model(id = saved.id).now()
+        assertEquals("po otwarciu suma wynika z pozycji", listOf("", "1 640,00", null, false), again.run { listOf(form.total, total, problem, changed) })
+    }
+
+    @Test fun `gdy na fakturze jest tylko suma, reszta jest osobną pozycją`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Olej" to "180", "Klocki" to "", "Robocizna" to "")); setTotal("1000") }
+        assertEquals(82000L to null, model.now().run { form.restGr to problem })
+        val saved = model.saved()
+        assertEquals(listOf(18000L, 0L, 0L, 82000L), saved.items.map { it.amountGr })
+        assertEquals(ServiceJobs.UNDIVIDED, saved.items.last().description)
+        assertEquals("Olej, klocki i robocizna", History.title(saved, BuiltInCategories.all.associateBy { it.id }))
+        val again = model(id = saved.id)
+        assertEquals("pozycje bez ceny są znowu puste", listOf("180,00", "", ""), again.now().form.items.map { it.amount })
+        assertEquals(listOf(false, null, 82000L), again.now().run { listOf(changed, problem, form.restGr) })
+        again.setAmountOf(1, "320")
+        assertEquals("cena wpisana później zmniejsza resztę, a nie powiększa sumy", listOf(18000L, 32000L, 50000L), again.saved().items.map { it.amountGr })
+    }
+
+    @Test fun `suma, która nie zgadza się z pozycjami`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Olej" to "180", "Klocki" to "320")) }
+        fun problem(total: String) = model.setTotal(total).let { model.now().problem }
+        assertEquals("Pozycje dają razem 500,00 zł, więcej niż suma", problem("400"))
+        assertEquals("Do sumy brakuje 100,00 zł. Popraw kwoty albo sumę", problem("600"))
+        assertEquals("Popraw liczbę w polu „Razem”", problem("6,0,0"))
+        assertEquals("Suma musi być większa od zera", problem("0"))
+        assertEquals(null, problem("500"))
+        assertEquals(null, problem(""))
+        model.setAmountOf(1, "")
+        assertEquals("Pozycje dają razem 180,00 zł, więcej niż suma", problem("100"))
+        assertEquals("zero na ostatnią pozycję też jest w porządku", null, problem("180"))
+    }
+
+    @Test fun `lista prac zostawia wpisane kwoty, a jedna pozycja przejmuje sumę`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Olej" to "", "Klocki" to "")); setTotal("500"); setAmountOf(0, "180") }
+        model.setJobs(model.currentForm!!.items + jobs("Tarcze" to ""))
+        assertEquals(listOf("180", "", ""), model.now().form.items.map { it.amount })
+        model.setJobs(jobs("Klocki" to ""))
+        assertEquals(ItemForm("Klocki", "500", 4004) to "", model.now().form.run { items.single() to total })
+        assertEquals("Klocki i hamulce", model.now().title)
     }
 
     @Test fun `usunięcie pozycji wraca do zwykłego wydatku bez utraty kwoty`() {

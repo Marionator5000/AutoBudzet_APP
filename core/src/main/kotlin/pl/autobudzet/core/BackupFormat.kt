@@ -29,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 11
+    const val VERSION = 12
     private const val TWO_LEVELS = 4
     private const val ONE_POLICY = 8
 
@@ -48,7 +48,7 @@ object BackupFormat {
             categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
             reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
-            loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano) },
+            loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano, credit?.bank.orEmpty().map { BankDto(it.number, it.leftGr, it.paidGr) }) },
         )
         return json.encodeToString(FileDto.serializer(), file).encodeToByteArray()
     }
@@ -100,7 +100,7 @@ object BackupFormat {
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
         oldCategories = formatVersion < TWO_LEVELS,
         loan = loan?.run {
-            val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), rateNano) }
+            val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), rateNano, bank.map { balance -> BankBalance(balance.number, balance.leftGr, balance.paidGr) }) }
             Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added, credit)
         },
     )
@@ -144,7 +144,12 @@ object BackupFormat {
         val carId: Long, val amountGr: Long, val firstMonth: String, val day: Int, val count: Int, val added: Int,
         /** Trzy pola od wersji 7. */
         val creditGr: Long? = null, val creditFrom: String? = null, val rateNano: Long? = null,
+        /** Od wersji 12. */
+        val bank: List<BankDto> = emptyList(),
     )
+
+    @Serializable
+    private class BankDto(val number: Int, val leftGr: Long, val paidGr: Long)
 
     @Serializable
     private class CarDto(

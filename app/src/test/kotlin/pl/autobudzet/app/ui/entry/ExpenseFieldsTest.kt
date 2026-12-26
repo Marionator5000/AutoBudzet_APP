@@ -1,10 +1,9 @@
 package pl.autobudzet.app.ui.entry
 
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,11 +35,11 @@ import pl.autobudzet.core.ExpenseItem
 class ExpenseFieldsTest : FormTest() {
     @get:Rule val rule = createComposeRule()
 
-    private fun open(category: Long? = null, id: Long? = null, fontScale: Float = 1f): ExpenseViewModel {
+    private fun open(category: Long? = null, id: Long? = null, fontScale: Float = 1f, jobs: Boolean = false): ExpenseViewModel {
         val model = ExpenseViewModel(SavedStateHandle(), repo, id, category) { today.atTime(NOW) }
         model.state.await { it.ready }
-        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), onLeave = {}, onDelete = if (id == null) null else ({}), today) }
-        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
+        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), onLeave = {}, onDelete = if (id == null) null else ({}), today, jobs) }
+        if (jobs) rule.waitUntil(5_000) { rule.countText("Części i płyny") == 1 } else rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
         return model
     }
 
@@ -76,18 +75,84 @@ class ExpenseFieldsTest : FormTest() {
         rule.onNodeWithContentDescription("Data").assertIsDisplayed()
     }
 
-    @Test fun `kilka pozycji - suma u góry, a kwota przy otwartej pozycji`() {
+    @Test fun `zapisana faktura - suma u góry, kwoty w wierszach, a opis po dotknięciu nazwy`() {
         val model = open(id = 6)
-        rule.waitUntil(5_000) { rule.countText("309,30 zł") == 1 }
-        rule.onNodeWithText("Olej i filtr").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Razem, zł").assertIsDisplayed().assert(hasStateDescription("309,30"))
+        rule.onNodeWithText("Serwis i naprawy").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Razem, zł (policzone)").assertIsDisplayed()
+        rule.onNodeWithText("309,30").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Kwota: Filtr").assertTextContains("40,30")
         rule.photo("wydatek-pozycje")
-        rule.onNodeWithText("40,30").performScrollTo().performClick()
-        rule.waitUntil(5_000) { model.currentForm!!.open == 1 }
-        rule.onNodeWithContentDescription("Usuń pozycję").performScrollTo().performClick()
+        assertEquals(0, rule.countText("Zmień"))
+        rule.onNodeWithText("Filtr").performClick()
+        rule.waitUntil(5_000) { rule.countText("Zmień") == 1 }
+        rule.photo("wydatek-pozycje-otwarta")
+        rule.onAllNodesWithText("Filtr")[0].performClick()
+        rule.waitUntil(5_000) { rule.countText("Zmień") == 0 }
+        rule.onNodeWithContentDescription("Usuń: Filtr").performClick()
         rule.waitUntil(5_000) { model.currentForm!!.single }
-        rule.onNodeWithContentDescription("Kwota, zł").assertIsDisplayed()
-        assertEquals("269,00", model.currentForm!!.items.single().amount)
+        rule.onNodeWithContentDescription("Kwota, zł").assertTextContains("269,00")
+    }
+
+    @Test fun `faktura z serwisu jak na makietach - najpierw lista, potem kwoty`() {
+        val model = open(jobs = true)
+        rule.onNodeWithText("Zaznacz, co było zrobione").assertIsNotEnabled()
+        listOf("Olej", "Filtr oleju", "Filtr powietrza", "Klocki", "Akumulator", "Robocizna").forEach { rule.onNodeWithContentDescription(it).performScrollTo().performClick() }
+        rule.photo("serwis-lista")
+        rule.onNodeWithText("Dalej, 6 pozycji").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Razem, zł (policzone)").assertIsFocused().performTextInput("1640")
+        listOf("Olej" to "180", "Filtr oleju" to "35", "Filtr powietrza" to "45", "Klocki" to "320", "Akumulator" to "480").forEach { (name, gr) ->
+            rule.onNodeWithContentDescription("Kwota: $name").performScrollTo().performTextInput(gr)
+        }
+        type("Przebieg, km", "84105")
+        type("Gdzie", "Auto Serwis")
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { model.state.value.canSave && model.currentForm!!.place == "Auto Serwis" }
+        rule.onNodeWithText("reszta z sumy, policzona").assertExists()
+        rule.onNodeWithText("Przebieg").performScrollTo()
+        rule.photo("serwis-kwoty")
+        rule.onNodeWithText("Zapisz").performClick()
+        model.state.await { it.save == EntrySaveState.Saved }
+        val saved = entries().maxBy { it.id } as Expense
+        assertEquals(164000L to 58000L, saved.amountGr to saved.items.last().amountGr)
+        assertEquals("Auto Serwis", saved.place)
+    }
+
+    @Test fun `lista prac - własna pozycja, wyszukiwanie i powrót do formularza z kwotami`() {
+        val model = open(jobs = true)
+        rule.onNodeWithContentDescription("Klocki").performScrollTo().performClick()
+        type("Szukaj albo dopisz własną", "filtr")
+        rule.waitUntil(5_000) { rule.countText("Pasuje do") == 1 }
+        assertEquals("tylko pasujące", 0, rule.countText("Robocizna"))
+        rule.photo("serwis-szukanie")
+        rule.onNodeWithContentDescription("Filtr kabinowy").performClick()
+        type("Szukaj albo dopisz własną", "łożysko")
+        rule.waitUntil(5_000) { rule.countText("Dopisz „łożysko”") == 1 }
+        rule.onNodeWithText("Dopisz „łożysko”").performClick()
+        rule.waitUntil(5_000) { rule.countText("Dopisane") == 1 }
+        rule.onNodeWithText("✓ Łożysko").assertIsDisplayed()
+        rule.onNodeWithText("Dalej, 3 pozycje").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(4004L to "Klocki", 4003L to "Filtr kabinowy", 4007L to "Łożysko"), model.currentForm!!.items.map { it.categoryId to it.text })
+        rule.onNodeWithContentDescription("Kwota: Klocki").performTextInput("320")
+        rule.waitForIdle()
+        rule.onNodeWithText("Dodaj pozycję").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Tarcze").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Filtr kabinowy").performScrollTo().performClick()
+        rule.onNodeWithText("Dalej, 3 pozycje").performClick()
+        rule.waitUntil(5_000) { model.currentForm!!.items.map { it.text } == listOf("Klocki", "Łożysko", "Tarcze") }
+        assertEquals("kwota została", "320", model.currentForm!!.items[0].amount)
+        // Nieznane słowo jest na fakturze z warsztatu serwisem, a nie „Inne”
+        rule.onNodeWithText("Dodaj pozycję").performScrollTo().performClick()
+        type("Szukaj albo dopisz własną", "wahacz")
+        rule.waitUntil(5_000) { rule.countText("Dopisz „wahacz”") == 1 }
+        rule.onNodeWithText("Dopisz „wahacz”").performClick()
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        rule.onNodeWithText("Odrzucić zaznaczenie?").assertIsDisplayed()
+        rule.onNodeWithText("Wróć do listy").performClick()
+        rule.onNodeWithText("Dalej, 4 pozycje").performClick()
+        rule.waitUntil(5_000) { model.currentForm!!.items.size == 4 }
+        assertEquals(BuiltInCategories.SERVICE to "Wahacz", model.currentForm!!.items.last().run { categoryId to text })
     }
 
     @Test fun `bez kategorii pyta własnymi słowami`() {

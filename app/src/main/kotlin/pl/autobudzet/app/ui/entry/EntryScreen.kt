@@ -23,9 +23,12 @@ enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek
 @Composable
 fun EntryScreen(
     kind: EntryKind, model: FormViewModel<*>, camera: TextCamera, onLeave: () -> Unit, onDelete: (() -> Unit)?, today: LocalDate = LocalDate.now(),
+    /** Nowy wydatek zaczyna się od listy prac z faktury. */
+    jobs: Boolean = false,
 ) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var listing by rememberSaveable { mutableStateOf(jobs) }
     var scan by remember { mutableStateOf<Scan?>(null) }
     // Zostaje także wtedy, gdy formularz ustępuje miejsca liście kategorii
     val scroll = rememberScrollState()
@@ -67,6 +70,11 @@ fun EntryScreen(
             val reading = scan
             if (reading != null) {
                 ScanScreen(reading, camera, state.lastKm) { scan = null }
+            } else if (listing) {
+                if (!state.ready) return
+                // Kto niczego jeszcze nie zaznaczył, wraca tam, skąd przyszedł
+                val back = { if (state.form.items.all { it.isBlank }) onLeave() else listing = false }
+                JobsPicker(state.form.items, state.categories, state.suggester, back) { model.setJobs(it); listing = false }
             } else if (picking) {
                 val close = { picking = false }
                 CategoryPicker(
@@ -77,7 +85,7 @@ fun EntryScreen(
                 val start = {
                     scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: state.title) { ExpenseFields(state, today, model, amount) { picking = true } }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
             }
         }
     }

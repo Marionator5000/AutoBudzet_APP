@@ -47,6 +47,7 @@ import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.NameQuestion
+import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
@@ -64,6 +65,8 @@ fun CategoryPicker(
     onBack: () -> Unit,
     /** Kategoria główna rozwinięta od razu, gdy żadna nie jest jeszcze wybrana. */
     startOpen: Long? = null,
+    /** Otwiera listę prac z faktury z warsztatu. */
+    onJobs: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     var naming by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -82,6 +85,7 @@ fun CategoryPicker(
             }
             CategoryTree(categories.filter { it.id != BuiltInCategories.FUEL }, startOpen = current?.let { it.parentId ?: it.id } ?: startOpen) { main, parts ->
                 val color = CategoryLook.of(main.id).back
+                if (main.id == BuiltInCategories.SERVICE && onJobs != null) PillButton("Kilka rzeczy z faktury", onJobs, Modifier.padding(top = 2.dp, bottom = 10.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Rows)
                 FlowRow(
                     Modifier.padding(top = 2.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
                 ) {

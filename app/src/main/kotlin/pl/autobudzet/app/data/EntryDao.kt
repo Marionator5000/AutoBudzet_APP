@@ -19,10 +19,13 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reviewed
 import pl.autobudzet.core.changeInstallment
+import pl.autobudzet.core.confirm
 import pl.autobudzet.core.divideAgain
 import pl.autobudzet.core.due
 import pl.autobudzet.core.installmentsUntil
 import pl.autobudzet.core.numbered
+import pl.autobudzet.core.retyped
+import pl.autobudzet.core.startingEarlier
 
 @Dao
 abstract class EntryDao {
@@ -264,7 +267,23 @@ abstract class EntryDao {
         val before = if (entry.id == 0L) null else entry(entry.id)?.toEntry()
         val id = save(entry)
         divideAgain(entry.carId, before, entry)
+        if (before is Expense && entry is Expense && before.date != entry.date) {
+            currentLoan(entry.carId)?.toLoan()?.let { loan -> loan.startingEarlier(currentEntries(entry.carId).map { it.toEntry() }).takeIf { it != loan }?.let { putLoan(it.toRow()) } }
+        }
+        // Odsetki wpisane ręcznie w jednej racie wyrównują pozostałe, żeby nadal zgadzało się z bankiem
+        if (before is Expense && entry is Expense && before.items != entry.items) {
+            currentLoan(entry.carId)?.toLoan()?.retyped(id, currentEntries(entry.carId).map { it.toEntry() })?.let { (loan, others) -> putLoan(loan.toRow()); others.forEach { save(it) } }
+        }
         return id
+    }
+
+    /** Przyjmuje kwotę z banku; false, gdy nie da się jej pogodzić z wpłatami. */
+    @Transaction
+    open suspend fun confirmBalance(carId: Long, number: Int, leftGr: Long): Boolean {
+        val confirmed = currentLoan(carId)?.toLoan()?.confirm(number, leftGr, currentEntries(carId).map { it.toEntry() }) ?: return false
+        putLoan(confirmed.loan.toRow())
+        confirmed.divided.forEach { save(it) }
+        return true
     }
 
     /** Rata ze zmienioną kwotą, a z nią plan i raty, które zmieniają się tak samo. Gdy to nie rata obecnego planu, zapisuje sam wpis. */
