@@ -116,8 +116,8 @@ import pl.autobudzet.core.Refuel
 /** Dlaczego aplikacja się wyłączała. */
 @Serializable internal object CrashRoute
 
-/** [id] równe 0 to nowy wpis. */
-@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null)
+/** [id] równe 0 to nowy wpis; z [jobs] zaczyna się od listy prac z faktury. */
+@Serializable internal data class EntryRoute(val kind: EntryKind, val id: Long, val categoryId: Long? = null, val text: String? = null, val jobs: Boolean = false)
 
 /** Zapisany wpis do obejrzenia. */
 @Serializable internal data class PreviewRoute(val id: Long)
@@ -232,6 +232,7 @@ fun AppNav(app: AutoBudzetApp) {
                 picker.categories, picker.suggester, picked = null, onPick = ::open,
                 onAdd = { name, parent -> scope.launch { app.repository.addOrFindCategory(name, parent)?.let { open(it.id, null) } } },
                 onBack = { nav.popBackStack() }, startOpen = entry.toRoute<CategoryRoute>().open,
+                onJobs = { nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, jobs = true)) { popUpTo<CategoryRoute> { inclusive = true } } },
             )
         }
         composable<PreviewRoute> { entry ->
@@ -259,6 +260,7 @@ fun AppNav(app: AutoBudzetApp) {
                 app.camera, onLeave = { nav.popBackStack() },
                 // Po usunięciu nie ma już czego podglądać, więc razem z formularzem znika też podgląd
                 onDelete = id?.let { { app.trash.delete(it); if (!nav.popBackStack<PreviewRoute>(inclusive = true)) nav.popBackStack() } },
+                jobs = route.jobs,
             )
         }
         composable<StatsRoute> { entry ->

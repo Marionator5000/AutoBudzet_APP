@@ -167,7 +167,7 @@ private fun ExpenseFacts(expense: Expense, groups: List<ItemGroup>) {
         groups.forEachIndexed { i, group ->
             CategoryBand(group.title, CategoryLook.of(group.mainId), Modifier.padding(top = if (i == 0 && expense.odometerKm == null) 0.dp else 14.dp, bottom = 4.dp))
             // Przy jednej pozycji jej nazwa i kwota są już na górze
-            if (expense.items.size > 1) group.lines.forEach { Fact(it.name, Numbers.money(it.amountGr), note = it.note) } else group.lines.single().note?.let { Fact(it, "") }
+            if (expense.items.size > 1) group.lines.forEach { Fact(it.name, if (it.amountGr == 0L) "–" else Numbers.money(it.amountGr), note = it.note) } else group.lines.single().note?.let { Fact(it, "") }
         }
     }
 }

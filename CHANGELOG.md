@@ -2,6 +2,15 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.029
+
+- Kredyt: w „Zakup auta i raty” dotknij „Według banku” i wpisz, ile zostało do spłaty. Aplikacja przyjmie tę kwotę, a różnicę rozłoży na odsetki w zapłaconych ratach. Kwoty rat się nie zmienią, a następne raty policzą się od nowa.
+- Kwota z banku zostaje także po poprawieniu raty. Gdy później znowu się rozjedzie, wpisz ją jeszcze raz.
+- Wpis z serwisu: „Pozostałe” → „Serwis i naprawy” → „Kilka rzeczy z faktury”. Zaznaczasz wszystko, co było zrobione, a potem wpisujesz same kwoty. Czego nie ma na liście, dopiszesz.
+- Przy kilku pozycjach możesz wpisać sumę z faktury. Jedna pusta kwota, na przykład robocizna, policzy się sama.
+- Kwoty wszystkich pozycji są teraz widoczne naraz, jedna pod drugą. Dotknięcie nazwy pokazuje opis i kategorię.
+- Poprawka: podział rat na kredyt i odsetki nie zależy już od kolejności, w jakiej poprawiano ich kwoty.
+
 ## 0.028
 
 - Nowe formularze tankowania i wydatku według Twoich makiet, w tym samym stylu co podgląd: kwota jest największa i u góry, a liczby wpisuje się na kreskach zamiast w ramkach.

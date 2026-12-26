@@ -68,11 +68,11 @@ class BankScreenTest : FormTest() {
         val model = open()
         rule.onNodeWithText("Po racie 12 z 60, 10.12.2026").assertIsDisplayed()
         rule.onNodeWithContentDescription("Późniejsza rata").assertIsNotEnabled()
-        rule.onNodeWithText("Przepisz kwotę z aplikacji banku albo z harmonogramu. W aplikacji jest 50 046,50 zł.").assertIsDisplayed()
+        rule.onNodeWithText("Przepisz kwotę z aplikacji banku albo z harmonogramu. W aplikacji jest 50\u00a0046,50\u00a0zł.").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").assertIsNotEnabled()
         field.assertIsFocused().performTextInput("50119,90")
         rule.waitUntil(5_000) { rule.countText("9 880,10 zł") == 1 }
-        listOf("Przepisz kwotę z aplikacji banku albo z harmonogramu. W aplikacji było 50 046,50 zł, czyli o 73,40 zł mniej.", "Dotąd spłacono", "9 953,50", "4 986,50", "5 059,90 zł")
+        listOf("Przepisz kwotę z aplikacji banku albo z harmonogramu. W aplikacji było 50\u00a0046,50\u00a0zł, czyli o 73,40\u00a0zł mniej.", "Dotąd spłacono", "9 953,50", "4 986,50", "5 059,90 zł")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("bank")
         val amounts = entries().associate { it.id to it.amountGr }
@@ -100,8 +100,8 @@ class BankScreenTest : FormTest() {
         assertEquals("Cały kredyt to 60 000,00 zł, więc nie mogło zostać więcej", model.math("60000,01").problem)
         assertEquals("Przy ratach z historii nie mogło tyle zostać. Sprawdź kwotę i numer raty", model.math("45000").problem)
         assertEquals(null to null, model.math("50046,50").run { problem to doubt })
-        assertEquals("W aplikacji jest 50 046,50 zł, czyli tyle samo.".replace("jest", "było"), model.math("50046,50").difference)
-        assertEquals("W aplikacji było 50 046,50 zł, czyli o 857,50 zł mniej. Sprawdź, czy to na pewno kwota po racie 12.", model.math("50904").doubt)
+        assertEquals("W aplikacji było 50\u00a0046,50\u00a0zł, czyli tyle samo.", model.math("50046,50").difference)
+        assertEquals("W aplikacji było 50\u00a0046,50\u00a0zł, czyli o 857,50\u00a0zł mniej. Sprawdź, czy to na pewno kwota po racie 12.", model.math("50904").doubt)
     }
 
     @Test fun `strzałki zmieniają ratę, a wpisana kwota zostaje`() {

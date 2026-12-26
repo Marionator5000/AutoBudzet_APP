@@ -55,11 +55,11 @@ class BankMath(private val form: BankForm, private val loan: Loan, entries: List
     /** „W aplikacji było 50 046,50 zł, czyli o 73,40 zł mniej.” */
     val difference: String
         get() {
-            val app = "W aplikacji ${if (gr == null) "jest" else "było"} ${Numbers.money(leftGr)} zł"
+            val app = "W aplikacji ${if (gr == null) "jest" else "było"} ${zl(leftGr)}"
             return when {
                 gr == null -> "$app."
                 gr == leftGr -> "$app, czyli tyle samo."
-                else -> "$app, czyli o ${Numbers.money(abs(gr - leftGr))} zł ${if (leftGr < gr) "mniej" else "więcej"}."
+                else -> "$app, czyli o ${zl(abs(gr - leftGr))} ${if (leftGr < gr) "mniej" else "więcej"}."
             }
         }
 
@@ -67,6 +67,9 @@ class BankMath(private val form: BankForm, private val loan: Loan, entries: List
     val doubt: String?
         get() = if (problem != null || abs(gr!! - leftGr) <= loan.amountGr / 2) null else "$difference Sprawdź, czy to na pewno kwota po racie $number."
 }
+
+/** Twarde spacje, żeby kwota nie łamała się w połowie. */
+private fun zl(gr: Long) = "${Numbers.money(gr)} zł".replace(' ', '\u00a0')
 
 data class BankUiState(val form: BankForm, val math: BankMath? = null, val changed: Boolean = false, val save: EntrySaveState = EntrySaveState.Editing)
 

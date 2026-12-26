@@ -93,7 +93,9 @@ fun NumberLine(
     /** Pole po „Dalej”, gdy ma być inne niż najbliższe. */
     next: FocusRequester? = null,
 ) {
-    val field = rememberTwoWayText(tight(value), onChange)
+    // W nazwie warsztatu odstęp między liczbami ma zostać
+    val words = keyboard == KeyboardType.Text
+    val field = rememberTwoWayText(if (words) value else tight(value), onChange)
     val touches = remember { MutableInteractionSource() }
     val focused by touches.collectIsFocusedAsState()
     val density = LocalDensity.current
@@ -104,9 +106,10 @@ fun NumberLine(
     val typed = field.text.toString()
     val shown = typed.ifEmpty { computed?.let(::tight) ?: hint.orEmpty() }
     val number = TextStyle(color = App.colors.ink, fontFamily = Inter, fontWeight = weight, fontSize = size.sp, letterSpacing = (-0.03).em, textAlign = TextAlign.End)
+    val suffix = if (unit.isEmpty()) "" else " $unit"
     val beside = if (bigUnit) number else number.copy(color = App.colors.secondary, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.em)
     val sides = with(density) { (SIDE * 2).roundToPx() }
-    fun needed(scale: Float) = sides + listOf(shown to number, " $unit" to beside).sumOf { (text, style) -> measurer.measure(text, style.copy(fontSize = style.fontSize * scale), maxLines = 1).size.width }
+    fun needed(scale: Float) = sides + listOf(shown to number, suffix to beside).sumOf { (text, style) -> measurer.measure(text, style.copy(fontSize = style.fontSize * scale), maxLines = 1).size.width }
     // Przy dużej czcionce telefon powiększa małe litery bardziej niż wielkie, więc skali nie da się policzyć od razu
     var shrink = 1f
     while (needed(shrink) > room && shrink > 0.2f) shrink *= 0.95f
@@ -126,7 +129,7 @@ fun NumberLine(
             field,
             Modifier.width(width).focusRequester(focus).focusProperties { if (next != null) this.next = next }.semantics { contentDescription = label },
             textStyle = number.copy(fontSize = number.fontSize * shrink), cursorBrush = SolidColor(App.colors.accentInk), lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+            keyboardOptions = KeyboardOptions(if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.Unspecified, keyboardType = keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next),
             interactionSource = touches,
             decorator = { input ->
                 Row(Modifier.underline(error || focused).padding(start = SIDE, end = SIDE, bottom = 5.dp)) {
@@ -136,7 +139,7 @@ fun NumberLine(
                         }
                         input()
                     }
-                    Text(" $unit", Modifier.alignByBaseline(), style = beside.copy(fontSize = beside.fontSize * shrink), maxLines = 1, softWrap = false)
+                    Text(suffix, Modifier.alignByBaseline(), style = beside.copy(fontSize = beside.fontSize * shrink), maxLines = 1, softWrap = false)
                 }
             },
         )

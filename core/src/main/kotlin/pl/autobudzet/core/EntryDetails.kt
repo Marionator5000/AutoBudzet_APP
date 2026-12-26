@@ -59,6 +59,7 @@ private fun line(item: ExpenseItem, category: Category?): ItemLine {
         val policy = Policy.of(item.description)
         return ItemLine(listOfNotNull(category?.name, Policy(policy.covers).text).joinToString(" "), policy.note.ifEmpty { null }, item.amountGr)
     }
+    ServiceJobs.nameOf(item)?.let { return ItemLine(it, null, item.amountGr) }
     if (category?.parentId != null) return ItemLine(category.name, item.description, item.amountGr)
     return ItemLine(item.description ?: category?.name ?: "Wydatek", null, item.amountGr)
 }

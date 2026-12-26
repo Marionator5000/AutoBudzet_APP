@@ -67,6 +67,7 @@ object History {
     /** Podkategoria, a gdy jej nie wybrano, opis: „Inne” albo „Serwis i naprawy” mówiłyby za mało. */
     private fun name(item: ExpenseItem, categories: Map<Long, Category>): String {
         item.installment()?.let { return it }
+        ServiceJobs.nameOf(item)?.let { return it }
         val category = categories[item.categoryId]
         if (item.categoryId == BuiltInCategories.POLICY) {
             return listOfNotNull(category?.name, Policy(Policy.of(item.description).covers).text).joinToString(" ")

@@ -26,6 +26,7 @@ import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Policy
+import pl.autobudzet.core.ServiceJobs
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.installment
@@ -48,6 +49,8 @@ data class ItemForm(
 ) {
     val isBlank get() = text.isBlank() && amount.isBlank() && categoryId == null
     val amountGr: Long? get() = Numbers.parse(amount, 2)
+    /** Pozycja z faktury, przy której nie wpisano ceny. */
+    val isUnpriced get() = !isBlank && amount.isBlank()
     val isPolicy get() = categoryId == BuiltInCategories.POLICY
     val description: String? get() = if (isPolicy) Policy(covers, text).text else text.trim().ifEmpty { null }
 
@@ -68,8 +71,11 @@ data class ExpenseForm(
     val odometer: String = "",
     val place: String = "",
     val items: List<ItemForm> = listOf(ItemForm()),
-    /** Pozycja otwarta do pisania; reszta jest zwinięta. */
+    /** Pozycja, której dotyczą opis i kategoria; przy kilku widać je dopiero, gdy jest [expanded]. */
     val open: Int = 0,
+    val expanded: Boolean = false,
+    /** Suma z faktury przy kilku pozycjach; pusta, gdy wynika z ich kwot. */
+    val total: String = "",
     /** Kwota całej raty; pusta we wpisie, który nie jest ratą podzieloną na kredyt i odsetki. */
     val whole: String? = null,
     /** Kredyt z wpisu o spłacie całości: poprawka kwoty zmienia odsetki, a nie jego. */
@@ -82,13 +88,21 @@ data class ExpenseForm(
 ) {
     /** Zwykły wydatek ma jedną pozycję i jej kwota jest na górze formularza. */
     val single get() = items.size == 1
+
+    /** Ile z sumy zostaje na pozycje bez kwoty; puste, gdy nie ma sumy, takich pozycji albo któraś liczba jest nieczytelna. */
+    val restGr: Long?
+        get() {
+            val all = Numbers.parse(total, 2) ?: return null
+            if (single || items.none { it.isUnpriced } || items.any { it.amount.isNotBlank() && it.amountGr == null }) return null
+            return (all - items.sumOf { it.amountGr ?: 0 }).takeIf { it >= 0 }
+        }
 }
 
 data class ExpenseUiState(
     val form: ExpenseForm,
     val ready: Boolean = false,
     val changed: Boolean = false,
-    /** Podkategoria, a przy kilku pozycjach ich nazwy, tak jak potem w historii; [installment] ma pierwszeństwo. */
+    /** Podkategoria, a przy kilku pozycjach ich kategoria główna albo, gdy jest więcej niż jedna, nazwy jak potem w historii; [installment] ma pierwszeństwo. */
     val title: String = "",
     val categories: List<Category> = emptyList(),
     val suggester: CategorySuggester = CategorySuggester(emptyList(), emptyList()),
@@ -98,6 +112,7 @@ data class ExpenseUiState(
     val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
     val lastKm: Int? = null,
+    /** Suma pozycji, gdy nikt nie wpisał jej z faktury. */
     val total: String = "0,00",
     val problem: String? = null,
     val save: EntrySaveState = EntrySaveState.Editing,
@@ -145,7 +160,14 @@ interface ExpenseInput {
     /** Dodaje własną podkategorię i od razu ją wybiera; gdy taka już jest, wybiera istniejącą. */
     fun addCategory(name: String, parentId: Long)
     fun addItem()
+
+    /** Pokazuje opis i kategorię pozycji albo je chowa. */
     fun openItem(index: Int)
+    fun setAmountOf(index: Int, text: String)
+    fun setTotal(text: String)
+
+    /** Pozycje zaznaczone na liście prac; te, które już były, przychodzą ze swoimi kwotami. */
+    fun setJobs(items: List<ItemForm>)
     fun removeItem(index: Int)
 }
 
@@ -239,9 +261,15 @@ class ExpenseViewModel(
         return copy(whole = whole, items = listOf(items[0].copy(amount = credit?.let(Numbers::money).orEmpty()), items[1].copy(amount = interest)))
     }
 
-    override fun pick(suggestion: Suggestion) = editOpen { it.placed(suggestion.category.id, suggestion.description.orEmpty()) }
+    override fun pick(suggestion: Suggestion) = place { it.placed(suggestion.category.id, suggestion.description.orEmpty()) }
 
-    override fun setCategory(id: Long, description: String?) = editOpen { it.placed(id, description) }
+    override fun setCategory(id: Long, description: String?) = place { it.placed(id, description) }
+
+    /** Pozycja z kategorią zwija się do nazwy i kwoty. */
+    private fun place(change: (ItemForm) -> ItemForm) {
+        editOpen(change)
+        edit { it.copy(expanded = false) }
+    }
 
     override fun toggleCover(cover: Cover) = editOpen { it.copy(covers = if (cover in it.covers) it.covers - cover else it.covers + cover) }
 
@@ -251,13 +279,22 @@ class ExpenseViewModel(
         }
     }
 
-    override fun addItem() = edit { it.copy(items = it.items + ItemForm(), open = it.items.size) }
+    override fun addItem() = edit { it.copy(items = it.items + ItemForm(), open = it.items.size, expanded = false) }
 
-    override fun openItem(index: Int) = edit { it.copy(open = index) }
+    override fun openItem(index: Int) = edit { it.copy(open = index, expanded = it.open != index || !it.expanded) }
+
+    override fun setAmountOf(index: Int, text: String) = edit { form -> form.copy(items = form.items.mapIndexed { i, item -> if (i == index) item.copy(amount = text) else item }) }
+
+    override fun setTotal(text: String) = edit { it.copy(total = text) }
+
+    override fun setJobs(items: List<ItemForm>) = edit { it.copy(items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).withoutTotal() }
+
+    /** Gdy została jedna pozycja, jej kwota jest na górze, więc suma z faktury nie jest już osobno. */
+    private fun ExpenseForm.withoutTotal() = if (!single || total.isBlank()) this else copy(items = listOf(items[0].let { if (it.amount.isBlank()) it.copy(amount = total) else it }), total = "")
 
     override fun removeItem(index: Int) = edit { form ->
         val left = form.items.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(ItemForm()) }
-        form.copy(items = left, open = (if (form.open > index) form.open - 1 else form.open).coerceAtMost(left.lastIndex))
+        form.copy(items = left, open = (if (form.open > index) form.open - 1 else form.open).coerceAtMost(left.lastIndex), expanded = form.expanded && form.open != index && left.size > 1).withoutTotal()
     }
 
     private fun editOpen(change: (ItemForm) -> ItemForm) =
@@ -269,7 +306,7 @@ class ExpenseViewModel(
         fun String.orNull() = trim().ifEmpty { null }
         val expense = Expense(
             id = entryId ?: 0, carId = 0, date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer),
-            items = filled(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.description) }, place = form.place.orNull(),
+            items = priced(form).map { ExpenseItem(it.categoryId!!, it.amountGr!!, it.description) }, place = form.place.orNull(),
             time = form.time.ifEmpty { null }?.let(LocalTime::parse),
         )
         submit {
@@ -302,6 +339,15 @@ class ExpenseViewModel(
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */
     private fun filled(form: ExpenseForm) = if (form.whole != null) form.items.map { it.copy(amount = it.amount.ifBlank { "0" }) } else form.items.filterNot { it.isBlank }.ifEmpty { form.items.take(1) }
 
+    /** Pozycje z kwotami: jedna bez ceny dostaje resztę z sumy, a gdy jest ich kilka, reszta jest osobną pozycją. */
+    private fun priced(form: ExpenseForm): List<ItemForm> {
+        val items = filled(form)
+        val rest = form.restGr ?: return items
+        val single = items.singleOrNull { it.isUnpriced }
+        val all = items.map { if (it.isUnpriced) it.copy(amount = Numbers.money(if (it === single) rest else 0)) else it }
+        return if (single != null || rest == 0L) all else all + ItemForm(ServiceJobs.UNDIVIDED, Numbers.money(rest), items.first { it.categoryId != null }.let { mainId(it.categoryId!!, state.value.categories) })
+    }
+
     private fun problem(form: ExpenseForm, categories: List<Category>): String? {
         if (form.whole != null) {
             val whole = Numbers.parse(form.whole, 2)
@@ -315,9 +361,11 @@ class ExpenseViewModel(
         }
         val items = filled(form)
         val fromItems = items.firstNotNullOfOrNull { item ->
-            val of = if (items.size == 1) "" else " pozycji „${itemName(item, categories) ?: (form.items.indexOf(item) + 1)}”"
+            val of = if (items.size == 1) "" else " pozycji „${jobName(item, categories) ?: (form.items.indexOf(item) + 1)}”"
             when {
-                item.amount.isBlank() -> "Wpisz kwotę$of"
+                item.amount.isBlank() && form.single -> "Wpisz kwotę"
+                item.amount.isBlank() && form.total.isBlank() -> "Wpisz kwotę$of albo sumę z faktury"
+                item.amount.isBlank() -> if (item.categoryId == null) "Wybierz kategorię$of" else null
                 item.amountGr == null -> if (of.isEmpty()) "Popraw liczbę w polu „Kwota”" else "Popraw kwotę$of"
                 item.categoryId == null -> "Wybierz kategorię$of"
                 else -> null
@@ -325,15 +373,43 @@ class ExpenseViewModel(
         }
         // Za darmo bywa tylko serwis, na przykład przegląd w cenie auta
         val zero = items.none { item -> item.categoryId?.let { mainId(it, categories) } == BuiltInCategories.SERVICE } && items.sumOf { it.amountGr ?: 0 } == 0L
-        return fromItems ?: "Kwota musi być większa od zera".takeIf { zero } ?: OdometerInput.problem(form.odometer, required = false)
+        return fromItems ?: totalProblem(form, items) ?: "Kwota musi być większa od zera".takeIf { zero && form.total.isBlank() } ?: OdometerInput.problem(form.odometer, required = false)
     }
 }
 
 private fun title(form: ExpenseForm, categories: List<Category>): String {
     val placed = form.items.filter { it.categoryId != null }
     if (form.single) return categories.find { it.id == placed.firstOrNull()?.categoryId }?.name ?: EntryKind.EXPENSE.label
+    // Przy fakturze z jednej kategorii same nazwy pozycji są niżej
+    placed.map { mainId(it.categoryId!!, categories) }.distinct().singleOrNull()?.let { main -> return categories.find { it.id == main }?.name ?: EntryKind.EXPENSE.label }
     val items = placed.map { ExpenseItem(it.categoryId!!, it.amountGr ?: 0, it.description) }
     return History.title(Expense(0, 0, LocalDate.parse(form.date), null, items), categories.associateBy { it.id })
+}
+
+/** Czy pozycje zgadzają się z sumą wpisaną z faktury. */
+private fun totalProblem(form: ExpenseForm, items: List<ItemForm>): String? {
+    if (form.single || form.total.isBlank()) return null
+    val total = Numbers.parse(form.total, 2) ?: return "Popraw liczbę w polu „Razem”"
+    val sum = items.sumOf { it.amountGr ?: 0 }
+    return when {
+        total == 0L -> "Suma musi być większa od zera"
+        sum > total -> "Pozycje dają razem ${Numbers.money(sum)} zł, więcej niż suma"
+        sum < total && items.none { it.isUnpriced } -> "Do sumy brakuje ${Numbers.money(total - sum)} zł. Popraw kwoty albo sumę"
+        else -> null
+    }
+}
+
+/** Nazwa pozycji na liście: „Filtr oleju”, a nie „Filtry”. Na fakturze z serwisu to, co wpisano, mówi więcej niż podkategoria. */
+fun jobName(item: ItemForm, categories: List<Category>): String? {
+    val service = item.categoryId?.let { mainId(it, categories) } == BuiltInCategories.SERVICE
+    return item.text.trim().takeIf { it.isNotEmpty() && service } ?: itemName(item, categories)
+}
+
+/** Co jeszcze wiadomo o pozycji poza [jobName]: opis albo podkategoria. */
+fun jobDetail(item: ItemForm, categories: List<Category>): String? {
+    val name = jobName(item, categories)
+    if (item.categoryId?.let { ServiceJobs.nameOf(ExpenseItem(it, 0, item.description)) } != null) return null
+    return (if (item.text.trim() == name) categories.find { it.id == item.categoryId && it.parentId != null }?.name else item.description)?.takeIf { it != name }
 }
 
 /** Nazwa zwiniętej pozycji: podkategoria, a bez niej opis. */

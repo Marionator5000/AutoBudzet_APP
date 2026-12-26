@@ -3,14 +3,13 @@ package pl.autobudzet.app.ui.entry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -23,11 +22,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import pl.autobudzet.app.ui.car.SplitBar
@@ -49,6 +46,7 @@ import pl.autobudzet.app.ui.theme.NumberRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.app.ui.theme.TextLine
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Dates
@@ -56,16 +54,17 @@ import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.isDivided
+import pl.autobudzet.core.mainId
 import pl.autobudzet.core.plural
 
-/** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji, a [amount] to pole kwoty, od którego zaczyna się pisanie. */
+/** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji, [onJobs] listę prac z faktury, a [amount] to pole kwoty, od którego zaczyna się pisanie. */
 @Composable
-fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester = remember { FocusRequester() }, onList: () -> Unit) {
-    if (state.plan != null || state.form.stored != null) InstallmentFields(state, today, on) else Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) { ItemsFields(state, today, on, amount, onList) }
+fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester = remember { FocusRequester() }, onJobs: () -> Unit = {}, onList: () -> Unit) {
+    if (state.plan != null || state.form.stored != null) InstallmentFields(state, today, on) else Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) { ItemsFields(state, today, on, amount, onJobs, onList) }
 }
 
 @Composable
-private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester, onList: () -> Unit) {
+private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester, onJobs: () -> Unit, onList: () -> Unit) {
     val form = state.form
     val item = form.items.first()
     val category = state.categories.find { it.id == item.categoryId }
@@ -74,7 +73,13 @@ private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInpu
         when {
             form.whole != null -> AmountLine(form.whole, on::setWhole, all, amount, error = form.whole.isNotBlank() && Numbers.parse(form.whole, 2) == null)
             form.single -> AmountLine(item.amount, on::setAmount, all, amount, error = item.amount.isNotBlank() && item.amountGr == null)
-            else -> Box(all.semantics(mergeDescendants = true) { contentDescription = "Razem, zł"; stateDescription = state.total }, Alignment.CenterEnd) { BigNumber("${state.total} zł", size = 50) }
+            else -> {
+                val typed = form.total.isNotBlank()
+                AmountLine(
+                    form.total, on::setTotal, all, amount, error = typed && Numbers.parse(form.total, 2) == null, label = if (typed) "Razem, zł" else "Razem, zł (policzone)",
+                    computed = state.total.takeIf { !typed && form.items.any { it.amountGr != null } },
+                )
+            }
         }
     }
     val mileage = @Composable { MileageRow(form.odometer, on::setOdometer, state.odometerNotice) }
@@ -100,14 +105,20 @@ private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInpu
             Unplaced(item, state, on, onList)
         }
     }
-    mileage()
-    TextLine("Gdzie", form.place, on::setPlace, last = form.single && category == null)
-    if (!form.single) {
-        form.items.forEachIndexed { i, it -> if (i == form.open) OpenItem(it, state, on, onList) else ItemRow(it, state.categories, { on.openItem(i) }) { on.removeItem(i) } }
-    } else if (category != null) {
-        TextLine("Opis", item.text, on::setText, last = true)
+    if (form.single) {
+        mileage()
+        TextLine("Gdzie", form.place, on::setPlace, last = category == null)
+        if (category != null) TextLine("Opis", item.text, on::setText, last = true)
+    } else {
+        Column {
+            mileage()
+            NumberRow("Gdzie") { NumberLine("Gdzie", form.place, on::setPlace, "", it, size = 20, keyboard = KeyboardType.Text) }
+        }
+        Items(state, on, onList)
     }
-    PillButton("Dodaj pozycję", on::addItem, Modifier.padding(horizontal = 10.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+    // Części i prace z faktury zaznacza się z listy, a przy innych wydatkach pozycję opisuje się własnymi słowami
+    val service = form.items.any { mainId(it.categoryId ?: return@any false, state.categories) == BuiltInCategories.SERVICE }
+    PillButton("Dodaj pozycję", if (service) onJobs else on::addItem, Modifier.padding(horizontal = 10.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
 }
 
 /** Pozycja, która nie ma jeszcze kategorii: opis własnymi słowami i propozycje do niego. */
@@ -192,7 +203,28 @@ private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInp
     )
 }
 
-/** Pozycja otwarta do pisania, jedna z kilku. */
+/** Wszystkie pozycje z kwotami, jedna pod drugą; dotknięcie nazwy pokazuje pod nią opis i kategorię. */
+@Composable
+private fun Items(state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
+    val form = state.form
+    val rest = form.restGr
+    val unpriced = form.items.count { it.isUnpriced }
+    Column {
+        form.items.forEachIndexed { i, item ->
+            val open = i == form.open && (form.expanded || item.categoryId == null)
+            ItemRow(
+                item, state.categories, open, restGr = rest.takeIf { item.isUnpriced && unpriced == 1 }, last = i == form.items.lastIndex, onAmount = { on.setAmountOf(i, it) },
+                onOpen = { on.openItem(i) }, onRemove = { on.removeItem(i) },
+            )
+            if (open) Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(FIELD_GAP)) { OpenItem(item, state, on, onList) }
+        }
+        if (rest != null && rest > 0 && unpriced > 1) {
+            Text("Zostaje ${Numbers.money(rest)} zł bez podziału na pozycje", Modifier.padding(vertical = 6.dp), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
+/** Opis i kategoria pozycji. */
 @Composable
 private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
     val category = state.categories.find { it.id == item.categoryId }
@@ -202,9 +234,6 @@ private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, on
         TextLine("Opis", item.text, on::setText)
     } else {
         Unplaced(item, state, on, onList)
-    }
-    NumberRow("Kwota", trailing = { IconButton({ on.removeItem(state.form.open) }) { Icon(AppIcons.Close, "Usuń pozycję", tint = App.colors.secondary) } }) {
-        NumberLine("Kwota, zł", item.amount, on::setAmount, "zł", it, error = item.amount.isNotBlank() && item.amountGr == null, last = true)
     }
 }
 
@@ -245,24 +274,26 @@ private fun CategoryCard(category: Category, text: String?, action: String?, pic
     }
 }
 
-/** Zwinięta pozycja; dotknięcie otwiera ją do poprawy. */
+/** Nazwa pozycji i jej kwota na kresce. [restGr] to kwota policzona z sumy na fakturze. */
 @Composable
-private fun ItemRow(item: ItemForm, categories: List<Category>, onOpen: () -> Unit, onRemove: () -> Unit) {
-    val category = categories.find { it.id == item.categoryId }
-    Column {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Popraw pozycję", onClick = onOpen).heightIn(min = 64.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+private fun ItemRow(
+    item: ItemForm, categories: List<Category>, open: Boolean, restGr: Long?, last: Boolean, onAmount: (String) -> Unit, onOpen: () -> Unit, onRemove: () -> Unit,
+) {
+    val name = jobName(item, categories) ?: "Nowa pozycja"
+    val detail = if (restGr != null) "reszta z sumy, policzona" else if (open) null else jobDetail(item, categories)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).clip(AppShape).clickable(onClickLabel = if (open) "Schowaj opis i kategorię" else "Pokaż opis i kategorię", onClick = onOpen).heightIn(min = 48.dp).padding(vertical = 4.dp),
+            Arrangement.Center,
         ) {
-            CategoryIcon(category, 40.dp)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                Text(itemName(item, categories) ?: "Pusta pozycja", color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-                val main = categories.find { it.id == category?.parentId } ?: category
-                Text(main?.name ?: "bez kategorii", color = if (main == null) App.colors.accentInk else App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
-            }
-            Text(item.amountGr?.let(Numbers::money) ?: "–", color = App.colors.ink, fontSize = 24.sp, letterSpacing = (-0.02).em)
-            IconButton(onRemove) { Icon(AppIcons.Close, "Usuń: ${itemName(item, categories) ?: "pusta pozycja"}", tint = App.colors.secondary) }
+            Text(name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp)
+            if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 16.sp)
         }
-        HorizontalDivider(color = App.colors.line)
+        NumberLine(
+            "Kwota: $name", item.amount, onAmount, "zł", Modifier.weight(0.75f), size = 22, minWidth = 96.dp, computed = restGr?.let(Numbers::money),
+            error = item.amount.isNotBlank() && item.amountGr == null, last = last,
+        )
+        IconButton(onRemove, Modifier.size(40.dp)) { Icon(AppIcons.Close, "Usuń: $name", Modifier.size(20.dp), App.colors.secondary) }
     }
 }
 
