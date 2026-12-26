@@ -1,29 +1,29 @@
 package pl.autobudzet.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
@@ -31,30 +31,41 @@ import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.core.BuiltInCategories
 
-/** Trzy przyciski w dymku nad kołem z plusem. */
-enum class QuickAdd(val label: String) { CAR_WASH("Myjnia"), REFUEL("Tankowanie"), OTHER("Pozostałe") }
-
-@Composable
-fun AddBubble(modifier: Modifier, onPick: (QuickAdd) -> Unit) {
-    val color = App.colors.background
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.width(270.dp).clip(AppShape).background(color).padding(vertical = 10.dp)) {
-            BubbleRow(QuickAdd.CAR_WASH, AppIcons.Drop, BuiltInCategories.UPKEEP, onPick)
-            BubbleRow(QuickAdd.REFUEL, AppIcons.Pump, BuiltInCategories.FUEL, onPick)
-            BubbleRow(QuickAdd.OTHER, AppIcons.Grid, BuiltInCategories.OTHER, onPick)
-        }
-        Canvas(Modifier.size(28.dp, 14.dp)) {
-            drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
-        }
-    }
+/** Przyciski w półkolu nad kołem z plusem, od lewej; [degrees] to miejsce na łuku, od prawej strony. */
+enum class QuickAdd(val label: String, val icon: ImageVector, val mainId: Long, val degrees: Double) {
+    CAR_WASH("Myjnia", AppIcons.Drop, BuiltInCategories.UPKEEP, 149.0),
+    REFUEL("Tankowanie", AppIcons.Pump, BuiltInCategories.FUEL, 110.0),
+    PARKING("Parking", AppIcons.Parking, BuiltInCategories.ROADS, 70.0),
+    OTHER("Pozostałe", AppIcons.Grid, BuiltInCategories.OTHER, 31.0),
 }
 
+private val back = 200.dp
+private val arc = 154.dp
+private val iconSize = 64.dp
+private val labelSize = 24.dp
+
+/** Białe półkole ze środkiem w kole z plusem, czyli [below] poniżej dolnego brzegu. Na wąskim ekranie jest mniejsze. */
 @Composable
-private fun BubbleRow(item: QuickAdd, icon: ImageVector, mainId: Long, onPick: (QuickAdd) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onPick(item) }.heightIn(min = 72.dp).padding(horizontal = 22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
-    ) {
-        RoundIcon(icon, CategoryLook.of(mainId), 50.dp)
-        Text(item.label, color = App.colors.ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+fun AddArc(below: Dp, modifier: Modifier, onPick: (QuickAdd) -> Unit) {
+    val color = App.colors.background
+    BoxWithConstraints(modifier.fillMaxWidth(), Alignment.BottomCenter) {
+        val scale = minOf(1f, (maxWidth / 2 - 4.dp) / back)
+        val radius = back * scale
+        Canvas(Modifier.size(radius * 2, radius - below).clipToBounds()) { drawCircle(color, radius.toPx(), Offset(size.width / 2, size.height + below.toPx())) }
+        QuickAdd.entries.forEach { item ->
+            val angle = Math.toRadians(item.degrees)
+            val x = arc * scale * cos(angle).toFloat()
+            val y = arc * scale * sin(angle).toFloat() - below
+            // Na łuku leży środek ikony, a podpis jest pod nią
+            Column(
+                Modifier.offset(x, -(y - iconSize / 2 - labelSize)).clip(AppShape).clickable(role = Role.Button) { onPick(item) }.size(76.dp, iconSize + labelSize),
+                Arrangement.Top, Alignment.CenterHorizontally,
+            ) {
+                RoundIcon(item.icon, CategoryLook.of(item.mainId), iconSize)
+                Text(
+                    item.label, color = App.colors.ink, autoSize = TextAutoSize.StepBased(10.sp, 13.sp, 0.5.sp), fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                )
+            }
+        }
     }
 }

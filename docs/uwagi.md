@@ -52,6 +52,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 44 | Mikrofon obok aparatu: powiedziane liczby same trafiają do pól | Makiety 27–30. Rozpoznawanie mowy z telefonu; tankowanie, zwykły wydatek i cała faktura z serwisu. Ostrzeżenie, gdy liczby się nie zgadzają | 7 | ✅ 0.030 |
 | 45 | Skille Google (R8, CameraX, zgody) i mniejszy plik aktualizacji | Skille w `.claude/skills`, zasady projektu w `CLAUDE.md`. Plik 15,7 zamiast 25,8 MB: znika nieużywany kod, a „Opis błędów” dalej pokazuje dokładne miejsce | 7 | ✅ 0.031 |
 | 46 | Bilet parkingowy z aparatu wypełnia opłatę za parking | Makiety 31–33. Kwota, data, godzina, miejsce i postój; bilet wjazdowy bez kwoty. Sprawdzone na zmyślonych biletach, na prawdziwych jeszcze nie | 8 | ✅ 0.032 |
+| 47 | Po dotknięciu plusa cztery przyciski w półkolu: Myjnia, Tankowanie, Parking, Pozostałe | Zamiast dymka z uwagi 12, tak samo na wszystkich czterech zakładkach | 8 | 🔨 czeka na wydanie 0.033 |
 
 ## Uwaga 10: kategorie
 

@@ -89,7 +89,7 @@ fun TabScaffold(tab: AppTab, actions: TabActions, above: @Composable () -> Unit 
             }
             if (open) {
                 Shade { open = false }
-                AddBubble(Modifier.align(Alignment.BottomCenter).padding(bottom = plusAbove + 26.dp)) {
+                AddArc(below = plusSize / 2 - plusAbove, Modifier.align(Alignment.BottomCenter)) {
                     open = false
                     actions.onAdd(it)
                 }
