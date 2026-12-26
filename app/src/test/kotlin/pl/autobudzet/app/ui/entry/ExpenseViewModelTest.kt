@@ -15,6 +15,7 @@ import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.History
+import pl.autobudzet.core.ParkingTicket
 import pl.autobudzet.core.ServiceJobs
 import pl.autobudzet.core.VoiceReader
 
@@ -313,5 +314,23 @@ class ExpenseViewModelTest : FormTest() {
         assertEquals("za mała na sumę, więc osobna pozycja", listOf("4001" to "100", "Olej" to "180,00") to "", typed("olej 180", BuiltInCategories.SERVICE_CHECK, "100"))
         assertEquals("akumulator to rzecz, a nie cała faktura", listOf("4005" to "480", "Olej" to "180,00") to "", typed("olej 180", 4005, "480"))
         assertEquals("zaznaczone wcześniej na liście", listOf("Klocki" to "320,00", "Olej" to "180,00", "4000" to "") to "1 640,00", typed("klocki 320 olej 180", more = arrayOf(ItemForm("Klocki", "", 4004))))
+    }
+
+    @Test fun `bilet wypełnia opłatę za parking, a tego, czego na nim nie ma, nie rusza`() {
+        val model = model(category = BuiltInCategories.PARKING).apply { state.await { it.ready }; setPlace("Rynek") }
+        val time = model.now().form.time
+        model.fill(ParkingTicket(1200, today, null, today, LocalTime.of(16, 20)))
+        assertEquals("godziny nie widać, więc zostaje podpowiedziana", listOf(today.toString(), time, "Rynek"), model.now().form.run { listOf(date, this.time, place) })
+        assertEquals(ItemForm("Postój do 16:20", "12,00", BuiltInCategories.PARKING), model.now().form.items.single())
+        val day = today.minusDays(2)
+        model.fill(ParkingTicket(1500, day, LocalTime.of(14, 20), day, LocalTime.of(17, 0), "ul. Przykładowa 12"))
+        assertEquals(listOf(day.toString(), "14:20", "ul. Przykładowa 12"), model.now().form.run { listOf(date, this.time, place) })
+        assertEquals("opis z poprzedniego biletu się zmienia", "Postój 14:20–17:00" to "15,00", model.now().form.items.single().run { text to amount })
+        model.setText("Koncert")
+        model.fill(ParkingTicket(null, day, LocalTime.of(14, 20), day, LocalTime.of(18, 0), entry = true))
+        assertEquals("własny opis i kwota zostają", "Koncert" to "15,00", model.now().form.items.single().run { text to amount })
+        val saved = model.saved()
+        assertEquals(listOf(day, LocalTime.of(14, 20), "ul. Przykładowa 12", 1500L), saved.run { listOf(date, this.time, place, amountGr) })
+        assertEquals("następnym razem to miejsce jest znane", listOf("ul. Przykładowa 12"), model(category = BuiltInCategories.PARKING).state.await { it.ready && it.parkings.isNotEmpty() }.parkings)
     }
 }

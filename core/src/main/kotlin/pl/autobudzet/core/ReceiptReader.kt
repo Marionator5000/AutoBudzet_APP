@@ -1,10 +1,9 @@
 package pl.autobudzet.core
 
-import java.text.Normalizer
-import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.abs
+import pl.autobudzet.core.PrintedText.plain
 
 /** Tankowanie odczytane z paragonu. Litry razy cena zawsze zgadza się z pozycją, a [amountGr] to tyle, ile zapłacono za paliwo. */
 data class Receipt(val volumeMl: Long, val priceMilli: Long, val amountGr: Long, val date: LocalDate?, val time: LocalTime?, val station: String?) {
@@ -87,25 +86,11 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
     /** Godzina tylko razem z datą: sama mogłaby być godziną otwarcia stacji. */
     private fun moment(rows: List<String>): Pair<LocalDate?, LocalTime?> {
         val (row, date) = rows.firstNotNullOfOrNull { row -> date(row)?.let { row to it } } ?: return null to null
-        val time = times(row).lastOrNull() ?: rows.map(::times).lastOrNull { it.size == 1 }?.single()
+        val time = PrintedText.times(row).lastOrNull() ?: rows.map(PrintedText::times).lastOrNull { it.size == 1 }?.single()
         return date to time
     }
 
-    private fun date(row: String): LocalDate? {
-        val full = DATES.firstNotNullOfOrNull { (pattern, order) -> pattern.find(row)?.let { match -> order.map { match.groupValues[it].toInt() } } }
-        if (full != null) return recent(full[0], full[1], full[2])
-        // „21-12-26” i „26-12-21”: pasuje tylko ten zapis, który daje dzień z ostatniego roku
-        val (a, b, c) = SHORT_DATE.find(row)?.destructured?.toList()?.map { it.toInt() } ?: return null
-        return listOfNotNull(recent(2000 + c, b, a), recent(2000 + a, b, c)).distinct().singleOrNull()
-    }
-
-    private fun recent(year: Int, month: Int, day: Int): LocalDate? = try {
-        LocalDate.of(year, month, day).takeIf { it <= today && it >= today.minusYears(1) }
-    } catch (_: DateTimeException) {
-        null
-    }
-
-    private fun times(row: String): List<LocalTime> = TIME.findAll(row).map { LocalTime.of(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }.toList()
+    private fun date(row: String): LocalDate? = PrintedText.date(row) { it <= today && it >= today.minusYears(1) }
 
     private fun station(rows: List<String>): String? {
         val text = " " + rows.joinToString(" ", transform = ::plain) + " "
@@ -126,12 +111,6 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
         val OTHER_LIQUIDS = Regex("""\b(ad ?blue|plyn)\b""")
         val DISCOUNT = Regex("""\b(opust|rabat|upust|obnizka|znizka)""")
         val TOTAL = Regex("""\bsuma\b(?! ptu)""")
-        val DATES = listOf(
-            Regex("""(?<!\d)(20\d\d)[-./ ](\d\d)[-./ ](\d\d)(?!\d)""") to listOf(1, 2, 3),
-            Regex("""(?<!\d)(\d\d)[-./ ](\d\d)[-./ ](20\d\d)(?!\d)""") to listOf(3, 2, 1),
-        )
-        val SHORT_DATE = Regex("""(?<![\d\-./])(\d\d)[-./](\d\d)[-./](\d\d)(?![\d\-./])""")
-        val TIME = Regex("""(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)""")
 
         /** Liczba z dwoma albo trzema miejscami po przecinku; aparat czasem dokłada przy nim odstęp. */
         val DECIMAL = Regex("""(?<![\d,.\-])(\d{1,4}) ?[,.] ?(\d{2,3})(?![\d\-]|[,.]\d)""")
@@ -145,8 +124,5 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
         }.toList()
 
         fun amounts(row: String): List<Long> = AMOUNT.findAll(row).map { it.groupValues[1].toLong() * 100 + it.groupValues[2].toLong() }.toList()
-
-        fun plain(text: String): String =
-            Normalizer.normalize(text.lowercase().replace('ł', 'l'), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
     }
 }

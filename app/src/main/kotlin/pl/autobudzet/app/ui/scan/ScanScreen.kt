@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import java.time.LocalDate
+import java.time.LocalTime
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
@@ -54,9 +56,11 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.KeepOrientation
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Segments
 import pl.autobudzet.app.ui.theme.rememberPermission
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.ParkingTicket
 import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.ScannedLine
 
@@ -78,7 +82,8 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
         Column(Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
+                if (scan.choices.isEmpty()) PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
+                else PillButton("Anuluj", onBack, Modifier.weight(1f), primary = false, minHeight = 58.dp)
                 PillButton("Zatwierdź", scan::confirm, Modifier.weight(2f), enabled = scan.found, minHeight = 58.dp)
             }
         }
@@ -87,25 +92,30 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
 
 @Composable
 private fun Header(scan: Scan, torch: Boolean, onBack: () -> Unit, onTorch: () -> Unit) {
-    val odometer = scan.step == ScanStep.ODOMETER
     val margin = Modifier.padding(horizontal = MARGIN)
     Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 12.dp, end = MARGIN), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
-            Text(if (odometer) "Licznik" else "Paragon", Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+            Text(if (scan.choices.isEmpty()) scan.step.label else "Parking", Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
             IconButton(onTorch, Modifier.size(52.dp).background(if (torch) App.colors.ink else App.colors.surface, CircleShape)) {
                 Icon(AppIcons.Light, if (torch) "Zgaś lampę" else "Włącz lampę", Modifier.size(28.dp), if (torch) Color.White else App.colors.ink)
             }
         }
+        if (scan.choices.isNotEmpty()) Segments(scan.choices, scan.step, ScanStep::label, scan::choose, margin)
         if (scan.steps > 1) {
             Row(margin, Arrangement.spacedBy(6.dp)) {
-                ScanStep.entries.forEach { step ->
+                listOf(ScanStep.ODOMETER, ScanStep.RECEIPT).forEach { step ->
                     Box(Modifier.weight(1f).height(6.dp).background(if (step <= scan.step) App.colors.accent else App.colors.bar, CircleShape))
                 }
             }
         }
         val number = if (scan.steps > 1) "Krok ${scan.step.ordinal + 1} z ${scan.steps}. " else ""
-        Text(number + if (odometer) "Nakieruj ramkę na przebieg." else "Pokaż cały paragon.", margin, color = App.colors.secondary, fontSize = 15.sp)
+        val how = when (scan.step) {
+            ScanStep.ODOMETER -> "Nakieruj ramkę na przebieg."
+            ScanStep.RECEIPT -> "Pokaż cały paragon."
+            ScanStep.TICKET -> "Pokaż cały bilet albo paragon."
+        }
+        Text(number + how, margin, color = App.colors.secondary, fontSize = 15.sp)
     }
 }
 
@@ -150,17 +160,22 @@ private fun DrawScope.corners(frame: Rect) {
 
 @Composable
 private fun Found(scan: Scan, lastKm: Int?) {
+    val byHand = if (scan.choices.isEmpty()) "pomiń i wpisz go ręcznie" else "wpisz go ręcznie"
     val (title, number, note) = when (scan.step) {
         ScanStep.ODOMETER -> scan.km.let { km ->
             val strange = scan.strangeKm
             if (km == null && strange != null && lastKm != null) {
-                Triple("To nie pasuje do ostatniego wpisu", "${Numbers.km(strange)} km", "Ostatnio było ${Numbers.km(lastKm)} km. Jeśli się zgadza, pomiń i wpisz ręcznie.")
-            } else if (km == null) Triple("Szukam przebiegu…", "–", "Gdy się nie uda, pomiń i wpisz go ręcznie.")
+                Triple("To nie pasuje do ostatniego wpisu", "${Numbers.km(strange)} km", "Ostatnio było ${Numbers.km(lastKm)} km. Jeśli się zgadza, ${byHand.replace("go ", "")}.")
+            } else if (km == null) Triple("Szukam przebiegu…", "–", "Gdy się nie uda, $byHand.")
             else Triple("Odczytano", "${Numbers.km(km)} km", lastKm?.let { "${Numbers.km(km - it)} km od ostatniego wpisu" }.orEmpty())
         }
         ScanStep.RECEIPT -> scan.receipt.let { receipt ->
             if (receipt == null) Triple("Szukam litrów, ceny i kwoty…", "–", "Rozprostuj paragon i pokaż go razem z sumą. Gdy się nie uda, pomiń.")
-            else Triple(listOfNotNull("Odczytano", moment(receipt)).joinToString(" "), "${Numbers.money(receipt.amountGr)} zł", details(receipt))
+            else Triple(read(receipt.date, receipt.time), "${Numbers.money(receipt.amountGr)} zł", details(receipt))
+        }
+        ScanStep.TICKET -> scan.ticket.let { ticket ->
+            if (ticket == null) Triple("Szukam kwoty i daty…", "–", "Rozprostuj bilet i pokaż go w całości. Gdy się nie uda, wpisz dane ręcznie.")
+            else Triple(read(ticket.date, ticket.start), ticket.amountGr?.let { "${Numbers.money(it)} zł" } ?: "Bez kwoty", details(ticket))
         }
     }
     Column(
@@ -173,8 +188,13 @@ private fun Found(scan: Scan, lastKm: Int?) {
     }
 }
 
-private fun moment(receipt: Receipt): String? =
-    listOfNotNull(receipt.date?.let(Dates::full), receipt.time?.let(Dates::time)).joinToString(", ").ifEmpty { null }
+private fun read(date: LocalDate?, time: LocalTime?): String =
+    listOfNotNull("Odczytano", listOfNotNull(date?.let(Dates::full), time?.let(Dates::time)).joinToString(", ").ifEmpty { null }).joinToString(" ")
+
+private fun details(ticket: ParkingTicket): String = when {
+    ticket.amountGr != null -> listOfNotNull(ticket.place, ticket.description?.let { if (ticket.place == null) it else it.replaceFirstChar(Char::lowercase) }).joinToString(", ")
+    else -> listOfNotNull(ticket.place, if (ticket.entry) "Na bilecie wjazdowym nie ma kwoty, wpiszesz ją w formularzu." else "Kwoty nie widać, wpiszesz ją w formularzu.").joinToString(". ")
+}
 
 private fun details(receipt: Receipt): String {
     val product = "${Numbers.price(receipt.volumeMl)} l × ${Numbers.price(receipt.priceMilli)} zł"

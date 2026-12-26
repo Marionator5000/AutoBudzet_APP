@@ -4,30 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.tan
 
 /** Paragony są zmyślone; układ taki jak na wydrukach z różnych kas. */
 class ReceiptReaderTest {
     private val today = LocalDate.of(2026, 12, 23)
     private val stations = listOf("Przy obwodnicy", "Obwodnica", "Róg")
 
-    /** Każdy napis to wiersz; „ | ” rozdziela lewą i prawą stronę, które aparat widzi osobno. [degrees] przekrzywia całość. */
-    private fun lines(text: String, degrees: Double = 0.0): List<ScannedLine> = text.trimIndent().lines().flatMapIndexed { i, row ->
-        val parts = row.split(" | ").map(String::trim)
-        parts.mapIndexed { j, part ->
-            val width = part.length * 15
-            // Lewa strona zaczyna się od brzegu, a ostatni kawałek kończy przy prawym, jak na szerokim wydruku
-            val x = if (j == 0) width / 2.0 else 800.0 * j / (parts.size - 1) - width / 2.0
-            val y = i * 40 + j * 4.0
-            val angle = Math.toRadians(degrees)
-            val center = x * cos(angle) - y * sin(angle) to x * sin(angle) + y * cos(angle)
-            ScannedLine(part, (center.first - width / 2).toInt(), (center.second - 15).toInt(), height = 30, width, slope = tan(angle))
-        }
-    }.shuffled(java.util.Random(1))
-
-    private fun read(text: String) = ReceiptReader(today, stations).read(lines(text))
+    private fun read(text: String) = ReceiptReader(today, stations).read(printed(text))
 
     private val simple = """
         STACJA PRZY OBWODNICY
@@ -76,12 +59,12 @@ class ReceiptReaderTest {
     fun `przekrzywiony paragon daje to samo albo nic, nigdy inną kwotę`() {
         for (tenths in -80..80 step 5) {
             val degrees = tenths / 10.0
-            assertEquals("$degrees stopni, bez rabatu", 26813L, ReceiptReader(today, stations).read(lines(simple, degrees))?.amountGr)
-            assertEquals("$degrees stopni, z rabatem", 25049L, ReceiptReader(today, stations).read(lines(discounted, degrees))?.amountGr)
+            assertEquals("$degrees stopni, bez rabatu", 26813L, ReceiptReader(today, stations).read(printed(simple, degrees))?.amountGr)
+            assertEquals("$degrees stopni, z rabatem", 25049L, ReceiptReader(today, stations).read(printed(discounted, degrees))?.amountGr)
         }
         // Aparat nie zawsze zna kierunek wiersza; wtedy wolno nie odczytać, ale nie wolno pomylić kwoty
         for (degrees in listOf(-4.0, -3.0, -2.0, 2.0, 3.0, 4.0)) {
-            val blind = lines(discounted, degrees).map { it.copy(slope = 0.0) }
+            val blind = printed(discounted, degrees).map { it.copy(slope = 0.0) }
             assertEquals("$degrees", true, ReceiptReader(today, stations).read(blind)?.amountGr.let { it == null || it == 25049L })
         }
     }
@@ -148,20 +131,20 @@ class ReceiptReaderTest {
     @Test
     fun `stacja tylko z wcześniej wpisanych, najdokładniejsza`() {
         assertEquals(null, read(simple.replace("PRZY OBWODNICY", "NOWA"))!!.station)
-        assertEquals("krótka nazwa", "BP", ReceiptReader(today, listOf("BP")).read(lines(simple.replace("STACJA PRZY", "BP PRZY")))!!.station)
-        assertEquals("część słowa to za mało", null, ReceiptReader(today, listOf("Obwod")).read(lines(simple))!!.station)
-        assertEquals("Przy obwodnicy", ReceiptReader(today, listOf("obwodnicy", "Przy obwodnicy")).read(lines(simple))!!.station)
+        assertEquals("krótka nazwa", "BP", ReceiptReader(today, listOf("BP")).read(printed(simple.replace("STACJA PRZY", "BP PRZY")))!!.station)
+        assertEquals("część słowa to za mało", null, ReceiptReader(today, listOf("Obwod")).read(printed(simple))!!.station)
+        assertEquals("Przy obwodnicy", ReceiptReader(today, listOf("obwodnicy", "Przy obwodnicy")).read(printed(simple))!!.station)
     }
 
     @Test
     fun `pokazuje się po dwóch zgodnych klatkach, a data też musi się powtórzyć`() {
         val reader = ReceiptReader(today, stations)
-        assertEquals(null, reader.add(lines(simple)))
+        assertEquals(null, reader.add(printed(simple)))
         assertEquals(null, reader.add(emptyList()))
-        val second = reader.add(lines(simple.replace("2026-12-21 | 17:42", "20?6-12")))!!
+        val second = reader.add(printed(simple.replace("2026-12-21 | 17:42", "20?6-12")))!!
         assertEquals("data z jednej klatki to za mało", 26813L to null, second.amountGr to second.date)
-        assertEquals("błędny dzień z jednej klatki nie wygrywa", null, reader.add(lines(simple.replace("2026-12-21", "2026-12-11")))!!.date)
-        assertEquals(LocalDate.of(2026, 12, 21) to LocalTime.of(17, 42), reader.add(lines(simple))!!.run { date to time })
-        assertEquals("inny paragon zaczyna od nowa", null, reader.add(lines(simple.replace("44,10 l x6,08 | 268,13A", "20,00 l x6,00 | 120,00A").replace("268,13", "120,00"))))
+        assertEquals("błędny dzień z jednej klatki nie wygrywa", null, reader.add(printed(simple.replace("2026-12-21", "2026-12-11")))!!.date)
+        assertEquals(LocalDate.of(2026, 12, 21) to LocalTime.of(17, 42), reader.add(printed(simple))!!.run { date to time })
+        assertEquals("inny paragon zaczyna od nowa", null, reader.add(printed(simple.replace("44,10 l x6,08 | 268,13A", "20,00 l x6,00 | 120,00A").replace("268,13", "120,00"))))
     }
 }
