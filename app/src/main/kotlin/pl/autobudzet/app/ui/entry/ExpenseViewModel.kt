@@ -303,7 +303,7 @@ class ExpenseViewModel(
             date = date.toString(), time = ticket.start?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime), place = ticket.place ?: form.place,
             items = form.items.mapIndexed { i, item ->
                 // Opis wpisany ręcznie zostaje, a ten z poprzedniego biletu się zmienia
-                val text = ticket.description?.takeIf { item.text.isBlank() || item.text.startsWith("Postój ") } ?: item.text
+                val text = if (item.text.isBlank() || ParkingTicket.isDescription(item.text)) ticket.description.orEmpty() else item.text
                 if (i != form.open) item else item.copy(amount = ticket.amountGr?.let(Numbers::money) ?: item.amount, text = text)
             },
         )

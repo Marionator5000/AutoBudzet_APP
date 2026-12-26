@@ -31,6 +31,7 @@ class TicketReaderTest {
     fun `bilet z parkomatu jak na makiecie`() {
         assertEquals(full, read(meter))
         assertEquals("Postój 14:20–16:20", full.description)
+        assertEquals(listOf(true, true, true, false, false), listOf("Postój 14:20–16:20", "Postój do 16:20", "Postój do 22.12, 1:00", "Postój na lotnisku", "").map(ParkingTicket::isDescription))
         assertEquals("wielkie litery", full, read(meter.replace("ul. Przykładowa", "UL. PRZYKŁADOWA")))
     }
 
@@ -69,6 +70,7 @@ class TicketReaderTest {
         )
         assertEquals("zakres w jednym wierszu i godziny z kropką", ParkingTicket(600, day, at(9, 5), day, at(11, 5)), read("PARKING\n21 GRU 2026\nod 9.05 do 11.05\nkwota 6 zł"))
         assertEquals(ParkingTicket(600, day, at(9, 5), day, at(11, 5)), read("PARKING\n21.12.2026 9:05 - 11:05\nRAZEM 6,00 PLN"))
+        assertEquals(ParkingTicket(600, day, at(9, 5), day, at(11, 5)), read("PARKING\n21.12.2026\nCzas parkowania\nod 9:05 do 11:05\nKwota 6,00 zł"))
         assertEquals(ParkingTicket(600, day, at(9, 5), day, at(11, 5)), read("PARKOMAT\nStart: 21.12.26 9:05\nStop: 21.12.26 11:05\nNależność 6,00"))
         assertEquals(ParkingTicket(600, day, at(9, 5), day, at(11, 5)), read("PARKING\nOPLATA: 6.00 ZL\nCZAS ZAKUPU 9:05\nWAZNY DO:\n21.12.2026\n11:05"))
     }
@@ -126,6 +128,55 @@ class TicketReaderTest {
     }
 
     @Test
+    fun `kara i cennik na bilecie wjazdowym to nie opłata`() {
+        listOf(
+            "W przypadku zgubienia biletu opłata wynosi 100 zł", "W przypadku zgubienia biletu\nopłata wynosi 100,00 zł", "Zagubienie biletu - 150 zł", "opłata dodatkowa\nw wysokości 150,00 zł", "Opłata karna 95 zł",
+            "Każda następna godzina 4,00 zł", "Cena za dobę 45,00 zł", "Opłata 5,00 zł za godzinę",
+        ).forEach { assertEquals(it, ParkingTicket(null, day, at(14, 20), entry = true), read("BILET WJAZDOWY\nWjazd 21.12.2026 14:20\n$it")) }
+        assertEquals("a tu już zapłacono", 1000L, read("BILET WJAZDOWY\nWjazd 21.12.2026 14:20\nOpłacono 10,00 zł")!!.amountGr)
+        assertEquals("kara obok prawdziwej opłaty", 1200L, read("$meter\n        Opłata dodatkowa za brak biletu 95,00 zł")!!.amountGr)
+    }
+
+    @Test
+    fun `ulica i godziny strefy to nie data ani postój`() {
+        listOf("ul. 3 Maja 5" to "ul. 3 Maja 5", "ul. 11 Listopada" to "ul. 11 Listopada", "UL. 15 SIERPNIA 8" to "ul. 15 Sierpnia 8", "ul. 3 Maja 26" to "ul. 3 Maja 26").forEach { (street, place) ->
+            assertEquals(street, full.copy(place = place), read(meter.replace("ul. Przykładowa 12", street)))
+        }
+        listOf("STREFA PŁATNEGO PARKOWANIA 10:00-18:00", "poniedziałek-piątek 8:00-18:00", "Codziennie od 8:00 do 20:00", "Czas opłacony: 2:00", "Czas postoju:\n        2:00", "Czas na wyjazd 0:15").forEach {
+            assertEquals(it, full, read(meter.replace("STREFA PŁATNEGO PARKOWANIA", "STREFA PŁATNEGO PARKOWANIA\n        $it")))
+        }
+        listOf("Opłać przed wyjazdem", "Proszę zachować do wyjazdu", "Położyć za szybą do kontroli").forEach {
+            assertEquals(it, ParkingTicket(1200, day, at(14, 20)), read("PARKING\n$it\n21.12.2026 14:20\nOPŁATA 12,00 zł"))
+        }
+    }
+
+    @Test
+    fun `kilka dat w jednym wierszu i godziny z kropką po dacie`() {
+        val stay = ParkingTicket(6000, day.minusDays(3), at(10, 0), day, at(12, 0))
+        assertEquals(stay, read("PARKING\nWjazd 18.12.2026 10:00 Wyjazd 21.12.2026 12:00\nDO ZAPŁATY 60,00"))
+        assertEquals("w dwóch kolumnach", stay, read("PARKING\nWjazd | Wyjazd\n18.12.2026 10:00 | 21.12.2026 12:00\nDO ZAPŁATY 60,00"))
+        assertEquals("pod sobą", stay, read("PARKING\nWjazd | Wyjazd\n18.12.2026 | 21.12.2026\n10:00 | 12:00\nDO ZAPŁATY 60,00"))
+        assertEquals(day to at(9, 5), read("PARKING\n21.12.2026 09.05\nOPŁATA 12,00")!!.run { date to start })
+        assertEquals("bez roku", ParkingTicket(1200, day, null, day, at(16, 20)), read("PARKING\nWażny do 21.12 16:20\nOPŁATA 12,00"))
+        assertEquals("data bez roku słowami", day to at(14, 20), read("PARKING\n21 grudnia 14:20\nOPŁATA 12,00")!!.run { date to start })
+    }
+
+    @Test
+    fun `źle odczytana liczba nie staje się inną kwotą`() {
+        listOf("OPŁATA l2,00 zł", "OPŁATA 1 2,00 zł", "SUMA PLN 1O,00", "OPŁATA 4 50 zł", "OPŁATA 450 zł", "Zapłacono 20,00 zł\nWydano reszty 8,00 zł", "Zapłacono 20,00 zł\nReszta\n8,00 zł", "Zapłacono 20,00 zł\nreszta 8,00", "Zapłacono 20,00 zł\nWydano 8,00 zł",
+            "SUMA PIU 2,80", "Kwota blokady 100,00 zł", "Cena jedn. 4,00 zł", "Należność 8,00 zł\nDo zapłaty 0,00 zł").forEach {
+            assertEquals(it, null, read("PARKING\n21.12.2026 14:20\n$it")?.amountGr)
+        }
+        listOf("OPŁATA 16:20 12,00 zł", "PLN12,00 opłata", "Parkowanie 1 x12,00 12,00A\nSUMA 12,00", "OPŁATA 12 zł").forEach { assertEquals(it, 1200L, read("PARKING\n21.12.2026 14:20\n$it")?.amountGr) }
+    }
+
+    @Test
+    fun `adres strony, osoby i dziwne litery nie psują miejsca`() {
+        listOf("www.x.pl Infolinia 22 000 00 00", "kontakt@x.pl www.x.pl", "Bilet dla os. niepełnosprawnych", "biuro@x.pl Zmyślona").forEach { assertEquals(it, null, read("PARKOMAT\n$it\n21.12.2026 14:20\nOPŁATA 12,00 zł")!!.place) }
+        assertEquals("ul. Przykładowa", read("PARKOMAT\nİ UL. PRZYKŁADOWA\nOPŁATA 12,00 zł")!!.place)
+    }
+
+    @Test
     fun `postój przez północ i na kilka dni`() {
         val night = read("PARKOWANIE\n21.12.2026\nOd 22:30\nWażny do 1:00\nOpłata 9,00 zł")!!
         assertEquals(ParkingTicket(900, day, at(22, 30), day.plusDays(1), at(1, 0)), night)
@@ -167,6 +218,13 @@ class TicketReaderTest {
         val other = meter.replace("12,00", "15,00").replace("16:20", "17:00")
         repeat(8) { reader.add(printed(other)) }
         assertEquals("nowy bilet zastępuje poprzedni", 1500L to at(17, 0), reader.add(printed(other))!!.run { amountGr to end })
+        assertEquals("kwota raz odczytana nie znika, gdy bilet wyjdzie z kadru", null, List(9) { reader.add(printed("PARKING\nWjazd 21.12.2026 14:20")) }.last())
+        val flicker = TicketReader(today)
+        val seen = List(8) { i -> flicker.add(printed(if (i % 2 == 0) meter else meter.replace("Początek | 14:20", "Początek"))) }.last()!!
+        assertEquals("data zostaje, choć godzina miga", day to at(16, 20), seen.date to seen.end)
+        val swapped = TicketReader(today).apply { repeat(4) { add(printed(meter)) } }
+        val mixed = List(8) { swapped.add(printed(other)) }.filterNotNull().filter { it.amountGr == 1500L }
+        assertEquals("nowa kwota nie dostaje czasu z poprzedniego biletu", setOf(at(17, 0)), mixed.mapNotNull { it.end }.toSet())
         assertEquals("bez kwoty na widoku czeka", null, TicketReader(today).run { List(4) { add(printed(meter.replace("OPŁATA | 12,00 zł", "OPŁATA | 1?,?0"))) }.last() })
     }
 
