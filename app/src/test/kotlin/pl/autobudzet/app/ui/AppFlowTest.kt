@@ -428,8 +428,10 @@ class AppFlowTest : FlowTest() {
         waitFor("0,00 zł")
         addRefuel("80100", "240")
         tap("Statystyki")
-        waitFor("Za mało danych. Potrzebne są dwa tankowania do pełna.")
+        waitFor("Na co poszły pieniądze")
         assertEquals(1, rule.countText("Paliwo i ładowanie"))
+        tap("Paliwo")
+        waitFor("Za mało danych. Potrzebne są dwa tankowania do pełna.")
     }
 
     @Test fun `termin od dodania do zrobienia i wpisu w historii`() {

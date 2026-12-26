@@ -3,6 +3,8 @@ package pl.autobudzet.app.ui.stats
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,9 +12,11 @@ import androidx.compose.ui.test.centerLeft
 import androidx.compose.ui.test.centerRight
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -21,6 +25,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -164,7 +169,7 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("Średnio 31 km dziennie. Do końca roku będzie około 2 140 km.").assertIsDisplayed()
         rule.onNodeWithText("29 km dziennie").assertIsDisplayed()
         rule.photo("statystyki-przebieg")
-        rule.onNodeWithText("612 zł na 639 km. Najwięcej: Olej i filtr, 309 zł.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("612 zł na 639 km. Poza paliwem najwięcej: Olej i filtr, 309 zł.").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Najdłuższa trasa na jednym baku").performScrollTo().assertIsDisplayed()
         rule.photo("statystyki-przebieg-dol")
     }
@@ -215,6 +220,35 @@ class StatsScreenTest : FormTest() {
         tab("Koszty")
         rule.onNodeWithText("Ile kosztuje 100 km").performScrollTo()
         rule.photo("statystyki-rok-koszty-dol")
+    }
+
+    @Test fun `miesiąc bez kilometrów mówi, dlaczego ich nie ma`() {
+        runBlocking { repo.save(refuel(20, LocalDate.of(2026, 7, 3), 82000, 40000, 24000, 6000)) }
+        open(model())
+        tab("Przebieg")
+        val chart = rule.onNodeWithContentDescription("Kilometry w miesiącach", substring = true)
+        fun touch(month: Int) = chart.performTouchInput { click(centerLeft + Offset(45.dp.toPx() + (width - 45.dp.toPx()) * (month + 0.5f) / 6, 0f)) }
+        touch(0)
+        rule.onNodeWithText("To pierwszy odczyt licznika. Kilometry liczą się od niego.").assertIsDisplayed()
+        touch(1)
+        rule.onNodeWithText("Bez odczytu licznika w tym miesiącu. Kilometry są doliczone w październiku.").assertIsDisplayed()
+        touch(3)
+        rule.onNodeWithText("4 km dziennie").assertIsDisplayed()
+    }
+
+    @Test fun `punkt dotknięty w jednym roku nie zostaje wybrany w innym, także po zmianie na innej zakładce`() {
+        val model = model()
+        twoYears()
+        model.await { it.compare != null }
+        open(model)
+        tab("Paliwo")
+        rule.onNodeWithContentDescription("Spalanie:", substring = true).performScrollTo().performTouchInput { click(center) }
+        rule.onAllNodesWithText("2026", substring = true).assertCountEquals(2)
+        tab("Ogółem")
+        rule.onNodeWithContentDescription("Poprzedni okres").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("2025").fetchSemanticsNodes().isNotEmpty() }
+        tab("Paliwo")
+        rule.onAllNodesWithText("2025", substring = true).assertCountEquals(1)
     }
 
     @Test fun `jeden miesiąc na tle innych, a dotknięcie słupka do niego przechodzi`() {
@@ -317,6 +351,10 @@ class StatsScreenTest : FormTest() {
             rule.waitForIdle()
             rule.onAllNodesWithText("Koszty w miesiącach").fetchSemanticsNodes().let { if (it.isNotEmpty()) rule.onNodeWithText("Koszty w miesiącach").performScrollTo() }
             rule.photo("statystyki-miesiace-$months")
+            // Przy 32 Android zamyka aplikację, gdy w telefonie działa czytnik ekranu
+            rule.onAllNodesWithContentDescription("Koszty w miesiącach", substring = true).fetchSemanticsNodes().forEach { node ->
+                assertTrue("$months", node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().size < 32)
+            }
         }
     }
 

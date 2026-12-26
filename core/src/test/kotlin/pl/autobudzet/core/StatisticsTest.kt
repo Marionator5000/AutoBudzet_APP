@@ -249,4 +249,56 @@ class StatisticsTest {
         assertEquals(emptyList<MonthDrive>(), both.drives)
         assertEquals(8, both.costs.size)
     }
+
+    @Test
+    fun `zakres od połowy miesiąca liczy w miesiącach tylko swoją część`() {
+        val entries = (0..11).map { refuel(it + 1L, "03-01", 1000 + 500 * it, amount = 30000).copy(date = day("02-24").plusDays(14L * it)) }
+        val range = Period(day("03-15"), day("05-15"))
+        val stats = stats(range, entries)
+        assertEquals(stats.km, stats.drives.sumOf { it.km })
+        assertEquals(stats.totalGr, stats.drives.sumOf { it.costGr })
+        assertEquals("marzec bez tankowania sprzed zakresu", listOf(500, 1000, 500), stats.drives.map { it.km })
+    }
+
+    @Test
+    fun `miesiąc bez odczytu, pierwszy odczyt i kilometry z dłuższego czasu`() {
+        val gap = listOf(refuel(1, "02-10", 1000), refuel(2, "03-10", 1500), expense(3, "04-10"), refuel(4, "06-10", 4000), refuel(5, "07-10", 4500))
+        val drives = Statistics.build(gap, categories, Period.year(2026), day("07-20")).drives
+        assertEquals(listOf(true, true, false, false, true, true), drives.map { it.reading })
+        assertEquals(listOf(true, false, false, false, false, false), drives.map { it.firstReading })
+        assertEquals(listOf(false, false, false, false, true, false), drives.map { it.afterGap })
+        assertEquals(listOf(0, 500, 0, 0, 2500, 500), drives.map { it.km })
+        assertEquals("2500 km w 92 dni", 27, drives[4].kmPerDay)
+    }
+
+    @Test
+    fun `średnie kilometry na miesiąc nie spadają między tankowaniami`() {
+        val monthly = (0..6).map { refuel(it + 1L, "01-10", 10000 + 1000 * it).copy(date = LocalDate.of(2025, 8, 10).plusMonths(it.toLong())) }
+        for (today in listOf(day("02-10"), day("03-08"))) assertEquals("$today", 982, Statistics.build(monthly, categories, Period.year(2026), today).kmPerMonth)
+    }
+
+    @Test
+    fun `na kilkunastu kilometrach nie liczy się koszt 100 km`() {
+        val stats = stats(november, listOf(refuel(1, "11-01", 1000), refuel(2, "11-20", 1020)))
+        assertEquals(20, stats.km)
+        assertNull(stats.grPer100Km)
+        assertNull(stats.fuel!!.grPer100Km)
+    }
+
+    @Test
+    fun `koszt po sprzedaży auta wchodzi do porównania z poprzednim rokiem`() {
+        val entries = twoYears(day("04-15")) + expense(500, "05-20", 150000)
+        val compare = Statistics.yearOnYear(entries, categories, 2026, today, former = day("05-01"))!!
+        assertEquals("4 tankowania, ubezpieczenie i rachunek po sprzedaży", 390000L, compare.nowGr)
+        assertEquals(day("05-20"), compare.now.last().date)
+        assertEquals("pięć tankowań i ubezpieczenie", 250000L, compare.beforeGr)
+        assertNull("następny rok bez kosztów", Statistics.yearOnYear(entries, categories, 2027, LocalDate.of(2027, 3, 1), former = day("05-01")))
+    }
+
+    @Test
+    fun `kilka sprzedanych aut nie ma pustych miesięcy po sprzedaży`() {
+        val both = Statistics.together(twoYears(day("04-15")), categories, Period.year(2026), today, former = day("04-15"))
+        assertEquals(4, both.months.size)
+        assertEquals(Math.round(240000 / 3.5), both.grPerMonth)
+    }
 }

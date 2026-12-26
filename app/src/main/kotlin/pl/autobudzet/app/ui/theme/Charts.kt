@@ -47,6 +47,8 @@ import pl.autobudzet.core.chartScale
 
 private val plotHeight = 158.dp
 
+private const val MOST_ACTIONS = 24
+
 /** Odstęp punktów od brzegów wykresu, żeby skrajne się mieściły. */
 private val lineSide = 12.dp
 
@@ -87,7 +89,8 @@ fun MonthChart(
         Modifier.fillMaxWidth().height(line * (if (severalYears) 2.5f else 1.5f) + plotHeight + 8.dp)
             .semantics {
                 contentDescription = description
-                customActions = bars.map { CustomAccessibilityAction(Dates.month(it.month)) { select(it.month); true } }
+                // Android przyjmuje ich najwyżej 31 i przy większej liczbie zamyka aplikację
+                if (bars.size <= MOST_ACTIONS) customActions = bars.map { CustomAccessibilityAction(Dates.month(it.month)) { select(it.month); true } }
             }
             .pointerInput(bars, left) {
                 detectTapGestures { at ->

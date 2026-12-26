@@ -86,8 +86,10 @@ class StatsViewModel(
         val period = selection.period(entries)
         val chartPeriod = if (selection.mode == StatsMode.MONTH) selection.around() else period
         val former = cars.associate { it.id to it.former?.since }
+        // Gdy żadnego z zaznaczonych aut już nie ma, dzień, w którym odeszło ostatnie
+        val allFormer = on.map { former[it] }.takeIf { null !in it }?.maxOf { it!! }
         fun car(carId: Long, period: Period) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase, former[carId])
-        fun together(period: Period) = if (on.size == 1) car(on.single(), period) else Statistics.together(entries, categories, period, today(), selection.withPurchase)
+        fun together(period: Period) = if (on.size == 1) car(on.single(), period) else Statistics.together(entries, categories, period, today(), selection.withPurchase, allFormer)
         val stats = together(period)
         StatsUiState(
             mode = selection.mode,
@@ -106,11 +108,7 @@ class StatsViewModel(
             },
             chart = if (chartPeriod == period) stats else together(chartPeriod),
             chartPeriod = chartPeriod,
-            compare = if (selection.mode != StatsMode.YEAR) null else {
-                // Po sprzedaży auta nic już nie dochodzi, więc poprzedni rok też liczy się tylko do tego dnia
-                val until = on.mapNotNull { former[it] }.takeIf { it.size == on.size }?.maxOrNull()?.let { minOf(it, today()) } ?: today()
-                Statistics.yearOnYear(entries, categories, selection.month.year, until, selection.withPurchase)
-            },
+            compare = if (selection.mode != StatsMode.YEAR) null else Statistics.yearOnYear(entries, categories, selection.month.year, today(), selection.withPurchase, allFormer),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
