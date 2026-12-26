@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.TextAutoSize
@@ -39,7 +40,10 @@ enum class QuickAdd(val label: String, val icon: ImageVector, val mainId: Long, 
     OTHER("Pozostałe", AppIcons.Grid, BuiltInCategories.OTHER, 31.0),
 }
 
-private val back = 200.dp
+/** Promień białego tła; na bokach wychodzi trochę poza ekran. */
+private val back = 224.dp
+
+/** Promień łuku, na którym leżą środki ikon. */
 private val arc = 154.dp
 private val iconSize = 64.dp
 private val labelSize = 24.dp
@@ -49,9 +53,10 @@ private val labelSize = 24.dp
 fun AddArc(below: Dp, modifier: Modifier, onPick: (QuickAdd) -> Unit) {
     val color = App.colors.background
     BoxWithConstraints(modifier.fillMaxWidth(), Alignment.BottomCenter) {
-        val scale = minOf(1f, (maxWidth / 2 - 4.dp) / back)
+        // Skrajna ikona z marginesem ma się zmieścić także na wąskim ekranie
+        val scale = minOf(1f, maxWidth / 2 / (arc + iconSize / 2 + 14.dp))
         val radius = back * scale
-        Canvas(Modifier.size(radius * 2, radius - below).clipToBounds()) { drawCircle(color, radius.toPx(), Offset(size.width / 2, size.height + below.toPx())) }
+        Canvas(Modifier.fillMaxWidth().height(radius - below).clipToBounds()) { drawCircle(color, radius.toPx(), Offset(size.width / 2, size.height + below.toPx())) }
         QuickAdd.entries.forEach { item ->
             val angle = Math.toRadians(item.degrees)
             val x = arc * scale * cos(angle).toFloat()
