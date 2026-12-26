@@ -26,6 +26,8 @@ import pl.autobudzet.app.drive.DriveAuth
 import pl.autobudzet.app.drive.googleDrive
 import pl.autobudzet.app.ui.scan.PhoneCamera
 import pl.autobudzet.app.ui.scan.TextCamera
+import pl.autobudzet.app.ui.voice.PhoneSpeech
+import pl.autobudzet.app.ui.voice.Speech
 import pl.autobudzet.app.update.ReleaseChecker
 import pl.autobudzet.app.update.UpdateInstaller
 import pl.autobudzet.app.update.UpdateViewModel
@@ -46,6 +48,7 @@ open class AutoBudzetApp : Application() {
     val dailyCheck by lazy { DailyCheck(repository, settings, Notifications(this)::show) }
 
     open val camera: TextCamera = PhoneCamera
+    open val speech: Speech = PhoneSpeech
 
     /** Ekran wskazany przez dotknięte powiadomienie. */
     val openFromNotification = MutableStateFlow<String?>(null)

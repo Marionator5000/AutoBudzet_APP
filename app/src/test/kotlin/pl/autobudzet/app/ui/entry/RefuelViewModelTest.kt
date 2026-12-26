@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +18,7 @@ import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.RefuelField.AMOUNT
 import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
+import pl.autobudzet.core.SpokenRefuel
 
 class RefuelViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null) = RefuelViewModel(saved, repo, id) { today.atTime(NOW) }
@@ -224,5 +226,21 @@ class RefuelViewModelTest : FormTest() {
         val model = model().apply { state.await { it.ready }; fill(84320, receipt.copy(amountGr = 25049)) }
         assertEquals("Cena razy litry daje 268,13 zł. Zapiszę kwotę, którą wpisano.", model.now().amountNote)
         assertEquals(83790, model.now().lastKm)
+    }
+
+    @Test fun `mówienie i paragon nie mylą się ze sobą`() {
+        val model = model().apply { state.await { it.ready } }
+        val receipt = Receipt(44100, 6080, 26013, null, null, null)
+        model.speak(SpokenRefuel(volumeMl = 44100, priceMilli = 6080, amountGr = 28613))
+        assertEquals("Cena razy litry daje 268,13 zł, a kwota to 286,13 zł. Sprawdź, czy liczby są dobrze usłyszane.", model.now().voiceDoubt)
+        model.fill(null, receipt)
+        assertEquals("rabat z paragonu to nie przesłyszenie", null, model.now().voiceDoubt)
+        val note = model.now().amountNote
+        assertNotNull(note)
+        model.speak(SpokenRefuel(km = 84320))
+        assertEquals("sam przebieg niczego nie zmienia", note to null, model.now().run { amountNote to voiceDoubt })
+        assertEquals("84320", model.now().form.odometer)
+        model.speak(SpokenRefuel(amountGr = 26813))
+        assertEquals(null to null, model.now().run { amountNote to voiceDoubt })
     }
 }

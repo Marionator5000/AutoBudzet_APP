@@ -16,6 +16,7 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.History
 import pl.autobudzet.core.ServiceJobs
+import pl.autobudzet.core.VoiceReader
 
 class ExpenseViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null, category: Long? = null, text: String? = null) =
@@ -264,5 +265,53 @@ class ExpenseViewModelTest : FormTest() {
         again.save()
         again.state.await { it.save == EntrySaveState.Saved }
         assertEquals("przy innej kategorii zakres znika, a dopisek zostaje", ExpenseItem(BuiltInCategories.INSPECTION, 240000, "PZU"), (runBlocking { repo.entry(saved.id) } as Expense).items.single())
+    }
+
+    private fun ExpenseViewModel.say(text: String) = apply {
+        speak(VoiceReader.invoice(text, now().form.items.mapNotNull { jobName(it, state.value.categories) }))
+        now()
+    }
+
+    private fun ExpenseViewModel.rows() = now().form.items.map { it.text to it.amount }
+
+    @Test fun `powiedziana faktura trafia do właściwych wierszy`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Klocki" to "", "Olej" to "180")) }
+        model.say("klocki przednie 320 wahacz 250")
+        assertEquals("nazwa z dopiskiem zastępuje zaznaczoną", listOf("Klocki przednie" to "320,00", "Olej" to "180", "Wahacz" to "250,00"), model.rows())
+        model.say("klocki 330 olej 190")
+        assertEquals("poprawka", listOf("Klocki przednie" to "330,00", "Olej" to "190,00", "Wahacz" to "250,00"), model.rows())
+        model.say("klocki tylne 280 wymiana klocków 120 razem 1170")
+        assertEquals(listOf("330,00", "190,00", "250,00", "280,00", "120,00"), model.rows().map { it.second })
+        assertEquals("1 170,00" to null, model.now().run { form.total to problem })
+        assertEquals(listOf(4004L, 4002L, 4000L, 4004L, 4004L), model.now().form.items.map { it.categoryId })
+    }
+
+    @Test fun `sama podkategoria dostaje powiedzianą nazwę, a pojedyncza rzecz swoją cenę`() {
+        val filters = model(category = 4003).apply { state.await { it.ready } }.say("filtr kabinowy 45")
+        assertEquals(listOf("Filtr kabinowy" to "45,00"), filters.rows())
+        assertEquals("Filtr kabinowy", (filters.saved().items.single()).description)
+        val service = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready } }.say("wahacz przedni 250")
+        assertEquals(listOf("Wahacz przedni" to "250,00"), service.rows())
+        val plugs = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready } }.say("4 świece 120 zł")
+        assertEquals("ilość to nie cena, a sama kategoria ustępuje dokładniejszej", listOf(ItemForm("Świece", "120,00", 4007)), plugs.now().form.items)
+    }
+
+    @Test fun `kwota wpisana przed podyktowaniem faktury to jej suma`() {
+        fun typed(text: String, category: Long = BuiltInCategories.SERVICE, amount: String = "1640", vararg more: ItemForm) =
+            model(category = category).apply { state.await { it.ready }; setAmount(amount); now(); if (more.isNotEmpty()) setJobs(currentForm!!.items + more); say(text) }.now().run {
+                form.items.map { (it.text.ifEmpty { "${it.categoryId}" }) to it.amount } to form.total
+            }
+        assertEquals(listOf("Olej" to "180,00", "Klocki" to "320,00", "Robocizna" to "") to "1 640,00", typed("olej 180 klocki 320 robocizna"))
+        assertEquals("reszta ma swój wiersz", listOf("Olej" to "180,00", "Klocki" to "320,00", "4000" to "") to "1 640,00", typed("olej 180 klocki 320"))
+        assertEquals(listOf("Olej" to "180,00", "4000" to "") to "1 640,00", typed("olej 180"))
+        assertEquals("cała suma rozdzielona", listOf("Olej" to "180,00", "Klocki" to "320,00") to "500,00", typed("olej 180 klocki 320", amount = "500"))
+        assertEquals("podana suma jest nowsza", listOf("Olej" to "180,00", "Klocki" to "") to "1 700,00", typed("olej 180 klocki razem 1700"))
+        assertEquals("jedna rzecz bez ceny", listOf("Klocki" to "1 640,00") to "", typed("klocki"))
+        assertEquals("większa cena poprawia wpisaną", listOf("Klocki" to "330,00") to "", typed("klocki 330", amount = "320"))
+        assertEquals("przegląd zostaje na fakturze", listOf("Olej" to "180,00", "Klocki" to "320,00", "4001" to "") to "1 640,00", typed("olej 180 klocki 320", BuiltInCategories.SERVICE_CHECK))
+        assertEquals("sam przegląd dostaje nową cenę", listOf("4001" to "600,00") to "", typed("przegląd 600", BuiltInCategories.SERVICE_CHECK))
+        assertEquals("za mała na sumę, więc osobna pozycja", listOf("4001" to "100", "Olej" to "180,00") to "", typed("olej 180", BuiltInCategories.SERVICE_CHECK, "100"))
+        assertEquals("akumulator to rzecz, a nie cała faktura", listOf("4005" to "480", "Olej" to "180,00") to "", typed("olej 180", 4005, "480"))
+        assertEquals("zaznaczone wcześniej na liście", listOf("Klocki" to "320,00", "Olej" to "180,00", "4000" to "") to "1 640,00", typed("klocki 320 olej 180", more = arrayOf(ItemForm("Klocki", "", 4004))))
     }
 }

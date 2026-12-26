@@ -1,11 +1,14 @@
 package pl.autobudzet.app.ui.entry
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,7 +23,10 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalTime
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.NumberLine
 import pl.autobudzet.app.ui.theme.NumberRow
 import pl.autobudzet.app.ui.theme.TextLine
@@ -50,6 +56,7 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput, amount
             Labelled(if (computed == RefuelField.VOLUME) "Litry (policzone)" else "Ilość paliwa") { Number(state, RefuelField.VOLUME, "Litry", "l", on, it) }
         }
         FieldNote(state.amountNote, warning = null, inset = 10.dp)
+        state.voiceDoubt?.let { Doubt(it) }
         MileageRow(form.odometer, on::setOdometer, state.odometerNotice, mileage)
         TankCard(state.volumeMl, state.tankMl, status = { Tick("Do pełna", form.full, on::setFull, strong = true) })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -59,6 +66,16 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput, amount
                 Tick("Pominięto poprzednie tankowanie", form.missedPrevious, on::setMissedPrevious)
             }
         }
+    }
+}
+
+/** Bursztynowy pasek: coś się nie zgadza i trzeba spojrzeć. */
+@Composable
+private fun Doubt(text: String) {
+    val look = CategoryLook.of(BuiltInCategories.ROADS)
+    Row(Modifier.fillMaxWidth().background(look.back, AppShape).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon(AppIcons.Alert, contentDescription = null, Modifier.size(22.dp), look.ink)
+        Text(text, color = look.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
 

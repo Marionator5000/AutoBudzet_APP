@@ -11,6 +11,7 @@ import pl.autobudzet.app.drive.BackupManager
 import pl.autobudzet.app.drive.DriveApi
 import pl.autobudzet.app.drive.FakeDrive
 import pl.autobudzet.app.ui.scan.FakeCamera
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.update.ApkInstaller
 import pl.autobudzet.app.update.CheckResult
 import pl.autobudzet.app.update.UpdateViewModel
@@ -20,6 +21,7 @@ import pl.autobudzet.core.BackupKind
 class OfflineApp : AutoBudzetApp() {
     val drive = FakeDrive()
     override val camera = FakeCamera()
+    override val speech = FakeSpeech()
     var release: CheckResult = CheckResult.UpToDate
 
     override fun scheduleWork() = Unit

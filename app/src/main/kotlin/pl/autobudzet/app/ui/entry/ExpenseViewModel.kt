@@ -27,6 +27,9 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Policy
 import pl.autobudzet.core.ServiceJobs
+import pl.autobudzet.core.SpokenExpense
+import pl.autobudzet.core.SpokenInvoice
+import pl.autobudzet.core.SpokenItem
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.changeInstallment
 import pl.autobudzet.core.installment
@@ -289,6 +292,62 @@ class ExpenseViewModel(
 
     override fun setJobs(items: List<ItemForm>) = edit { it.copy(items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).withoutTotal() }
 
+    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
+    fun speak(spoken: SpokenExpense) = edit { form ->
+        form.copy(
+            odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place,
+            items = form.items.mapIndexed { i, item -> if (i != form.open) item else item.copy(amount = spoken.amountGr?.let(Numbers::money) ?: item.amount, text = spoken.description ?: item.text) },
+        )
+    }
+
+    /** To samo dla faktury z serwisu: znane pozycje dostają kwoty, a nowe się dopisują. */
+    fun speak(spoken: SpokenInvoice) = edit { form ->
+        val before = form.items.filterNot { it.isBlank }
+        val names = before.map { jobName(it, state.value.categories).orEmpty() }
+        val items = before.toMutableList()
+        val free = before.indices.toMutableSet()
+        spoken.items.forEach { said ->
+            val new = said.item(state.value.suggester).copy(amount = said.amountGr?.let(Numbers::money).orEmpty())
+            val at = said.rowOf(new, before, names, free)
+            if (at == null) items += new else {
+                free -= at
+                val row = before[at]
+                items[at] = if (row.amount.isNotBlank()) row.copy(amount = new.amount.ifEmpty { row.amount }) else {
+                    // „Klocki przednie” mówi więcej niż zaznaczone „Klocki”, a „świece” więcej niż sama kategoria „Serwis i naprawy”
+                    row.copy(amount = new.amount, text = new.text.ifEmpty { row.text }, categoryId = if (row.text.isBlank()) new.categoryId else row.categoryId)
+                }
+            }
+        }
+        val typed = free.find { form.total.isBlank() && spoken.items.isNotEmpty() && before[it].text.isBlank() && before[it].amount.isNotBlank() && before[it].categoryId in WHOLE_INVOICE }
+        val sum = typed?.let { wholeOf(items, it, spoken) }
+        val all = (spoken.totalGr ?: spoken.plainGr)?.let(Numbers::money)
+        val filled = form.copy(
+            odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, total = sum ?: form.total, open = 0, expanded = false,
+        ).withoutTotal()
+        if (all == null) filled else if (filled.single) filled.copy(items = listOf(filled.items[0].copy(amount = all))) else filled.copy(total = all)
+    }
+
+    /**
+     * Kwota wpisana, zanim wiadomo było za co ([row]), to zwykle suma całej faktury, a nie jeszcze jedna pozycja. Oddaje tę sumę, a na to, co z niej zostaje
+     * po powiedzianych pozycjach, zostawia wiersz bez kwoty. Null, gdy jest mniejsza od nich, więc sumą być nie może.
+     */
+    private fun wholeOf(items: MutableList<ItemForm>, row: Int, spoken: SpokenInvoice): String? {
+        val whole = items[row]
+        val others = items.filterIndexed { i, _ -> i != row }
+        val sum = others.sumOf { Numbers.parse(it.amount, 2) ?: 0 }
+        val typed = Numbers.parse(whole.amount, 2) ?: 0
+        val all = spoken.totalGr ?: typed
+        val unnamed = whole.categoryId == null || whole.categoryId == BuiltInCategories.SERVICE
+        if (spoken.totalGr == null && typed < sum) {
+            // Jedna rzecz powiedziana po wpisaniu mniejszej kwoty poprawia tę kwotę
+            if (unnamed && others.size == 1) items.removeAt(row)
+            return null
+        }
+        items.removeAt(row)
+        if (!unnamed || all > sum && others.none { it.amount.isBlank() }) items += whole.copy(amount = "")
+        return Numbers.money(all)
+    }
+
     /** Gdy została jedna pozycja, jej kwota jest na górze, więc suma z faktury nie jest już osobno. */
     private fun ExpenseForm.withoutTotal() = if (!single || total.isBlank()) this else copy(items = listOf(items[0].let { if (it.amount.isBlank()) it.copy(amount = total) else it }), total = "")
 
@@ -392,6 +451,24 @@ private fun title(form: ExpenseForm, categories: List<Category>): String {
     val items = placed.map { ExpenseItem(it.categoryId!!, it.amountGr ?: 0, it.description) }
     return History.title(Expense(0, 0, LocalDate.parse(form.date), null, items), categories.associateBy { it.id })
 }
+
+private fun SpokenItem.item(suggester: CategorySuggester): ItemForm {
+    val known = job ?: return ItemForm(name, categoryId = jobPlace(name, suggester))
+    return ItemForm(if (name == known.name) known.description.orEmpty() else name, categoryId = known.categoryId)
+}
+
+/** Wiersz formularza, o którym mowa; każdy raz. Najpierw ta sama nazwa, potem jedyny z dopiskiem („klocki” to „Klocki przednie”), a na końcu taki bez kwoty. */
+private fun SpokenItem.rowOf(new: ItemForm, rows: List<ItemForm>, names: List<String>, free: Set<Int>): Int? =
+    free.find { names[it].equals(name, ignoreCase = true) }
+        ?: free.filter { names[it].startsWith("$name ", ignoreCase = true) }.singleOrNull()
+        ?: free.find { rows[it].amount.isBlank() && (name.startsWith("${names[it]} ", ignoreCase = true) || rows[it].text.isBlank() && rows[it].categoryId in setOf(new.categoryId, BuiltInCategories.SERVICE)) }
+
+/** Kategorie, pod którymi ktoś wpisuje całą fakturę; null, gdy żadnej jeszcze nie wybrano. */
+private val WHOLE_INVOICE = setOf(null, BuiltInCategories.SERVICE, BuiltInCategories.SERVICE_CHECK, BuiltInCategories.REPAIR)
+
+/** Podkategoria własnej pozycji. Czego podpowiedzi nie znają, jest na fakturze z warsztatu serwisem, a nie „Inne”. */
+fun jobPlace(text: String, suggester: CategorySuggester): Long =
+    suggester.suggest(text).firstOrNull()?.category?.takeIf { (it.parentId ?: it.id) != BuiltInCategories.OTHER }?.id ?: BuiltInCategories.SERVICE
 
 /** Czy pozycje zgadzają się z sumą wpisaną z faktury. */
 private fun totalProblem(form: ExpenseForm, items: List<ItemForm>): String? {

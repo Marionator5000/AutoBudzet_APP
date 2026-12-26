@@ -23,6 +23,7 @@ import pl.autobudzet.core.RefuelField.AMOUNT
 import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
 import pl.autobudzet.core.RefuelValues
+import pl.autobudzet.core.SpokenRefuel
 import pl.autobudzet.core.entryOrder
 
 /** Tylko to, co wpisał użytkownik. Wartość policzona przez aplikację nigdy tu nie trafia. */
@@ -41,6 +42,8 @@ data class RefuelForm(
     val missedPrevious: Boolean = false,
     /** Liczby pochodzą z paragonu, więc pod nimi stoi, czy się zgadzają. */
     val fromReceipt: Boolean = false,
+    /** Liczby powiedziano, więc niezgodność może znaczyć, że telefon źle usłyszał. */
+    val fromVoice: Boolean = false,
 ) {
     fun text(field: RefuelField) = when (field) {
         PRICE -> price
@@ -80,6 +83,8 @@ data class RefuelUiState(
     val tankMl: Long? = null,
     /** Gdy kwota z paragonu nie jest iloczynem ceny i litrów. */
     val amountNote: String? = null,
+    /** To samo po mówieniu, wyraźniej. */
+    val voiceDoubt: String? = null,
     /** Czego brakuje do zapisania; null, gdy można zapisać. */
     val problem: String? = null,
     val stations: List<String> = emptyList(),
@@ -125,7 +130,17 @@ class RefuelViewModel(
 
     override fun setMissedPrevious(missed: Boolean) = edit { it.copy(missedPrevious = missed) }
 
-    override fun set(field: RefuelField, text: String) = edit { it.with(field, text) }
+    override fun set(field: RefuelField, text: String) = edit { it.with(field, text).copy(fromVoice = false) }
+
+    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
+    fun speak(spoken: SpokenRefuel) = edit { form ->
+        // Sam przebieg niczego nie mówi o tym, skąd są pozostałe liczby
+        val fuel = spoken.priceMilli != null || spoken.volumeMl != null || spoken.amountGr != null
+        form.copy(
+            odometer = spoken.km?.toString() ?: form.odometer, price = spoken.priceMilli?.let(::exact) ?: form.price, amount = spoken.amountGr?.let(Numbers::money) ?: form.amount,
+            volume = spoken.volumeMl?.let(::exact) ?: form.volume, station = spoken.station ?: form.station, fromReceipt = form.fromReceipt && !fuel, fromVoice = form.fromVoice || fuel,
+        )
+    }
 
     /** Wypełnia pola tym, co odczytał aparat; czego nie odczytał, zostaje bez zmian. */
     fun fill(km: Int?, receipt: Receipt?) = edit { form ->
@@ -133,7 +148,7 @@ class RefuelViewModel(
         if (receipt == null) return@edit withKm
         val date = receipt.date ?: LocalDate.parse(form.date)
         withKm.copy(
-            price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true,
+            price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true, fromVoice = false,
             date = date.toString(), time = receipt.time?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime),
             station = receipt.station ?: form.station,
         )
@@ -164,7 +179,8 @@ class RefuelViewModel(
             volumeMl = values.volumeMl?.takeIf { it > 0 },
             tankMl = car.tankMl?.takeIf { it > 0 },
             computed = values.run { computed?.let { Computed(it, text(it)) } },
-            amountNote = if (entryId != null && !isChanged(form)) null else amountNote(form),
+            amountNote = if (entryId != null && !isChanged(form) || form.fromVoice) null else amountNote(form),
+            voiceDoubt = if (form.fromVoice) voiceDoubt(form) else null,
             problem = problem(form),
             stations = stations,
             lastKm = OdometerInput.last(date, entryId, entries, car),
@@ -180,6 +196,13 @@ class RefuelViewModel(
         val (price, amount, volume) = form.completed()
         if (listOf(price, amount, volume).any { it == null || it == 0L }) return "Cena, kwota i litry muszą być większe od zera"
         return OdometerInput.problem(form.odometer)
+    }
+
+    private fun voiceDoubt(form: RefuelForm): String? {
+        val price = form.value(PRICE) ?: return null
+        val amount = form.value(AMOUNT) ?: return null
+        val expected = RefuelCalculator.differentAmount(price, amount, form.value(VOLUME) ?: return null) ?: return null
+        return "Cena razy litry daje ${Numbers.money(expected)} zł, a kwota to ${Numbers.money(amount)} zł. Sprawdź, czy liczby są dobrze usłyszane."
     }
 
     private fun amountNote(form: RefuelForm): String? {

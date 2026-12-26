@@ -1,5 +1,7 @@
 package pl.autobudzet.app.ui.entry
 
+import android.Manifest
+import android.app.Application
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,19 +19,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
 
@@ -37,12 +43,13 @@ import pl.autobudzet.app.ui.today
 @Config(qualifiers = A41)
 class RefuelFieldsTest : FormTest() {
     @get:Rule val rule = createComposeRule()
+    private val speech = FakeSpeech()
     private var left = 0
 
     private fun open(fontScale: Float = 1f, id: Long? = null): RefuelViewModel {
         val model = RefuelViewModel(SavedStateHandle(), repo, id) { today.atTime(NOW) }
         model.state.await { it.ready }
-        rule.show(fontScale) { EntryScreen(EntryKind.REFUEL, model, FakeCamera(), onLeave = { left++ }, onDelete = if (id == null) null else ({}), today) }
+        rule.show(fontScale) { EntryScreen(EntryKind.REFUEL, model, FakeCamera(), speech, onLeave = { left++ }, onDelete = if (id == null) null else ({}), today) }
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
         return model
     }
@@ -161,6 +168,7 @@ class RefuelFieldsTest : FormTest() {
     @Test fun `poprawiany wpis jest bez aparatu i bez kursora`() {
         val model = open(id = 5)
         rule.onNodeWithContentDescription("Odczytaj aparatem").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Powiedz").assertDoesNotExist()
         rule.onNodeWithContentDescription("Kwota, zł").assertIsNotFocused()
         rule.onNodeWithText("Usuń").assertIsDisplayed()
         rule.onNodeWithText("Do pełna").performScrollTo().performClick()
@@ -186,5 +194,81 @@ class RefuelFieldsTest : FormTest() {
         rule.waitUntil(5_000) { model.state.value.canSave }
         rule.photo("tankowanie-ogromna-czcionka")
         assertEquals("184320" to "123456,78", model.currentForm!!.run { odometer to amount })
+    }
+
+    private fun allowMicrophone() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+
+    private fun speak(): RefuelViewModel {
+        allowMicrophone()
+        return open().also {
+            rule.onNodeWithContentDescription("Powiedz").performClick()
+            rule.waitUntil(5_000) { rule.countText("Słucham…") == 1 && speech.on }
+        }
+    }
+
+    @Test fun `mówienie jak na makiecie - liczby w dowolnej kolejności, poprawka i zapis`() {
+        val model = speak()
+        rule.onNodeWithText("Gotowe").assertIsNotEnabled()
+        speech.level(0.9f)
+        speech.say("84320 kilometrów przebiegu, 6,08 za litr")
+        speech.part("44,10 litra")
+        rule.waitUntil(5_000) { rule.countText("44,10 l") == 1 }
+        listOf("84320 km", "6,08 zł", "„84320 kilometrów przebiegu, 6,08 za litr 44,10 litra”").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.photo("glos")
+        assertEquals("formularz jeszcze o niczym nie wie", "", model.currentForm!!.odometer)
+        speech.say("44,10 litra kwota 286,13")
+        speech.say("kwota 268,13 stacja Przy obwodnicy")
+        rule.waitUntil(5_000) { rule.countText("268,13 zł") == 1 && rule.countText("Przy obwodnicy") == 1 }
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave }
+        assertEquals(listOf("84320", "6,08", "268,13", "44,10", "Przy obwodnicy"), model.currentForm!!.run { listOf(odometer, price, amount, volume, station) })
+        assertEquals(null, model.state.value.voiceDoubt)
+        rule.waitUntil(5_000) { !speech.on }
+        rule.onNodeWithText("Zapisz").performClick()
+        model.state.await { it.save == EntrySaveState.Saved }
+    }
+
+    @Test fun `gdy powiedziane liczby się nie zgadzają, formularz ostrzega, dopóki ktoś ich nie poprawi`() {
+        val model = speak()
+        // Przykład właściciela: 46 litrów po 4,56 to 209,76 zł
+        speech.say("2345 km przebiegu, 4,56 za litr, 46 litrów, 245 zł")
+        rule.waitUntil(5_000) { rule.countText("245,00 zł") == 1 }
+        rule.onNodeWithText("Gotowe").performClick()
+        val doubt = "Cena razy litry daje 209,76 zł, a kwota to 245,00 zł. Sprawdź, czy liczby są dobrze usłyszane."
+        rule.waitUntil(5_000) { rule.countText(doubt) == 1 }
+        rule.photo("glos-niezgodne")
+        rule.onNodeWithContentDescription("Kwota, zł").performTextReplacement("209,76")
+        rule.waitUntil(5_000) { rule.countText(doubt) == 0 }
+        assertEquals("209,76", model.currentForm!!.amount)
+    }
+
+    @Test fun `cisza zatrzymuje słuchanie, a „Anuluj” zostawia formularz bez zmian`() {
+        val model = speak()
+        speech.say("40 litrów")
+        speech.silence()
+        rule.waitUntil(5_000) { rule.countText("Dotknij mikrofonu, żeby mówić dalej.") == 1 }
+        rule.photo("glos-pauza")
+        rule.onNodeWithContentDescription("Mów dalej").performClick()
+        assertEquals(true, speech.on)
+        speech.problem("Nie ma połączenia, a rozpoznawanie mowy potrzebuje internetu.")
+        rule.waitUntil(5_000) { rule.countText("Nie ma połączenia, a rozpoznawanie mowy potrzebuje internetu.") == 1 }
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.waitUntil(5_000) { rule.countText("Anuluj") == 0 }
+        assertEquals("", model.currentForm!!.volume)
+        assertEquals(false, model.state.value.changed)
+    }
+
+    @Test fun `bez zgody i bez usługi mówi, co zrobić`() {
+        open()
+        rule.onNodeWithContentDescription("Powiedz").performClick()
+        rule.waitUntil(5_000) { rule.countText("Pozwól na mikrofon") == 1 }
+        rule.photo("glos-bez-zgody")
+        rule.onNodeWithText("Gotowe").assertIsNotEnabled()
+        assertEquals(0, speech.opened)
+        rule.onNodeWithText("Anuluj").performClick()
+        allowMicrophone()
+        speech.available = false
+        rule.onNodeWithContentDescription("Powiedz").performClick()
+        rule.waitUntil(5_000) { rule.countText("W tym telefonie nie ma rozpoznawania mowy. Zainstaluj albo włącz aplikację Google.") == 1 }
     }
 }

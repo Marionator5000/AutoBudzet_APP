@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +59,7 @@ fun FormScaffold(
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onScan: (() -> Unit)? = null,
+    onVoice: (() -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
     saveLabel: String = "Zapisz",
     /** Pytanie nad powodem [doubt]. */
@@ -84,10 +85,11 @@ fun FormScaffold(
         )
         // Nad klawiaturą jest ciasno, a w telefonie trzymanym poziomo przycisk aparatu zabrałby całe miejsce na pola
         val typing = WindowInsets.isImeVisible
-        if (onScan != null && !(typing && LocalConfiguration.current.screenHeightDp < 480)) {
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), Alignment.Center) {
-                val size = if (typing) 56.dp else 64.dp
-                IconButton(onScan, Modifier.size(size).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Camera, "Odczytaj aparatem", Modifier.size(size / 2), Color.White) }
+        if ((onScan != null || onVoice != null) && !(typing && LocalConfiguration.current.screenHeightDp < 480)) {
+            val size = if (typing) 56.dp else 64.dp
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
+                if (onScan != null) RoundButton(AppIcons.Camera, "Odczytaj aparatem", size, onScan)
+                if (onVoice != null) RoundButton(AppIcons.Microphone, "Powiedz", size, onVoice)
             }
         }
         if (problem != null) {
@@ -105,6 +107,11 @@ fun FormScaffold(
         Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }
     }
 }
+
+/** Aparat albo mikrofon pod formularzem. */
+@Composable
+internal fun RoundButton(icon: ImageVector, label: String, size: Dp, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(size).background(App.colors.accent, CircleShape)) { Icon(icon, label, Modifier.size(size / 2), Color.White) }
 
 /** Mniejszy tekst pod polem: podpowiedź albo ostrzeżenie. */
 @Composable
