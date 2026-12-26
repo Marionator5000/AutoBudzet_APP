@@ -169,6 +169,15 @@ class StatisticsTest {
     }
 
     @Test
+    fun `dwa wpisy z jednego dnia i z tym samym przebiegiem to brak tempa, a nie błąd`() {
+        val sameDay = listOf(refuel(1, "11-10", 1000), expense(2, "11-10", km = 1000))
+        val drive = stats(november, sameDay).drives.single()
+        assertEquals(0, drive.km)
+        assertNull(drive.kmPerDay)
+        assertNull(stats(Period.year(2026), sameDay).kmPerDay)
+    }
+
+    @Test
     fun `kilka kilometrów to za mało na koszt 100 km`() {
         val barely = stats(november, listOf(refuel(1, "11-01", 1000), refuel(2, "11-20", 1099)))
         assertNull(barely.drives.single().grPer100Km)

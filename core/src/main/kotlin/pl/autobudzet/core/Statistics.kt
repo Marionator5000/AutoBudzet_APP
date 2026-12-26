@@ -190,7 +190,7 @@ object Statistics {
         val perDay: Double get() = km.toDouble() / days
 
         /** Puste, gdy dni jest tak mało, że liczba nic by nie mówiła. */
-        val rounded: Int? get() = perDay.roundToInt().takeIf { days >= 7 && it > 0 }
+        val rounded: Int? get() = if (days < 7) null else perDay.roundToInt().takeIf { it > 0 }
     }
 
     /** Tempo jazdy między pierwszym a ostatnim odczytem, a nie między końcami okresu: po ostatnim odczycie nie wiadomo, ile przejechano. */
