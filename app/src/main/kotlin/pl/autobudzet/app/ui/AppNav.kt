@@ -190,6 +190,7 @@ fun AppNav(app: AutoBudzetApp) {
         val route: Any = when (item) {
             QuickAdd.CAR_WASH -> EntryRoute(EntryKind.EXPENSE, 0, BuiltInCategories.CAR_WASH)
             QuickAdd.REFUEL -> EntryRoute(EntryKind.REFUEL, 0)
+            QuickAdd.PARKING -> EntryRoute(EntryKind.EXPENSE, 0, BuiltInCategories.PARKING)
             QuickAdd.OTHER -> CategoryRoute()
         }
         nav.navigate(route) { launchSingleTop = true }

@@ -381,7 +381,16 @@ class AppFlowTest : FlowTest() {
         rule.onNodeWithContentDescription("Kwota, zł").assertTextContains("35")
     }
 
-    @Test fun `myjnia z dymku - wystarczy kwota`() {
+    @Test fun `parking z półkola - od razu formularz, w którym aparat czyta bilet`() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        setUpCar()
+        add("Parking")
+        waitFor("Parkingi i opłaty drogowe")
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        waitFor("Pokaż cały bilet albo paragon.")
+    }
+
+    @Test fun `myjnia z półkola - wystarczy kwota`() {
         setUpCar()
         add("Myjnia")
         type("Kwota, zł", "35")

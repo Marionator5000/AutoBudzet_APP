@@ -195,14 +195,17 @@ class HistoryScreenTest {
         assertEquals(AppTab.MORE, tab)
     }
 
-    @Test fun `koło z plusem otwiera dymek z trzema przyciskami`() {
+    @Test fun `koło z plusem otwiera półkole z czterema przyciskami`() {
         open(entries = emptyList())
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        val places = listOf("Myjnia", "Tankowanie", "Parking", "Pozostałe").map { rule.onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        assertEquals("od lewej do prawej", places.sortedBy { it.left }, places)
+        assertEquals("nie zachodzą na siebie", 0, places.indices.sumOf { i -> places.drop(i + 1).count { it.overlaps(places[i]) } })
+        assertEquals("środkowe są wyżej, a skrajne na tej samej wysokości", listOf(true, true, true), listOf(places[1].top < places[0].top, places[1].top == places[2].top, places[0].top == places[3].top))
+        rule.photo("polkole")
+        rule.onNodeWithContentDescription("Zamknij").performClick()
         for (item in QuickAdd.entries) {
             rule.onNodeWithContentDescription("Dodaj wpis").performClick()
-            rule.onNodeWithText("Myjnia").assertIsDisplayed()
-            rule.onNodeWithText("Tankowanie").assertIsDisplayed()
-            rule.onNodeWithText("Pozostałe").assertIsDisplayed()
-            if (item == QuickAdd.CAR_WASH) rule.photo("dymek")
             rule.onNodeWithText(item.label).performClick()
             assertEquals(item, picked)
             rule.onAllNodesWithText("Pozostałe").assertCountEquals(0)
@@ -210,6 +213,20 @@ class HistoryScreenTest {
         rule.onNodeWithContentDescription("Dodaj wpis").performClick()
         rule.onNodeWithContentDescription("Zamknij").performClick()
         rule.onAllNodesWithText("Pozostałe").assertCountEquals(0)
+    }
+
+    @Test fun `półkole nad wpisami i z powiększoną czcionką`() {
+        open(fontScale = 1.3f)
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        rule.onNodeWithText("Pozostałe").assertIsDisplayed()
+        rule.photo("polkole-duza-czcionka")
+    }
+
+    @Test fun `półkole nad wpisami`() {
+        open()
+        rule.onNodeWithContentDescription("Dodaj wpis").performClick()
+        rule.onNodeWithText("Pozostałe").assertIsDisplayed()
+        rule.photo("polkole-wpisy")
     }
 
     @Test fun `propozycje kategorii są na górze historii`() {

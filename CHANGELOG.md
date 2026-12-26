@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.033
+
+- Po dotknięciu plusa przyciski są teraz w półkolu, od lewej: Myjnia, Tankowanie, Parking i Pozostałe. „Parking” od razu otwiera opłatę za parking, w której aparat czyta bilet.
+
 ## 0.032
 
 - Bilet parkingowy z aparatu: przy opłacie za parking dotknij aparatu i pokaż bilet z parkomatu albo paragon. Aplikacja wypełni kwotę, datę z godziną, miejsce i czas postoju. Wszystko możesz poprawić, a nic nie zapisze się samo.
