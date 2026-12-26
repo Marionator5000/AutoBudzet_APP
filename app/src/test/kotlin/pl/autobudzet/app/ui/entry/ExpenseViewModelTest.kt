@@ -137,7 +137,12 @@ class ExpenseViewModelTest : FormTest() {
         val saved = model.saved()
         assertEquals(listOf(18000L, 0L, 0L, 82000L), saved.items.map { it.amountGr })
         assertEquals(ServiceJobs.UNDIVIDED, saved.items.last().description)
-        assertEquals("bez kłopotu da się go potem poprawić", null, model(id = saved.id).now().problem)
+        assertEquals("Olej, klocki i robocizna", History.title(saved, BuiltInCategories.all.associateBy { it.id }))
+        val again = model(id = saved.id)
+        assertEquals("pozycje bez ceny są znowu puste", listOf("180,00", "", ""), again.now().form.items.map { it.amount })
+        assertEquals(listOf(false, null, 82000L), again.now().run { listOf(changed, problem, form.restGr) })
+        again.setAmountOf(1, "320")
+        assertEquals("cena wpisana później zmniejsza resztę, a nie powiększa sumy", listOf(18000L, 32000L, 50000L), again.saved().items.map { it.amountGr })
     }
 
     @Test fun `suma, która nie zgadza się z pozycjami`() {

@@ -28,6 +28,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.app.ui.theme.TextLine
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
@@ -40,11 +41,18 @@ private fun ServiceJob.item() = ItemForm(text = description.orEmpty(), categoryI
 
 private fun ItemForm.isSame(other: ItemForm) = categoryId == other.categoryId && text.trim().equals(other.text.trim(), ignoreCase = true)
 
+/** Podkategoria własnej pozycji. Czego podpowiedzi nie znają, jest na fakturze z warsztatu serwisem, a nie „Inne”. */
+private fun placeOf(text: String, suggester: CategorySuggester): Long =
+    suggester.suggest(text).firstOrNull()?.category?.takeIf { (it.parentId ?: it.id) != BuiltInCategories.OTHER }?.id ?: BuiltInCategories.SERVICE
+
 /** Co było na fakturze: zaznacza się wszystko naraz, a kwoty wpisuje dopiero potem. [items] to pozycje, które już są w formularzu; zostają razem z kwotami. */
 @Composable
 fun JobsPicker(items: List<ItemForm>, categories: List<Category>, suggester: CategorySuggester, onBack: () -> Unit, onDone: (List<ItemForm>) -> Unit) {
-    BackHandler(onBack = onBack)
-    var stored by rememberSaveable { mutableStateOf(Json.encodeToString(items.filterNot { it.isBlank })) }
+    val before = Json.encodeToString(items.filterNot { it.isBlank })
+    var stored by rememberSaveable { mutableStateOf(before) }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val leave = { if (stored != before) asking = true else onBack() }
+    BackHandler(onBack = leave)
     val picked = Json.decodeFromString<List<ItemForm>>(stored)
     fun toggle(item: ItemForm) {
         stored = Json.encodeToString(if (picked.any { it.isSame(item) }) picked.filterNot { it.isSame(item) } else picked + item)
@@ -68,7 +76,7 @@ fun JobsPicker(items: List<ItemForm>, categories: List<Category>, suggester: Cat
     }
 
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().imePadding()) {
-        ScreenTitle("Co było zrobione?", onBack)
+        ScreenTitle("Co było zrobione?", leave)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 12.dp), Arrangement.spacedBy(14.dp)) {
             TextLine("Szukaj albo dopisz własną", text, { text = it }, last = true)
             if (typed.isNotEmpty()) {
@@ -76,7 +84,7 @@ fun JobsPicker(items: List<ItemForm>, categories: List<Category>, suggester: Cat
                 Jobs("Pasuje do", matching.map { it.name to it.item() })
                 if (known.none { it.name.equals(typed, ignoreCase = true) }) {
                     PillButton("Dopisz „$typed”", {
-                        val item = ItemForm(text = typed.replaceFirstChar(Char::uppercase), categoryId = suggester.suggest(typed).firstOrNull()?.category?.id ?: BuiltInCategories.SERVICE)
+                        val item = ItemForm(text = typed.replaceFirstChar(Char::uppercase), categoryId = placeOf(typed, suggester))
                         if (picked.none { it.isSame(item) }) toggle(item)
                         text = ""
                     }, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
@@ -89,5 +97,8 @@ fun JobsPicker(items: List<ItemForm>, categories: List<Category>, suggester: Cat
         }
         val next = if (picked.isEmpty()) "Zaznacz, co było zrobione" else "Dalej, ${plural(picked.size, "pozycja", "pozycje", "pozycji")}"
         PillButton(next, { onDone(picked) }, Modifier.fillMaxWidth().padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), enabled = picked.isNotEmpty())
+    }
+    if (asking) {
+        Question("Odrzucić zaznaczenie?", "To, co zaznaczono na tej liście, nie trafi do wpisu.", "Odrzuć", "Wróć do listy", onYes = { asking = false; onBack() }) { asking = false }
     }
 }

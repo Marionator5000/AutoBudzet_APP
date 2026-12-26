@@ -61,8 +61,11 @@ object History {
 
     fun title(entry: Entry, categories: Map<Long, Category>): String = when (entry) {
         is Refuel -> "Tankowanie"
-        is Expense -> entry.installment() ?: join(entry.items.map { name(it, categories) })
+        is Expense -> entry.installment() ?: join(named(entry.items).map { name(it, categories) })
     }
+
+    /** Reszta z sumy na fakturze nie jest rzeczą, którą zrobiono. */
+    private fun named(items: List<ExpenseItem>) = items.filterNot { it.description == ServiceJobs.UNDIVIDED }.ifEmpty { items }
 
     /** Podkategoria, a gdy jej nie wybrano, opis: „Inne” albo „Serwis i naprawy” mówiłyby za mało. */
     private fun name(item: ExpenseItem, categories: Map<Long, Category>): String {

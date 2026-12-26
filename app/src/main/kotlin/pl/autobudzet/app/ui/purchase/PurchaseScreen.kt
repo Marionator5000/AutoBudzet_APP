@@ -139,7 +139,7 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
             Box(Modifier.padding(vertical = 2.dp)) { SplitBar(repaid.creditGr, repaid.interestGr) }
             SplitRow("Spłacony kredyt", repaid.creditGr, creditColor)
             SplitRow("Zapłacone odsetki", repaid.interestGr, App.colors.accent)
-            if (repaid.leftGr > 0) LeftRow(repaid.leftGr, state.confirmed, onBank.takeIf { !stopped && loan.added > 0 })
+            if (repaid.leftGr > 0) LeftRow(repaid.leftGr, onBank.takeIf { !stopped && state.checkable })
         }
         state.forecast?.unpaidGr?.takeIf { next != null && it > loan.amountGr / 10 }?.let {
             Text("Przy tej racie na koniec zostanie jeszcze ${Numbers.money(it)} zł. Popraw kwotę w „Zmień raty”.", color = App.colors.accentInk, fontSize = 15.sp, lineHeight = 20.sp)
@@ -168,9 +168,9 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
     }
 }
 
-/** Ile zostało do spłaty; z [onBank] można to poprawić według banku. [confirmed] znaczy, że tę kwotę już podał bank. */
+/** Ile zostało do spłaty; z [onBank] można to poprawić według banku. */
 @Composable
-private fun LeftRow(leftGr: Long, confirmed: Boolean, onBank: (() -> Unit)?) {
+private fun LeftRow(leftGr: Long, onBank: (() -> Unit)?) {
     Column(Modifier.padding(top = 2.dp)) {
         HorizontalDivider(color = App.colors.line)
         Row(
@@ -178,12 +178,12 @@ private fun LeftRow(leftGr: Long, confirmed: Boolean, onBank: (() -> Unit)?) {
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Text(if (confirmed) "Zostało według banku" else "Do spłaty zostało", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                Text("Do spłaty zostało", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
                 Text("${Numbers.money(leftGr)} zł", color = App.colors.ink, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em, fontWeight = FontWeight.Medium)
             }
             if (onBank != null) {
                 Icon(AppIcons.Pen, contentDescription = null, Modifier.size(20.dp), App.colors.ink)
-                Text(if (confirmed) "Popraw" else "Według banku", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Według banku", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         HorizontalDivider(color = App.colors.line)

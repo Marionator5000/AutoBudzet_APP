@@ -219,7 +219,7 @@ class ExpenseViewModel(
                     stored = Numbers.money(amountGr).takeIf { planned }, storedInterest = if (isDivided) Numbers.money(items[1].amountGr) else "",
                     // Na przyszłość umówiono już inną ratę, więc poprawka tej zwykle jej nie dotyczy
                     lasting = loan == null || loan.amountGr == amountGr || loan.installmentsAfter(date, repository.entriesOf(carId)) > 0,
-                )
+                ).withUnpriced()
             } ?: ExpenseForm(now().toLocalDate().toString(), EntryTime.suggested(now()), EntryTime.suggested(now()), items = listOf(ItemForm(presetText.orEmpty()).let { if (presetCategory == null) it else it.placed(presetCategory, null) }))
         }
     }
@@ -339,13 +339,20 @@ class ExpenseViewModel(
     /** Pusta pozycja dodana na zapas nie przeszkadza w zapisie. */
     private fun filled(form: ExpenseForm) = if (form.whole != null) form.items.map { it.copy(amount = it.amount.ifBlank { "0" }) } else form.items.filterNot { it.isBlank }.ifEmpty { form.items.take(1) }
 
+    /** Odwrotność [priced]: pozycje bez ceny są znowu puste, a reszta wraca do sumy, więc cena wpisana później ją zmniejszy, zamiast powiększyć sumę. */
+    private fun ExpenseForm.withUnpriced(): ExpenseForm {
+        val rest = items.singleOrNull { it.text == ServiceJobs.UNDIVIDED } ?: return this
+        if (items.count { it.amountGr == 0L } < 2) return this
+        return copy(items = (items - rest).map { if (it.amountGr == 0L) it.copy(amount = "") else it }, total = Numbers.money(items.sumOf { it.amountGr ?: 0 }))
+    }
+
     /** Pozycje z kwotami: jedna bez ceny dostaje resztę z sumy, a gdy jest ich kilka, reszta jest osobną pozycją. */
     private fun priced(form: ExpenseForm): List<ItemForm> {
         val items = filled(form)
         val rest = form.restGr ?: return items
         val single = items.singleOrNull { it.isUnpriced }
         val all = items.map { if (it.isUnpriced) it.copy(amount = Numbers.money(if (it === single) rest else 0)) else it }
-        return if (single != null || rest == 0L) all else all + ItemForm(ServiceJobs.UNDIVIDED, Numbers.money(rest), items.first { it.categoryId != null }.let { mainId(it.categoryId!!, state.value.categories) })
+        return if (single != null || rest == 0L) all else all + ItemForm(ServiceJobs.UNDIVIDED, Numbers.money(rest), items.map { mainId(it.categoryId!!, state.value.categories) }.let { mains -> mains.find { it == BuiltInCategories.SERVICE } ?: mains.first() })
     }
 
     private fun problem(form: ExpenseForm, categories: List<Category>): String? {

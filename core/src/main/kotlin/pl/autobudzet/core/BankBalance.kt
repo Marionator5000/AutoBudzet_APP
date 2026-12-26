@@ -25,9 +25,6 @@ internal fun Loan.activeBalances(entries: List<Entry>): List<BankBalance> {
     }
 }
 
-/** Kwota z banku, która obowiązuje po ostatniej racie z historii. */
-fun Loan.lastBalance(entries: List<Entry>): BankBalance? = activeBalances(entries).lastOrNull()?.takeIf { it.number == added && leftAfter(added, entries) == it.leftGr }
-
 /**
  * Wpłaty jednego odcinka, na początku którego zostało [from], z odsetkami dopasowanymi tak, żeby na końcu zostało [to]. Raty mają numery, a nadpłaty nie.
  * Kwot nie rusza: różnica rozkłada się na odsetki tym mocniej, im są większe. Odsetki w racie [typed] właśnie wpisano ręcznie, więc zostają,
@@ -47,7 +44,6 @@ internal fun levelled(payments: List<Pair<Int?, Expense>>, from: Long, to: Long,
 }
 
 private val Expense.interestGr: Long get() = items.filter { it.categoryId == BuiltInCategories.INTEREST }.sumOf { it.amountGr }
-private val Expense.principalGr: Long get() = installmentGr - interestGr
 
 /** Odsetki [gr] rozłożone na [rows] w takim stosunku jak dotąd; null, gdy się w tych ratach nie mieszczą. Suma zgadza się co do grosza. */
 private fun spread(gr: Long, rows: List<Expense>): List<Long>? {
@@ -78,9 +74,11 @@ fun Loan.confirm(number: Int, leftGr: Long, entries: List<Entry>): Confirmed? {
     val balance = BankBalance(number, leftGr, paidUntil(number, expenses, matched).sumOf { it.installmentGr })
     val others = activeBalances(entries).filter { it.number != number }
     // Najpierw z wszystkimi, potem bez późniejszych, a na końcu sama nowa: ostatnio wpisana jest najważniejsza
+    // Odsetki wpisane ręcznie w późniejszych ratach zostają
+    val byHand = due(dateOf(added), entries, divide = Divide.ALL).divided.filter { it.date > end.date }.map { it.id }.toSet()
     for (kept in listOf(others, others.filter { it.number < number }, emptyList()).distinct()) {
         val loan = copy(credit = credit.copy(bank = (kept + balance).sortedBy { it.number }))
-        val divided = loan.due(dateOf(added), entries, divide = Divide.ALL, after = end.date).divided
+        val divided = loan.due(dateOf(added), entries, divide = Divide.ALL, after = end.date, keep = byHand).divided
         val after = entries.replaced(divided)
         if (loan.withoutBroken(after) == loan) return Confirmed(loan, divided, repaid(entries)!!, loan.repaid(after)!!)
     }
@@ -111,8 +109,26 @@ fun Loan.leftAfter(number: Int, entries: List<Entry>): Long? {
     return if (paid.isEmpty()) null else paid.fold(credit!!.amountGr) { left, entry -> entry.leftAfter(left) }
 }
 
-/** Numery i dni rat, które są w historii. */
-fun Loan.paidNumbers(entries: List<Entry>): Map<Int, LocalDate> = matching(entries.filterIsInstance<Expense>(), 1..added, creating = false).toSortedMap().mapValues { it.value.date }
+/**
+ * Wpłata, po której bank mógł podać, ile zostało: rata [number] albo nadpłata po niej ([early]). [leftGr] to tyle, ile zostało według historii,
+ * a [sinceGr] nadpłaty od tamtej raty do tego miejsca.
+ */
+data class PaidPoint(val entryId: Long, val number: Int, val early: Boolean, val date: LocalDate, val leftGr: Long, val sinceGr: Long)
+
+/** Raty i nadpłaty od najstarszej, do spłaty całości. */
+fun Loan.paidPoints(entries: List<Entry>): List<PaidPoint> {
+    val credit = credit ?: return emptyList()
+    val expenses = entries.filterIsInstance<Expense>()
+    val numbers = matching(expenses, 1..added, creating = false).entries.associate { (number, entry) -> entry.id to number }
+    var left = credit.amountGr
+    var last = 0 to left
+    return expenses.filter { entry -> entry.date >= credit.from && entry.items.any { it.isInstallment } }.sortedWith(entryOrder).takeWhile { !it.isPayOff }.mapNotNull { entry ->
+        left = entry.leftAfter(left)
+        val number = numbers[entry.id]
+        if (number != null) last = number to left
+        if (last.first == 0) null else PaidPoint(entry.id, last.first, number == null, entry.date, left, last.second - left)
+    }
+}
 
 /** Te same kwoty z banku po poprawieniu kwoty raty [number]: wpłat jest teraz o [byGr] więcej, ale bank mówił o tym samym długu. */
 internal fun Loan.withPaid(number: Int, byGr: Long): Loan =

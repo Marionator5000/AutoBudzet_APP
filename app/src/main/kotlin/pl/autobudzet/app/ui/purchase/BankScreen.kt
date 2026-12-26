@@ -40,7 +40,6 @@ import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.core.BuiltInCategories
-import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
 
 /** Ile kredytu zostało według banku; aplikacja dopasowuje do tego odsetki w zapłaconych ratach. */
@@ -58,8 +57,8 @@ fun BankScreen(model: BankViewModel, onLeave: () -> Unit) {
         if (math == null) return@FormScaffold
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             DayBar(
-                "Po racie ${math.number} z ${math.count}, ${Dates.full(math.date)}",
-                DayArrow("Wcześniejsza rata", math.earlier?.let { { model.show(it) } }), DayArrow("Późniejsza rata", math.later?.let { { model.show(it) } }),
+                math.place,
+                DayArrow("Wcześniejsza wpłata", math.earlier?.let { { model.show(it) } }), DayArrow("Późniejsza wpłata", math.later?.let { { model.show(it) } }),
             )
             AmountRow({ CategoryIcon(BuiltInCategories.PURCHASE, null) }) {
                 AmountLine(

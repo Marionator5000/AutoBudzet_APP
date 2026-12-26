@@ -31,9 +31,11 @@ import pl.autobudzet.core.BankBalance
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Expense
+import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.isDivided
-import pl.autobudzet.core.lastBalance
+import pl.autobudzet.core.OVERPAYMENT
+import pl.autobudzet.core.paidPoints
 import pl.autobudzet.core.leftAfter
 import pl.autobudzet.core.repaid
 
@@ -58,16 +60,18 @@ class BankScreenTest : FormTest() {
 
     private val field get() = rule.onNodeWithContentDescription("Zostało według banku, zł")
 
-    private fun BankViewModel.math(amount: String, number: Int = 12): BankMath {
-        show(number)
+    /** Numer wpisu z ratą. */
+    private fun rate(number: Int): Long = current().let { (loan, entries) -> loan.paidPoints(entries).single { it.number == number && !it.early }.entryId }
+
+    private fun BankViewModel.math(amount: String): BankMath {
         setAmount(amount)
-        return state.await { it.form == BankForm(number, amount) }.math!!
+        return state.await { it.form.amount == amount }.math!!
     }
 
     @Test fun `kwota z banku jak na makiecie i zapis`() {
         val model = open()
         rule.onNodeWithText("Po racie 12 z 60, 10.12.2026").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Późniejsza rata").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Późniejsza wpłata").assertIsNotEnabled()
         rule.onNodeWithText("Przepisz kwotę z aplikacji banku albo z harmonogramu. W aplikacji jest 50\u00a0046,50\u00a0zł.").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").assertIsNotEnabled()
         field.assertIsFocused().performTextInput("50119,90")
@@ -81,7 +85,7 @@ class BankScreenTest : FormTest() {
         rule.waitUntil(5_000) { left == 1 }
         val (loan, entries) = current()
         assertEquals(5011990L to 505990L, loan.repaid(entries)!!.run { leftGr to interestGr })
-        assertEquals(12, loan.lastBalance(entries)?.number)
+        assertEquals(listOf(12), loan.credit!!.bank.map { it.number })
         assertEquals("kwoty wpisów te same", amounts, entries.associate { it.id to it.amountGr })
     }
 
@@ -98,27 +102,27 @@ class BankScreenTest : FormTest() {
         assertEquals("Popraw liczbę w polu „Zostało według banku”", model.math("5,0,0").problem)
         assertEquals("Gdy kredyt jest już spłacony, wróć i wybierz „Spłać całość”", model.math("0").problem)
         assertEquals("Cały kredyt to 60 000,00 zł, więc nie mogło zostać więcej", model.math("60000,01").problem)
-        assertEquals("Przy ratach z historii nie mogło tyle zostać. Sprawdź kwotę i numer raty", model.math("45000").problem)
+        assertEquals("Przy wpłatach z historii nie mogło tyle zostać. Sprawdź kwotę i to, po której wpłacie ją podano", model.math("45000").problem)
         assertEquals(null to null, model.math("50046,50").run { problem to doubt })
         assertEquals("W aplikacji było 50\u00a0046,50\u00a0zł, czyli tyle samo.", model.math("50046,50").difference)
-        assertEquals("W aplikacji było 50\u00a0046,50\u00a0zł, czyli o 857,50\u00a0zł mniej. Sprawdź, czy to na pewno kwota po racie 12.", model.math("50904").doubt)
+        assertEquals("W aplikacji było 50\u00a0046,50\u00a0zł, czyli o 857,50\u00a0zł mniej. Sprawdź, czy to na pewno kwota po racie 12 z 60, 10.12.2026.", model.math("50904").doubt)
     }
 
     @Test fun `strzałki zmieniają ratę, a wpisana kwota zostaje`() {
         val model = open()
         field.performTextInput("50904")
         rule.waitUntil(5_000) { model.state.value.form.amount == "50904" }
-        rule.onNodeWithContentDescription("Wcześniejsza rata").performClick()
+        rule.onNodeWithContentDescription("Wcześniejsza wpłata").performClick()
         rule.waitUntil(5_000) { rule.countText("Po racie 11 z 60, 10.11.2026") == 1 }
-        assertEquals(BankForm(11, "50904"), model.state.value.form)
+        assertEquals(BankForm(rate(11), "50904"), model.state.value.form)
         rule.onNodeWithText("Zapisz").performClick()
         model.state.await { it.save == EntrySaveState.Saved }
         val (loan, entries) = current()
         assertEquals("po jedenastej z banku, a dwunasta policzona od niej", 5090400L to true, loan.leftAfter(11, entries) to (loan.leftAfter(12, entries)!! in 5002000L..5005000L))
         val again = model()
-        assertEquals("przy ostatniej nie ma jeszcze kwoty z banku", BankForm(12, ""), again.state.value.form)
-        again.show(11)
-        assertEquals("a przy jedenastej jest zapisana", "50 904,00", again.state.await { it.form.number == 11 }.form.amount)
+        assertEquals("przy ostatniej nie ma jeszcze kwoty z banku", BankForm(rate(12), ""), again.state.value.form)
+        again.show(rate(11))
+        assertEquals("a przy jedenastej jest zapisana", "50 904,00", again.state.await { it.form.entryId == rate(11) }.form.amount)
     }
 
     @Test fun `odsetki wpisane ręcznie w racie nie psują kwoty z banku, a kopia ją zachowuje`() {
@@ -134,6 +138,22 @@ class BankScreenTest : FormTest() {
             repo.restore(listOf(copy))
         }
         assertEquals(listOf(BankBalance(12, 5011990, 1494000)), current().first.credit!!.bank)
+    }
+
+    @Test fun `po nadpłacie wpisuje się kwotę już po niej, a po usunięciu jedynej raty ekran nie wyłącza aplikacji`() {
+        runBlocking { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 50000, OVERPAYMENT)))) }
+        val model = open()
+        rule.onNodeWithText("Po nadpłacie z 20.12.2026").assertIsDisplayed()
+        field.performTextInput("49600")
+        rule.waitUntil(5_000) { model.state.value.form.amount == "49600" }
+        rule.onNodeWithText("Zapisz").performClick()
+        model.state.await { it.save == EntrySaveState.Saved }
+        assertEquals(4960000L, current().let { (loan, entries) -> loan.repaid(entries)!!.leftGr })
+        assertEquals("zapisana kwota wraca taka, jaką wpisano", "49 600,00", model().state.value.form.amount)
+        runBlocking { entries().filterIsInstance<Expense>().filter { it.isDivided }.forEach { repo.delete(it.id) } }
+        val empty = BankViewModel(SavedStateHandle(), repo)
+        Thread.sleep(300)
+        assertEquals(null, empty.state.value.math)
     }
 
     @Test fun `poprawiona kwota z banku zastępuje poprzednią`() {

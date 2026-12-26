@@ -41,7 +41,7 @@ class BankBalanceTest {
         assertTrue("im większe odsetki, tym większa zmiana", (changed[0].interest - history[0].interest) > (changed[11].interest - history[11].interest))
         assertEquals("kredyt kończy się o czasie", 48 to 0L, after.forecast(changed)!!.run { installments to unpaidGr })
         assertEquals("ostatni wiersz harmonogramu", 0L, after.schedule(changed).last().leftGr)
-        assertEquals(BankBalance(12, left + 7340, 12 * 124500L), after.lastBalance(changed))
+        assertEquals(listOf(BankBalance(12, left + 7340, 12 * 124500L)), after.activeBalances(changed))
         assertEquals("codzienne sprawdzenie niczego nie rusza", emptyList<Expense>(), after.due(LocalDate.of(2026, 12, 26), changed).divided)
     }
 
@@ -113,12 +113,12 @@ class BankBalanceTest {
         val (confirmed, divided) = loan.confirm(12, loan.repaid(history)!!.leftGr + 5000, history)!!
         val changed = history.with(divided)
         val without = changed.filter { it.id != 5L }
-        assertNull(confirmed.lastBalance(without))
+        assertEquals(emptyList<BankBalance>(), confirmed.activeBalances(without))
         assertEquals(emptyList<Expense>(), confirmed.due(LocalDate.of(2026, 12, 26), without).divided)
-        assertEquals("po cofnięciu wszystko jak było", emptyList<Expense>() to 12, confirmed.due(LocalDate.of(2026, 12, 26), changed).divided to confirmed.lastBalance(changed)?.number)
+        assertEquals("po cofnięciu wszystko jak było", emptyList<Expense>() to 1, confirmed.due(LocalDate.of(2026, 12, 26), changed).divided to confirmed.activeBalances(changed).size)
         val extra = Expense(50, 1, LocalDate.of(2026, 8, 1), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 500000, OVERPAYMENT)))
         assertEquals("nadpłata zmniejsza dług także mimo kwoty z banku", confirmed.repaid(changed)!!.leftGr - 500000, confirmed.repaid(changed + extra)!!.leftGr)
-        assertNull(confirmed.lastBalance(changed + extra))
+        assertEquals(emptyList<BankBalance>(), confirmed.activeBalances(changed + extra))
     }
 
     @Test
@@ -132,7 +132,7 @@ class BankBalanceTest {
             val change = confirmed.changeInstallment(changed[7].let { it.copy(items = listOf(it.items[0].copy(amountGr = 125000 - it.interest), it.items[1])) }, lasting, typedInterest = false, changed)!!
             val after = changed.with(change.others + change.entry)
             assertEquals("na stałe: $lasting", left, change.loan.repaid(after)!!.leftGr)
-            assertEquals(12, change.loan.lastBalance(after)?.number)
+            assertEquals(listOf(12), change.loan.activeBalances(after).map { it.number })
         }
     }
 
@@ -148,6 +148,53 @@ class BankBalanceTest {
         val after = entries.with(divided)
         assertEquals(rate, confirmed.yearlyBasisPoints(after))
         assertEquals(0L, confirmed.forecast(after)!!.unpaidGr)
+    }
+
+    @Test
+    fun `kwota podana po nadpłacie nie odejmuje jej drugi raz`() {
+        val loan = plan(124500, added = 12)
+        val extra = Expense(50, 1, LocalDate.of(2026, 12, 20), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 500000, OVERPAYMENT)))
+        val history = loan.history(List(12) { 124500 }) + extra
+        val points = loan.paidPoints(history)
+        assertEquals(listOf(12 to false, 12 to true), points.takeLast(2).map { it.number to it.early })
+        val now = points.last()
+        assertEquals(loan.repaid(history)!!.leftGr to 500000L, now.leftGr to now.sinceGr)
+        val (confirmed, divided) = loan.confirm(now.number, now.leftGr + 7000 + now.sinceGr, history)!!
+        assertEquals("tyle, ile podał bank po nadpłacie", now.leftGr + 7000, confirmed.repaid(history.with(divided))!!.leftGr)
+        assertEquals("bez żadnej raty nie ma czego porównać", emptyList<PaidPoint>(), loan.paidPoints(listOf(extra)))
+    }
+
+    @Test
+    fun `wcześniejsza kwota nie zmienia odsetek wpisanych ręcznie później`() {
+        val loan = plan(124500, added = 12)
+        val history = loan.history(List(12) { 124500 }).map { if (it.id == 9L) it.typed(41000) else it }
+        val (confirmed, divided) = loan.confirm(6, loan.leftAfter(6, history)!! + 3000, history)!!
+        val after = history.with(divided)
+        assertEquals(41000L, after[8].interest)
+        assertNotEquals("inne późniejsze liczą się od kwoty z banku", history[7].interest, after[7].interest)
+        assertEquals(loan.leftAfter(6, history)!! + 3000, confirmed.leftAfter(6, after))
+    }
+
+    @Test
+    fun `kredyt z oprocentowaniem ze starszej wersji zachowuje kwotę z banku po poprawieniu raty`() {
+        val loan = plan(124500, added = 12).let { it.copy(credit = it.credit!!.copy(rateNano = 7483000)) }
+        val history = loan.history(List(12) { 124500 })
+        val left = loan.repaid(history)!!.leftGr + 4000
+        val (confirmed, divided) = loan.confirm(12, left, history)!!
+        val changed = history.with(divided)
+        val change = confirmed.changeInstallment(changed[7].let { it.copy(items = listOf(it.items[0].copy(amountGr = 124600 - it.interest), it.items[1])) }, false, typedInterest = false, changed)!!
+        val after = changed.with(change.others + change.entry)
+        assertEquals(left to listOf(12), change.loan.repaid(after)!!.leftGr to change.loan.activeBalances(after).map { it.number })
+    }
+
+    @Test
+    fun `pierwsza rata przesunięta na wcześniejszy dzień nadal się liczy`() {
+        val loan = plan(124500, added = 12)
+        val history = loan.history(List(12) { 124500 })
+        val moved = history.map { if (it.id == 1L) it.copy(date = LocalDate.of(2026, 1, 9)) else it }
+        val now = loan.startingEarlier(moved)
+        assertEquals(loan.repaid(history)!!.leftGr to 12, now.repaid(moved)!!.leftGr to now.paidPoints(moved).size)
+        assertEquals("bez przesunięcia nic się nie zmienia", loan, loan.startingEarlier(history))
     }
 
     /** Losowe zmiany jedna po drugiej: suma zawsze się zgadza, a odsetki nigdy nie są ujemne ani większe niż rata. */

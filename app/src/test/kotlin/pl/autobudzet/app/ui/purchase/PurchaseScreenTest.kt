@@ -46,7 +46,7 @@ class PurchaseScreenTest : FormTest() {
 
     private fun open(loan: Loan = this.loan, fontScale: Float = 1f, bought: Bought? = null) = rule.show(fontScale) {
         val entries = loan.copy(added = 0).due(today, emptyList()).entries + expense(90, LocalDate.of(2025, 12, 3), 2500000, 2002)
-        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan, bought, loan.repaid(entries), forecast = loan.forecast(entries)), {}, {}, {}, {}, {}, {}, {}, {}, {})
+        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan, bought, loan.repaid(entries), forecast = loan.forecast(entries), checkable = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test fun `ekran jak na makiecie`() {
@@ -94,7 +94,7 @@ class PurchaseScreenTest : FormTest() {
     @Test fun `raty dawnego auta są zatrzymane, a to, co spłacono, zostaje`() {
         rule.show {
             val entries = divided.copy(added = 0).due(today, emptyList()).entries
-            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries), stopped = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
+            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries), stopped = true, checkable = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
         listOf("Raty zatrzymane", "To dawne auto, więc nowe raty nie dochodzą", "Do spłaty zostało", "50 046,50 zł", "Spłać całość").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         assertEquals("nie ma już czego dopasowywać", 0, rule.countText("Według banku"))

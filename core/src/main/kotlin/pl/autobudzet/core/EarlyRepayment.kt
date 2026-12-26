@@ -142,6 +142,13 @@ fun Loan.divideAgain(before: Entry?, after: Entry?, entries: List<Entry>): Pair<
     return now to now.due(until, entries, divide = Divide.ALL, after = start).divided
 }
 
+/** Kredyt spłacany od wcześniejszego dnia, gdy przesunięto na niego pierwszą ratę; inaczej ta rata by się nie liczyła. */
+fun Loan.startingEarlier(entries: List<Entry>): Loan {
+    val credit = credit ?: return this
+    val from = creditStart(entries, dateOf(added), creating = false)
+    return if (from < credit.from) copy(credit = credit.copy(from = from)) else this
+}
+
 /** Usunięcie nadpłaty, która obniżyła ratę, przywraca poprzednią, a cofnięcie usunięcia niższą. Gdy była już jakaś niższa rata, nic się nie zmienia. */
 private fun Loan.lowered(old: Expense?, new: Expense?, entries: List<Entry>): Loan {
     val changed = (if (old?.isLowered == true && new?.isLowered != true) old else if (new?.isLowered == true && old?.isLowered != true) new else null) ?: return this
@@ -213,7 +220,8 @@ fun Loan.changeInstallment(changed: Expense, lasting: Boolean, typedInterest: Bo
     val byHand = if (credit?.rateNano != null) planned.values.map { it.id } else due(dateOf(added), entries, divide = Divide.ALL).divided.map { it.id }
     val untouched = byHand.toSet().intersect(planned.headMap(number).values.map { it.id }.toSet()) + if (typedInterest) setOf(changed.id) else emptySet()
     val corrected = if (lasting) (listOf(old) + following).fold(loan) { l, entry -> l.withPaid(planned.entries.first { it.value.id == entry.id }.key, amount - before) } else loan.withPaid(number, amount - before)
-    fun divided(plan: Loan) = if (keep) emptyList() else plan.due(dateOf(added), replaced, divide = Divide.ALL, keep = untouched, typed = changed.id.takeIf { typedInterest }).divided
+    // Przy oprocentowaniu ze starszej wersji podział zostaje, chyba że trzeba go dopasować do kwoty z banku
+    fun divided(plan: Loan) = plan.due(dateOf(added), replaced, divide = if (keep) Divide.NONE else Divide.ALL, keep = untouched, typed = changed.id.takeIf { typedInterest }).divided
     // Po dużej poprawce kwoty z banku nie da się pogodzić z wpłatami
     val now = corrected.withoutBroken(replaced.replaced(divided(corrected)))
     val divided = divided(now)

@@ -142,6 +142,17 @@ class ExpenseFieldsTest : FormTest() {
         rule.onNodeWithText("Dalej, 3 pozycje").performClick()
         rule.waitUntil(5_000) { model.currentForm!!.items.map { it.text } == listOf("Klocki", "Łożysko", "Tarcze") }
         assertEquals("kwota została", "320", model.currentForm!!.items[0].amount)
+        // Nieznane słowo jest na fakturze z warsztatu serwisem, a nie „Inne”
+        rule.onNodeWithText("Dodaj pozycję").performScrollTo().performClick()
+        type("Szukaj albo dopisz własną", "wahacz")
+        rule.waitUntil(5_000) { rule.countText("Dopisz „wahacz”") == 1 }
+        rule.onNodeWithText("Dopisz „wahacz”").performClick()
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        rule.onNodeWithText("Odrzucić zaznaczenie?").assertIsDisplayed()
+        rule.onNodeWithText("Wróć do listy").performClick()
+        rule.onNodeWithText("Dalej, 4 pozycje").performClick()
+        rule.waitUntil(5_000) { model.currentForm!!.items.size == 4 }
+        assertEquals(BuiltInCategories.SERVICE to "Wahacz", model.currentForm!!.items.last().run { categoryId to text })
     }
 
     @Test fun `bez kategorii pyta własnymi słowami`() {

@@ -10,6 +10,7 @@ Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wyd
 - Przy kilku pozycjach możesz wpisać sumę z faktury. Jedna pusta kwota, na przykład robocizna, policzy się sama.
 - Kwoty wszystkich pozycji są teraz widoczne naraz, jedna pod drugą. Dotknięcie nazwy pokazuje opis i kategorię.
 - Poprawka: podział rat na kredyt i odsetki nie zależy już od kolejności, w jakiej poprawiano ich kwoty.
+- Poprawka: pierwsza rata przesunięta na wcześniejszy dzień nadal liczy się do kredytu.
 
 ## 0.028
 

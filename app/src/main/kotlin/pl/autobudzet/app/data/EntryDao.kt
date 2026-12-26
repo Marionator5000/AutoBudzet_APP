@@ -25,6 +25,7 @@ import pl.autobudzet.core.due
 import pl.autobudzet.core.installmentsUntil
 import pl.autobudzet.core.numbered
 import pl.autobudzet.core.retyped
+import pl.autobudzet.core.startingEarlier
 
 @Dao
 abstract class EntryDao {
@@ -266,6 +267,9 @@ abstract class EntryDao {
         val before = if (entry.id == 0L) null else entry(entry.id)?.toEntry()
         val id = save(entry)
         divideAgain(entry.carId, before, entry)
+        if (before is Expense && entry is Expense && before.date != entry.date) {
+            currentLoan(entry.carId)?.toLoan()?.let { loan -> loan.startingEarlier(currentEntries(entry.carId).map { it.toEntry() }).takeIf { it != loan }?.let { putLoan(it.toRow()) } }
+        }
         // Odsetki wpisane ręcznie w jednej racie wyrównują pozostałe, żeby nadal zgadzało się z bankiem
         if (before is Expense && entry is Expense && before.items != entry.items) {
             currentLoan(entry.carId)?.toLoan()?.retyped(id, currentEntries(entry.carId).map { it.toEntry() })?.let { (loan, others) -> putLoan(loan.toRow()); others.forEach { save(it) } }
