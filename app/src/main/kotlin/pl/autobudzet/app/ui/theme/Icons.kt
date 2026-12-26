@@ -28,6 +28,8 @@ object AppIcons {
     val Cross = icon("M6 6l12 12M18 6L6 18", 3f)
     val Grid = icon("M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z")
     val Back = icon("M15 4l-8 8 8 8", 2.5f)
+    val ArrowDown = icon("M12 5v14M6 13l6 6 6-6", 2.4f)
+    val ArrowUp = icon("M12 19V5M6 11l6-6 6 6", 2.4f)
     val Forward = icon("M9 5l7 7-7 7", 2.2f)
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
 

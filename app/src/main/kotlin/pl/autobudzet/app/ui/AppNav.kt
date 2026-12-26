@@ -268,7 +268,7 @@ fun AppNav(app: AutoBudzetApp) {
             val route = entry.toRoute<StatsRoute>()
             val model = viewModel { StatsViewModel(createSavedStateHandle(), app.repository, route.period?.let { StatsStart(YearMonth.parse(it), route.wholeYear) }) }
             val state by model.state.collectAsStateWithLifecycle()
-            StatsScreen(state, LocalDate.now(), model, actions)
+            StatsScreen(state, LocalDate.now(), model, actions, onOpen = { nav.navigate(PreviewRoute(it)) { launchSingleTop = true } })
         }
         composable<RemindersRoute> {
             val state by viewModel { RemindersViewModel(app.repository) }.state.collectAsStateWithLifecycle()

@@ -2,6 +2,17 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.034
+
+- Statystyki mają cztery zakładki: Ogółem, Koszty, Paliwo i Przebieg.
+- Wykresy mają podziałkę z boku i linię średniej. Dotknij słupka albo punktu, żeby zobaczyć dokładną liczbę i co się na nią złożyło.
+- Ogółem: średnio na miesiąc, udział każdej kategorii w procentach i porównanie z poprzednim rokiem do tego samego dnia. Porównanie pojawi się, gdy wpisy obejmą cały poprzedni rok.
+- Koszty: dotknij kategorii, żeby zobaczyć ją na wykresie. Niżej jest koszt 100 km z podziałem na kategorie i największe wydatki; dotknięcie otwiera wpis.
+- Paliwo: litry, koszt paliwa na 100 km, odległość między tankowaniami i średnia cena na każdej stacji.
+- Przebieg: kilometry w miesiącach i dziennie, przewidywany przebieg do końca roku, koszt 100 km i rekordy.
+- Jeden miesiąc widać na tle innych, a dotknięcie słupka do niego przechodzi.
+- Średnia na miesiąc liczy zaczęty miesiąc tylko częścią, więc na początku miesiąca nie spada.
+
 ## 0.033
 
 - Po dotknięciu plusa przyciski są teraz w półkolu, od lewej: Myjnia, Tankowanie, Parking i Pozostałe. „Parking” od razu otwiera opłatę za parking, w której aparat czyta bilet.

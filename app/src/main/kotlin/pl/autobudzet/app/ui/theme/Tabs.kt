@@ -2,12 +2,16 @@ package pl.autobudzet.app.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,5 +36,27 @@ fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
                 Text(label(item), color = App.colors.ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
+    }
+}
+
+/** Zakładki u góry ekranu; wybrana jest podkreślona. */
+@Composable
+fun <T> TopTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = MARGIN).selectableGroup()) {
+            items.forEach { item ->
+                val on = item == selected
+                Box(Modifier.weight(1f).selectable(on, role = Role.Tab) { onSelect(item) }, Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.Center) {
+                        Text(
+                            label(item), color = if (on) App.colors.ink else App.colors.secondary, autoSize = TextAutoSize.StepBased(11.sp, 15.sp, 0.5.sp),
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
+                        )
+                    }
+                    if (on) Box(Modifier.fillMaxWidth().height(3.dp).background(App.colors.accent))
+                }
+            }
+        }
+        HorizontalDivider(color = App.colors.line)
     }
 }

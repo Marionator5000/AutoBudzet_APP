@@ -2,15 +2,20 @@ package pl.autobudzet.app.ui.stats
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.centerLeft
+import androidx.compose.ui.test.centerRight
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
 import java.time.YearMonth
@@ -51,8 +56,12 @@ class StatsScreenTest : FormTest() {
 
     private fun open(model: StatsViewModel, fontScale: Float = 1f) = rule.show(fontScale) {
         val state by model.state.collectAsState()
-        StatsScreen(state, today, model, actions())
+        StatsScreen(state, today, model, actions(), opened::add)
     }
+
+    private val opened = mutableListOf<Long>()
+
+    private fun tab(name: String) = rule.onNodeWithText(name).performClick()
 
     private fun StatsViewModel.await(what: (StatsUiState) -> Boolean) = state.await { it != null && what(it) }!!
 
@@ -90,19 +99,161 @@ class StatsScreenTest : FormTest() {
         assertEquals(state.period, restored.await { true }.period)
     }
 
-    @Test fun `pokazuje liczby i cztery wykresy`() {
+    @Test fun `ogółem - liczby, wykres kosztów i podział`() {
         open(model())
         rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
-        rule.onNodeWithText("6,9").assertIsDisplayed()
-        rule.onNodeWithText("1,24").assertIsDisplayed()
-        rule.onNodeWithText("1831").assertIsDisplayed()
+        rule.onNodeWithText("6,9 l/100 km").assertIsDisplayed()
+        rule.onNodeWithText("1,24 zł").assertIsDisplayed()
+        rule.onNodeWithText("1 831 km").assertIsDisplayed()
+        rule.onNodeWithText("Średnio na miesiąc").assertIsDisplayed()
         rule.onNodeWithContentDescription("Następny okres").assertIsNotEnabled()
         rule.photo("statystyki")
-        rule.onNodeWithContentDescription("Spalanie: 3 pomiary, od 6,8 do 7,1, ostatni 6,9").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription("Cena paliwa: 4 pomiary, od 6,08 do 6,19, ostatni 6,08").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Koszty w miesiącach: Październik 2026 1 138 zł, Listopad 2026 522 zł, Grudzień 2026 612 zł").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Grudzień 2026").assertIsDisplayed()
         rule.onNodeWithText("Paliwo i ładowanie").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("1 026,13 zł").assertIsDisplayed()
+        rule.onNodeWithText("1 026 zł").assertIsDisplayed()
+        assertEquals("z dwóch miesięcy historii nie ma porównania z poprzednim rokiem", 0, rule.onAllNodesWithText("Rok do roku").fetchSemanticsNodes().size)
         rule.photo("statystyki-dol")
+    }
+
+    @Test fun `dotknięcie słupka pokazuje jego miesiąc`() {
+        open(model())
+        val chart = rule.onNodeWithContentDescription("Koszty w miesiącach", substring = true).performScrollTo()
+        chart.performTouchInput { click(centerLeft + Offset(width * 0.25f, 0f)) }
+        rule.onNodeWithText("Październik 2026").assertIsDisplayed()
+        rule.onNodeWithText("1 137,60 zł").assertIsDisplayed()
+        rule.onNodeWithText("formalności 890 zł, paliwo 248 zł").assertIsDisplayed()
+        chart.performTouchInput { click(center) }
+        rule.onNodeWithText("522,40 zł").assertIsDisplayed()
+    }
+
+    @Test fun `koszty - wybrana kategoria na tle reszty, koszt 100 km i największe wydatki`() {
+        open(model())
+        tab("Koszty")
+        rule.onNodeWithText("Paliwo i ładowanie, 45% wszystkich kosztów").assertIsDisplayed()
+        // Pierwszy wiersz jest w kategoriach, drugi w koszcie 100 km
+        rule.onAllNodesWithText("Serwis i naprawy")[0].performScrollTo().performClick()
+        rule.onNodeWithText("Serwis i naprawy, 14% wszystkich kosztów").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("309,30 zł")[0].assertIsDisplayed()
+        rule.photo("statystyki-koszty")
+        rule.onNodeWithText("Ile kosztuje 100 km").performScrollTo()
+        rule.onNodeWithText("razem 124,11 zł").assertIsDisplayed()
+        rule.onNodeWithText("Ubezpieczenie", substring = false).performScrollTo().performClick()
+        assertEquals(1, opened.size)
+        assertEquals("tankowań nie ma wśród największych wydatków roku", 0, rule.onAllNodesWithText("Tankowanie").fetchSemanticsNodes().size)
+        rule.photo("statystyki-koszty-dol")
+    }
+
+    @Test fun `paliwo - spalanie, ceny i odległości`() {
+        open(model())
+        tab("Paliwo")
+        rule.onNodeWithText("Najmniej 6,8 (29\u00A0listopada), najwięcej 7,1 (8\u00A0listopada)").assertIsDisplayed()
+        rule.onNodeWithText("Zatankowane 4 razy").assertIsDisplayed()
+        rule.photo("statystyki-paliwo")
+        rule.onNodeWithContentDescription("Cena litra: 4 pomiary, od 6,08 do 6,19, ostatni 6,08").performScrollTo().assertIsDisplayed()
+        val chart = rule.onNodeWithContentDescription("Spalanie: 3 pomiary, od 6,8 do 7,1, ostatni 6,9").performScrollTo().assertIsDisplayed()
+        chart.performTouchInput { click(centerRight - Offset(20f, 0f)) }
+        rule.onNodeWithText("21 grudnia 2026").assertIsDisplayed()
+        rule.photo("statystyki-paliwo-dol")
+    }
+
+    @Test fun `przebieg - kilometry, koszt 100 km i rekordy`() {
+        open(model())
+        tab("Przebieg")
+        rule.onNodeWithText("1831 km").assertIsDisplayed()
+        rule.onNodeWithText("Średnio 31 km dziennie. Do końca roku będzie około 2 140 km.").assertIsDisplayed()
+        rule.onNodeWithText("29 km dziennie").assertIsDisplayed()
+        rule.photo("statystyki-przebieg")
+        rule.onNodeWithText("612 zł na 639 km. Najwięcej: Olej i filtr, 309 zł.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Najdłuższa trasa na jednym baku").performScrollTo().assertIsDisplayed()
+        rule.photo("statystyki-przebieg-dol")
+    }
+
+    /** Dwa lata zmyślonych wpisów, żeby było co porównywać. */
+    private fun twoYears() = runBlocking {
+        val month = listOf(980, 1040, 1180, 1260, 1390, 1310, 1850, 1720, 1240, 1190, 1050, 1110)
+        val use = listOf(7.4, 7.3, 7.0, 6.8, 6.6, 6.5, 6.4, 6.5, 6.7, 6.8, 7.0, 7.2)
+        val price = listOf(6020, 6050, 6120, 6240, 6310, 6340, 6290, 6220, 6170, 6140, 6120, 6080)
+        val stations = listOf("Przy obwodnicy", "Róg", "Przy autostradzie")
+        var km = 52000
+        for (i in 0..47) {
+            val m = i / 2 % 12
+            val date = LocalDate.of(2025 + i / 24, m + 1, if (i % 2 == 0) 4 + m % 4 else 17 + m % 5)
+            if (date > today) break
+            val far = month[m] / 2 + if (i % 2 == 0) 30 else -30
+            km += far
+            val ml = (far * use[m] * 10).toLong()
+            val at = if (i % 7 == 3) 2 else i % 3 % 2
+            val milli = price[m] + listOf(-40L, 50L, 190L)[at]
+            repo.save(refuel(1000L + i, date, km, ml, ml * milli / 10000, milli).copy(station = stations[at]))
+        }
+        listOf(
+            Triple("2025-03-12", BuiltInCategories.POLICY, 135000L), Triple("2025-04-20", 4001L, 118000L), Triple("2025-10-04", BuiltInCategories.TYRE_CHANGE, 16000L), Triple("2025-11-22", BuiltInCategories.OIL, 52000L),
+            Triple("2026-03-12", BuiltInCategories.POLICY, 112000L), Triple("2026-04-14", BuiltInCategories.OIL, 54000L), Triple("2026-04-11", BuiltInCategories.TYRE_CHANGE, 16000L),
+            Triple("2026-06-03", 4001L, 21000L), Triple("2026-10-08", 4001L, 76000L), Triple("2026-07-20", BuiltInCategories.PARKING, 9600L), Triple("2026-08-09", BuiltInCategories.CAR_WASH, 5500L),
+        ).forEachIndexed { i, (day, category, gr) -> repo.save(expense(2000L + i, LocalDate.parse(day), gr, category)) }
+        entries().filter { it.id < 1000 }.forEach { repo.delete(it.id) }
+    }
+
+    @Test fun `dwa lata wpisów na wszystkich zakładkach, jak na makietach`() {
+        val model = model()
+        twoYears()
+        model.await { it.compare != null }
+        open(model)
+        rule.photo("statystyki-rok")
+        rule.onNodeWithText("Rok do roku").performScrollTo().assertIsDisplayed()
+        rule.photo("statystyki-rok-dol")
+        for (name in listOf("Koszty", "Paliwo", "Przebieg")) {
+            tab(name)
+            rule.photo("statystyki-rok-${name.lowercase()}")
+        }
+        rule.onNodeWithText("Rekordy").performScrollTo()
+        rule.photo("statystyki-rok-przebieg-dol")
+        tab("Paliwo")
+        rule.onNodeWithText("Gdzie najtaniej").performScrollTo()
+        rule.photo("statystyki-rok-paliwo-dol")
+        tab("Koszty")
+        rule.onNodeWithText("Ile kosztuje 100 km").performScrollTo()
+        rule.photo("statystyki-rok-koszty-dol")
+    }
+
+    @Test fun `jeden miesiąc na tle innych, a dotknięcie słupka do niego przechodzi`() {
+        val model = model()
+        twoYears()
+        model.showMonth(YearMonth.of(2026, 10))
+        val state = model.await { it.label == "Październik 2026" && it.chart.months.size == 12 }
+        assertEquals(Period(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)), state.chartPeriod)
+        open(model)
+        rule.onNodeWithText("więcej niż zwykle w miesiącu", substring = true).assertIsDisplayed()
+        rule.photo("statystyki-miesiac")
+        rule.onNodeWithText("Największe wydatki").performScrollTo()
+        rule.onAllNodesWithText("Tankowanie").assertCountEquals(2)
+        rule.photo("statystyki-miesiac-dol")
+        for (name in listOf("Koszty", "Paliwo", "Przebieg")) {
+            tab(name)
+            rule.photo("statystyki-miesiac-${name.lowercase()}")
+        }
+        tab("Ogółem")
+        rule.onNodeWithContentDescription("Na tle innych miesięcy", substring = true).performScrollTo().performTouchInput { click(centerRight - Offset(5f, 0f)) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Grudzień 2026").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun `miesiąc, który trwa, nie jest chwalony, że wyszedł taniej`() {
+        val model = model()
+        twoYears()
+        runBlocking { entries().filterIsInstance<Refuel>().last().let { repo.delete(it.id) } }
+        model.showMonth(YearMonth.of(2026, 12))
+        model.await { it.label == "Grudzień 2026" && it.chart.months.size == 12 }
+        open(model)
+        rule.onNodeWithText("Zwykle w miesiącu wychodzi", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `w styczniu tłem jest ostatnie dwanaście miesięcy, a nie sam styczeń`() {
+        val model = StatsViewModel(SavedStateHandle(), repo) { LocalDate.of(2027, 1, 5) }
+        model.showMonth(YearMonth.of(2027, 1))
+        assertEquals(Period(LocalDate.of(2026, 2, 1), LocalDate.of(2027, 1, 31)), model.await { it.mode == StatsMode.MONTH }.chartPeriod)
+        model.showMonth(YearMonth.of(2026, 3))
+        assertEquals(Period.year(2026), model.await { it.label == "Marzec 2026" }.chartPeriod)
     }
 
     @Test fun `kategoria rozwija podkategorie`() {
@@ -115,7 +266,7 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("Parkingi i opłaty drogowe").performScrollTo()
         rule.onNodeWithText("Eksploatacja i czystość").performClick()
         rule.onNodeWithText("Płyn do spryskiwaczy").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("71,00 zł").assertIsDisplayed()
+        rule.onNodeWithText("71 zł").assertIsDisplayed()
         rule.onNodeWithText("Opony i koła").performScrollTo()
         rule.photo("statystyki-podkategorie")
     }
@@ -133,12 +284,12 @@ class StatsScreenTest : FormTest() {
         open(model())
         rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("1 831 km").assertIsDisplayed()
-        rule.onNodeWithText("1,24").assertIsDisplayed()
-        rule.onNodeWithText("12,16").assertIsDisplayed()
+        rule.onNodeWithText("1,24 zł").assertIsDisplayed()
+        rule.onNodeWithText("z zakupem auta 12,16 zł").assertIsDisplayed()
         rule.photo("statystyki-zakup")
         rule.onNodeWithText("Licz też zakup auta").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("22272,43 zł").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("1,24").assertIsDisplayed()
+        rule.onNodeWithText("1,24 zł").assertIsDisplayed()
     }
 
     @Test fun `okres bez danych mówi to wprost`() {
@@ -148,27 +299,37 @@ class StatsScreenTest : FormTest() {
         open(model)
         rule.onNodeWithText("0,00 zł").assertIsDisplayed()
         rule.onNodeWithText("Brak wpisów w tym okresie.").assertIsDisplayed()
-        rule.onAllNodesWithText("–").assertCountEquals(3)
+        rule.onAllNodesWithText("–").assertCountEquals(4)
+        for (name in listOf("Koszty", "Paliwo", "Przebieg")) tab(name)
         rule.photo("statystyki-pusto")
     }
 
     @Test fun `wykres miesięcy rysuje się dla każdej ich liczby`() {
         val model = model()
+        runBlocking { repo.save(expense(20, today.minusMonths(60), 4500, BuiltInCategories.PARKING)) }
         model.setMode(StatsMode.RANGE)
         open(model)
-        for (months in listOf(1, 2, 3, 5, 6, 14, 40)) {
+        for (months in listOf(1, 2, 3, 5, 14, 40, 60)) {
             val from = today.minusMonths(months - 1L).withDayOfMonth(1)
             model.setFrom(from)
             model.setTo(today)
             model.await { it.period.from == from }
             rule.waitForIdle()
+            rule.onAllNodesWithText("Koszty w miesiącach").fetchSemanticsNodes().let { if (it.isNotEmpty()) rule.onNodeWithText("Koszty w miesiącach").performScrollTo() }
             rule.photo("statystyki-miesiace-$months")
         }
     }
 
     @Test fun `powiększona czcionka`() {
-        open(model(), fontScale = 1.3f)
+        val model = model()
+        twoYears()
+        model.await { it.compare != null }
+        open(model, fontScale = 1.3f)
         rule.photo("statystyki-duza-czcionka")
+        rule.onNodeWithText("Na co poszły pieniądze").performScrollTo()
+        rule.photo("statystyki-duza-czcionka-dol")
+        tab("Paliwo")
+        rule.photo("statystyki-duza-czcionka-paliwo")
     }
 
     private fun addSecond() = runBlocking {
@@ -193,7 +354,7 @@ class StatsScreenTest : FormTest() {
         assertEquals("wspólnego spalania ani przebiegu nie ma", listOf(null, null, null), both.stats.run { listOf(km, mlPer100Km, grPerKm) })
         assertEquals(listOf(1831, 1000), both.cars.map { it.stats!!.km })
         assertEquals("5,4", both.cars[1].stats!!.mlPer100Km?.let(Numbers::consumption))
-        assertEquals("słupki aut dają razem cały słupek", both.stats.months.map { it.amountGr }, both.stats.months.indices.map { i -> both.cars.sumOf { it.stats!!.months[i].amountGr } })
+        assertEquals("słupki aut dają razem cały słupek", both.stats.months.map { it.amountGr }, both.stats.months.map { m -> both.cars.sumOf { car -> car.stats!!.months.find { it.month == m.month }?.amountGr ?: 0 } })
         assertEquals("kategorie też", both.stats.totalGr, both.stats.groups.sumOf { it.amountGr })
         model.toggleCar(1)
         assertEquals("samo drugie", 76480L to 1000, model.await { !it.several && it.cars[1].stats != null }.stats.run { totalGr to km })
@@ -250,10 +411,18 @@ class StatsScreenTest : FormTest() {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("2 auta razem").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("3037,23 zł").assertIsDisplayed()
         rule.onNodeWithText("6,9 l/100 km · 1,24 zł/km · 1 831 km").assertIsDisplayed()
-        rule.onNodeWithText("Koszty miesięczne, zł").performScrollTo()
+        rule.onNodeWithText("Koszty w miesiącach").performScrollTo()
         rule.photo("statystyki-dwa-auta")
         rule.onNodeWithText("Na co poszły pieniądze").performScrollTo().assertIsDisplayed()
+        tab("Paliwo")
+        rule.onNodeWithText("Wykresy spalania i cen są po zaznaczeniu jednego auta.").performScrollTo().assertIsDisplayed()
         assertEquals("wykresów spalania i ceny nie ma", 0, rule.onAllNodesWithText("Spalanie, l/100 km").fetchSemanticsNodes().size)
+        rule.photo("statystyki-dwa-auta-paliwo")
+        tab("Przebieg")
+        rule.onNodeWithText("2831 km").assertIsDisplayed()
+        rule.photo("statystyki-dwa-auta-przebieg")
+        tab("Koszty")
+        rule.photo("statystyki-dwa-auta-koszty")
     }
 
     @Test fun `ekran kilku aut przy dużej czcionce`() {

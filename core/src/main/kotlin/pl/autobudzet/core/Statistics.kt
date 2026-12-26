@@ -2,7 +2,9 @@ package pl.autobudzet.core
 
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.abs
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Okres razem z dniem pierwszym i ostatnim. */
 data class Period(val from: LocalDate, val to: LocalDate) {
@@ -16,10 +18,31 @@ data class Period(val from: LocalDate, val to: LocalDate) {
 
 data class ChartPoint(val date: LocalDate, val value: Long)
 
-data class MonthCost(val month: YearMonth, val amountGr: Long)
+/** [groups] to kategorie główne tego miesiąca, bez podkategorii. */
+data class MonthCost(val month: YearMonth, val amountGr: Long, val groups: List<GroupCost> = emptyList())
 
 /** Koszt kategorii, a w [parts] jej podkategorii. */
 data class GroupCost(val id: Long, val name: String, val amountGr: Long, val parts: List<GroupCost> = emptyList())
+
+/** Jeden wpis na liście największych wydatków. [amountGr] nie obejmuje rzeczy, których statystyki teraz nie liczą. */
+data class BigCost(val entryId: Long, val carId: Long, val date: LocalDate, val title: String, val amountGr: Long, val place: String?, val refuel: Boolean)
+
+/**
+ * Jazda w jednym miesiącu, bez zakupu auta. [grPer100Km] jest puste, gdy kilometrów jest za mało, żeby koszt coś mówił.
+ * [kmPerDay] liczy się od poprzedniego odczytu licznika, choćby był dwa miesiące wcześniej. [top] to największy wydatek poza paliwem. [whole] jest fałszem w miesiącu, który trwa albo w którym zaczęła się historia.
+ */
+data class MonthDrive(val month: YearMonth, val km: Int, val costGr: Long, val grPer100Km: Long?, val top: BigCost?, val whole: Boolean, val kmPerDay: Int? = null)
+
+/** Średnia cena litra na jednej stacji. */
+data class StationPrice(val name: String, val count: Int, val priceMilli: Long)
+
+/** Tankowania z okresu. [stations] są od najtańszej, a [longestTank] to najwięcej kilometrów od pełnego baku do następnego, bez dolewania po drodze. */
+data class FuelStats(
+    val amountGr: Long, val volumeMl: Long, val count: Int, val priceMilli: Long, val grPer100Km: Long?, val kmBetween: Int?, val stations: List<StationPrice>, val longestTank: ChartPoint?,
+)
+
+/** Rok obok poprzedniego. [now] i [before] rosną od stycznia; [beforeGr] kończy się tego samego dnia co [nowGr], a [before] na końcu roku. */
+data class YearCompare(val year: Int, val nowGr: Long, val beforeGr: Long, val now: List<ChartPoint>, val before: List<ChartPoint>)
 
 /** [km], [mlPer100Km] i [grPerKm] są puste, gdy danych jest za mało, żeby je policzyć. */
 data class Stats(
@@ -35,38 +58,100 @@ data class Stats(
     val hasPurchase: Boolean = false,
     /** Koszt kilometra razem z zakupem auta; [grPerKm] nigdy go nie obejmuje. */
     val grPerKmWithPurchase: Long? = null,
+    /** Koszt 100 km bez zakupu auta. */
+    val grPer100Km: Long? = null,
+    /** Średnio na miesiąc. Niepełny miesiąc liczy się tylko częścią, więc ten, który trwa, jej nie zaniża. Puste przed upływem pierwszego miesiąca. */
+    val grPerMonth: Long? = null,
+    /** Od największego. */
+    val costs: List<BigCost> = emptyList(),
+    val fuel: FuelStats? = null,
+    val drives: List<MonthDrive> = emptyList(),
+    val kmPerMonth: Int? = null,
+    val kmPerDay: Int? = null,
+    /** Ile kilometrów będzie z całego roku, jeśli reszta będzie taka jak dotąd; tylko w roku, który trwa. */
+    val yearEndKm: Int? = null,
 )
 
+fun costPer100Km(amountGr: Long, km: Int): Long = (amountGr * 100 + km / 2) / km
+
 object Statistics {
+    /** Przy krótszej jeździe koszt 100 km mówiłby tylko o tym, że auto stało. */
+    private const val ENOUGH_KM = 100
+
+    /** Tyle dni musi być między odczytami licznika, żeby z nich przewidywać. */
+    private const val ENOUGH_DAYS = 30
+
     private class Cost(val date: LocalDate, val categoryId: Long, val mainId: Long, val amountGr: Long)
 
-    /** [withPurchase] dolicza zakup auta do sumy, słupków i podziału; duża wpłata zasłoniłaby resztę, więc zwykle jest osobno. */
-    fun build(entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate, withPurchase: Boolean = false): Stats {
+    /**
+     * [withPurchase] dolicza zakup auta do sumy, słupków i podziału; duża wpłata zasłoniłaby resztę, więc zwykle jest osobno.
+     * [former] to dzień, od którego auta już nie ma: dalej nie ma czego uśredniać ani przewidywać.
+     */
+    fun build(
+        entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate, withPurchase: Boolean = false, former: LocalDate? = null,
+    ): Stats {
+        val until = minOf(today, former ?: today)
         val all = costs(entries, categories)
-        val inPeriod = all.filter { it.date in period }
-        val driving = inPeriod.filter { it.mainId != BuiltInCategories.PURCHASE }
-        val shown = if (withPurchase) inPeriod else driving
+        val driving = all.filter { it.mainId != BuiltInCategories.PURCHASE }
+        val drivingNow = driving.filter { it.date in period }
+        val counted = if (withPurchase) all else driving
+        val shown = counted.filter { it.date in period }
         val km = driven(entries, period)
-        val segments = FuelType.entries.flatMap { Consumption.segments(entries, it) }.filter { it.endDate in period }
-        val hasPurchase = all.any { it.mainId == BuiltInCategories.PURCHASE }
+        val segments = segments(entries, period)
+        val hasPurchase = all.size > driving.size
+        val amountGr = shown.sumOf { it.amountGr }
+        val covered = covered(period, counted.minOfOrNull { it.date }, maxOf(until, shown.maxOfOrNull { it.date } ?: until))
+        val pace = pace(entries, period)
+        val drives = drives(entries, categories, driving, period, until)
+        val names = categories.associateBy { it.id }
         return Stats(
-            totalGr = shown.sumOf { it.amountGr },
+            totalGr = amountGr,
             km = km,
             mlPer100Km = Consumption.average(segments),
-            grPerKm = km?.let { perKm(driving, it) },
-            months = months(shown, period, today),
+            grPerKm = km?.let { perKm(drivingNow, it) },
+            months = covered?.let { months(shown, it, period, until, categories) }.orEmpty(),
             consumption = segments.map { ChartPoint(it.endDate, it.mlPer100Km) },
-            prices = entries.filterIsInstance<Refuel>().filter { it.date in period }.sortedWith(entryOrder).map { ChartPoint(it.date, it.priceMilli) },
+            prices = refuels(entries, period).map { ChartPoint(it.date, it.priceMilli) },
             groups = groups(shown, categories),
             hasPurchase = hasPurchase,
-            grPerKmWithPurchase = km?.takeIf { hasPurchase }?.let { perKm(inPeriod, it) },
+            grPerKmWithPurchase = km?.takeIf { hasPurchase }?.let { perKm(all.filter { cost -> cost.date in period }, it) },
+            grPer100Km = km?.let { costPer100Km(drivingNow.sumOf { cost -> cost.amountGr }, it) },
+            grPerMonth = covered?.let { perMonth(amountGr, it) },
+            costs = entries.filter { it.date in period }.mapNotNull { big(it, names, withPurchase) }.sortedByDescending { it.amountGr },
+            fuel = fuel(entries, period, segments, km),
+            drives = drives,
+            kmPerMonth = km?.let { covered(period, firstReading(entries), until)?.let { covered -> perMonth(it.toLong(), covered) } }?.toInt(),
+            kmPerDay = pace?.rounded,
+            yearEndKm = pace?.takeIf { it.days >= ENOUGH_DAYS && former == null && today in period && period == Period.year(today.year) }
+                ?.let { ((it.km + it.perDay * ChronoUnit.DAYS.between(it.last, period.to)) / 10).roundToInt() * 10 },
         )
     }
 
     /** Kilka aut naraz: sumują się tylko koszty. Przebieg, spalanie i koszt kilometra mają sens osobno dla każdego auta, więc tu są puste. */
     fun together(entries: List<Entry>, categories: List<Category>, period: Period, today: LocalDate, withPurchase: Boolean = false): Stats =
         build(entries, categories, period, today, withPurchase)
-            .copy(km = null, mlPer100Km = null, grPerKm = null, consumption = emptyList(), prices = emptyList(), grPerKmWithPurchase = null)
+            .copy(
+                km = null, mlPer100Km = null, grPerKm = null, grPer100Km = null, consumption = emptyList(), prices = emptyList(), grPerKmWithPurchase = null,
+                fuel = null, drives = emptyList(), kmPerMonth = null, kmPerDay = null, yearEndKm = null,
+            )
+
+    /** Null, gdy wpisy nie obejmują całego poprzedniego roku: z samą jego końcówką każdy następny rok wyglądałby na droższy. */
+    fun yearOnYear(entries: List<Entry>, categories: List<Category>, year: Int, until: LocalDate, withPurchase: Boolean = false): YearCompare? {
+        val costs = costs(entries, categories).filter { withPurchase || it.mainId != BuiltInCategories.PURCHASE }
+        val first = costs.minOfOrNull { it.date } ?: return null
+        if (year > until.year || YearMonth.from(first) > YearMonth.of(year - 1, 1)) return null
+        val end = minOf(until, LocalDate.of(year, 12, 31))
+        fun growing(year: Int, end: LocalDate): List<ChartPoint> {
+            val inYear = costs.filter { it.date.year == year }
+            val days = (1..12).map { YearMonth.of(year, it).atEndOfMonth() }.takeWhile { it < end } + end
+            return listOf(ChartPoint(LocalDate.of(year, 1, 1), 0)) + days.map { day -> ChartPoint(day, inYear.filter { it.date <= day }.sumOf { it.amountGr }) }
+        }
+        val now = growing(year, end)
+        val before = growing(year - 1, LocalDate.of(year - 1, 12, 31))
+        // 29 lutego porównuje się z 28 lutego
+        val beforeGr = costs.filter { it.date.year == year - 1 && it.date <= end.minusYears(1) }.sumOf { it.amountGr }
+        return if (beforeGr > 0) YearCompare(year, now.last().value, beforeGr, now, before) else null
+    }
 
     private fun costs(entries: List<Entry>, categories: List<Category>): List<Cost> {
         val main = categories.associate { it.id to (it.parentId ?: it.id) }
@@ -81,18 +166,108 @@ object Statistics {
     private fun perKm(costs: List<Cost>, km: Int): Long = (costs.sumOf { it.amountGr } + km / 2) / km
 
     /** Suma przyrostów licznika. Spadek oznacza nowy licznik, więc jego odczyt tylko zaczyna liczenie od nowa. */
-    internal fun driven(entries: List<Entry>, period: Period): Int? {
+    internal fun driven(entries: List<Entry>, period: Period): Int? =
+        readings(entries, period).map { it.odometerKm!! }.zipWithNext { a, b -> (b - a).coerceAtLeast(0) }.sum().takeIf { it > 0 }
+
+    private fun readings(entries: List<Entry>, period: Period): List<Entry> {
         val readings = entries.sortedWith(entryOrder).filter { it.odometerKm != null && it.date <= period.to }
-        val before = readings.lastOrNull { it.date < period.from }
-        val counted = listOfNotNull(before) + readings.filter { it.date >= period.from }
-        return counted.map { it.odometerKm!! }.zipWithNext { a, b -> (b - a).coerceAtLeast(0) }.sum().takeIf { it > 0 }
+        return listOfNotNull(readings.lastOrNull { it.date < period.from }) + readings.filter { it.date >= period.from }
     }
 
-    private fun months(entries: List<Cost>, period: Period, today: LocalDate): List<MonthCost> {
-        val byMonth = entries.groupBy { YearMonth.from(it.date) }
-        val last = minOf(YearMonth.from(period.to), maxOf(YearMonth.from(today), byMonth.keys.maxOrNull() ?: YearMonth.from(today)))
-        return generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= last }
-            .map { month -> MonthCost(month, byMonth[month].orEmpty().sumOf { it.amountGr }) }.toList()
+    private fun firstReading(entries: List<Entry>): LocalDate? = entries.filter { it.odometerKm != null }.minOfOrNull { it.date }
+
+    private class Pace(val km: Int, val days: Int, val last: LocalDate) {
+        val perDay: Double get() = km.toDouble() / days
+
+        /** Puste, gdy dni jest tak mało, że liczba nic by nie mówiła. */
+        val rounded: Int? get() = perDay.roundToInt().takeIf { days >= 7 && it > 0 }
+    }
+
+    /** Tempo jazdy między pierwszym a ostatnim odczytem, a nie między końcami okresu: po ostatnim odczycie nie wiadomo, ile przejechano. */
+    private fun pace(entries: List<Entry>, period: Period): Pace? {
+        val readings = readings(entries, period).ifEmpty { return null }
+        val days = ChronoUnit.DAYS.between(readings.first().date, readings.last().date).toInt()
+        return driven(entries, period)?.takeIf { days > 0 }?.let { Pace(it, days, readings.last().date) }
+    }
+
+    /** Część okresu, z której są dane: od pierwszego wpisu w całej historii do [until]. */
+    private fun covered(period: Period, first: LocalDate?, until: LocalDate): Period? =
+        first?.let { Period(maxOf(period.from, it), minOf(period.to, until)) }?.takeIf { it.from <= it.to }
+
+    /** Ile miesięcy ma okres; niepełny liczy się częścią. */
+    private fun monthsIn(period: Period): Double = monthsOf(period).sumOf { month ->
+        val days = ChronoUnit.DAYS.between(maxOf(period.from, month.atDay(1)), minOf(period.to, month.atEndOfMonth())) + 1
+        days.toDouble() / month.lengthOfMonth()
+    }
+
+    private fun monthsOf(period: Period): List<YearMonth> =
+        generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(period.to) }.toList()
+
+    private fun perMonth(value: Long, covered: Period): Long? = monthsIn(covered).takeIf { it >= 1 }?.let { (value / it).roundToLong() }
+
+    /** Miesiące od pierwszego wpisu w historii: wcześniejsze byłyby puste, bo nikt ich nie zapisywał. */
+    private fun months(costs: List<Cost>, covered: Period, period: Period, until: LocalDate, categories: List<Category>): List<MonthCost> {
+        val byMonth = costs.groupBy { YearMonth.from(it.date) }
+        val last = minOf(YearMonth.from(period.to), maxOf(YearMonth.from(until), byMonth.keys.maxOrNull() ?: YearMonth.from(until)))
+        return monthsOf(Period(covered.from, last.atEndOfMonth())).map { month ->
+            val inMonth = byMonth[month].orEmpty()
+            MonthCost(month, inMonth.sumOf { it.amountGr }, groups(inMonth, categories).map { it.copy(parts = emptyList()) })
+        }
+    }
+
+    private fun drives(entries: List<Entry>, categories: List<Category>, driving: List<Cost>, period: Period, until: LocalDate): List<MonthDrive> {
+        val first = firstReading(entries) ?: return emptyList()
+        val names = categories.associateBy { it.id }
+        val covered = covered(period, first, maxOf(until, entries.filter { it.date in period }.maxOfOrNull { it.date } ?: until)) ?: return emptyList()
+        val byMonth = driving.groupBy { YearMonth.from(it.date) }
+        val entriesByMonth = entries.groupBy { YearMonth.from(it.date) }
+        return monthsOf(covered).map { month ->
+            val km = driven(entries, Period.month(month)) ?: 0
+            val costGr = byMonth[month].orEmpty().sumOf { it.amountGr }
+            val top = entriesByMonth[month].orEmpty().filter { it is Expense }.mapNotNull { big(it, names, withPurchase = false) }.maxByOrNull { it.amountGr }
+            MonthDrive(
+                month, km, costGr, km.takeIf { it >= ENOUGH_KM }?.let { costPer100Km(costGr, it) }, top,
+                whole = month.atDay(1).let { it >= first && it >= period.from } && month.atEndOfMonth().let { it < until && it <= period.to },
+                kmPerDay = pace(entries, Period.month(month))?.rounded,
+            )
+        }
+    }
+
+    private fun big(entry: Entry, categories: Map<Long, Category>, withPurchase: Boolean): BigCost? {
+        val counted = if (entry !is Expense || withPurchase) entry else entry.copy(items = entry.items.filter { (categories[it.categoryId]?.parentId ?: it.categoryId) != BuiltInCategories.PURCHASE })
+        if (counted.amountGr <= 0) return null
+        val place = when (entry) {
+            is Refuel -> entry.station
+            is Expense -> entry.place
+        }
+        return BigCost(entry.id, entry.carId, entry.date, History.title(counted, categories), counted.amountGr, place, entry is Refuel)
+    }
+
+    private fun refuels(entries: List<Entry>, period: Period): List<Refuel> = entries.filterIsInstance<Refuel>().filter { it.date in period }.sortedWith(entryOrder)
+
+    private fun segments(entries: List<Entry>, period: Period): List<Segment> =
+        FuelType.entries.flatMap { Consumption.segments(entries, it) }.filter { it.endDate in period }
+
+    private fun fuel(entries: List<Entry>, period: Period, segments: List<Segment>, km: Int?): FuelStats? {
+        val refuels = refuels(entries, period).ifEmpty { return null }
+        val between = entries.filterIsInstance<Refuel>().sortedWith(entryOrder).zipWithNext()
+            .filter { (_, next) -> next.date in period && !next.missedPrevious }.map { (one, next) -> next.odometerKm - one.odometerKm }.filter { it > 0 }
+        // Odcinek jest z jednego baku, gdy wlano na nim tylko tyle, ile przy ostatnim tankowaniu
+        val volumes = refuels.associate { it.id to it.volumeMl }
+        val longest = segments.filter { volumes[it.endEntryId] == it.volumeMl }.maxByOrNull { it.km }
+        val stations = refuels.filter { !it.station.isNullOrBlank() }.groupBy { it.station!!.trim().lowercase() }
+            .map { (_, here) -> StationPrice(here.last().station!!.trim(), here.size, averagePrice(here)) }.sortedWith(compareBy({ it.priceMilli }, { -it.count }))
+        val amountGr = refuels.sumOf { it.amountGr }
+        return FuelStats(
+            amountGr, refuels.sumOf { it.volumeMl }, refuels.size, averagePrice(refuels), km?.let { costPer100Km(amountGr, it) },
+            between.takeIf { it.isNotEmpty() }?.average()?.roundToInt(), stations, longest?.let { ChartPoint(it.endDate, it.km.toLong()) },
+        )
+    }
+
+    /** Średnia ważona litrami: małe tankowanie znaczy mniej niż duże. */
+    private fun averagePrice(refuels: List<Refuel>): Long {
+        val volume = refuels.sumOf { it.volumeMl }
+        return if (volume == 0L) refuels.map { it.priceMilli }.average().roundToLong() else (refuels.sumOf { it.priceMilli * it.volumeMl } + volume / 2) / volume
     }
 
     private fun groups(costs: List<Cost>, categories: List<Category>): List<GroupCost> {
@@ -105,17 +280,4 @@ object Statistics {
             GroupCost(main, names[main] ?: "Inne", inMain.sum(), parts.takeIf { it.singleOrNull()?.id != main }.orEmpty())
         }.filter { it.amountGr > 0 }.sortedByDescending { it.amountGr }
     }
-}
-
-/**
- * Które punkty wykresu dostają opis: do siedmiu wszystkie, powyżej tylko ostatni, najwyższy i najniższy.
- * Opis, który wszedłby na inny, odpada.
- */
-fun chartLabels(values: List<Long>): Set<Int> {
-    if (values.size <= 7) return values.indices.toSet()
-    val picked = mutableListOf(values.lastIndex)
-    for (candidate in listOf(values.indexOf(values.max()), values.indexOf(values.min()))) {
-        if (picked.all { abs(it - candidate) * 7 > values.lastIndex }) picked += candidate
-    }
-    return picked.toSet()
 }

@@ -58,14 +58,16 @@ class StatisticsTest {
     }
 
     @Test
-    fun `każdy miesiąc okresu ma słupek, przyszłe są pominięte`() {
+    fun `słupki są od pierwszego miesiąca historii, a przyszłe miesiące są pominięte`() {
         val months = stats(Period.year(2026)).months
-        assertEquals(12, months.size)
-        assertEquals(MonthCost(YearMonth.of(2026, 1), 0), months.first())
-        assertEquals(listOf(113760L, 52240L, 61243L), months.takeLast(3).map { it.amountGr })
+        assertEquals(listOf(10, 11, 12), months.map { it.month.monthValue })
+        assertEquals(listOf(113760L, 52240L, 61243L), months.map { it.amountGr })
+        assertEquals(listOf("Ubezpieczenie i formalności" to 89000L, "Paliwo i ładowanie" to 24760L), months[0].groups.map { it.name to it.amountGr })
         val soFar = entries.filter { it.date <= day("11-05") }
-        val halfYear = Statistics.build(soFar, categories, Period.year(2026), today = day("11-05")).months
-        assertEquals(YearMonth.of(2026, 11), halfYear.last().month)
+        assertEquals(YearMonth.of(2026, 11), Statistics.build(soFar, categories, Period.year(2026), today = day("11-05")).months.last().month)
+        val older = entries + expense(9, "01-10", 100).copy(date = LocalDate.of(2025, 6, 1))
+        assertEquals("wcześniejsza historia: puste miesiące zostają", 12, stats(Period.year(2026), older).months.size)
+        assertEquals("rok sprzed historii", emptyList<MonthCost>(), stats(Period.year(2025)).months.filter { it.amountGr > 0 })
     }
 
     @Test
@@ -116,5 +118,135 @@ class StatisticsTest {
     fun `granice okresu należą do okresu`() {
         val edge = listOf(expense(1, "11-01", 100), expense(2, "11-30", 10), expense(3, "10-31", 1), expense(4, "12-01", 1))
         assertEquals(110L, stats(november, edge).totalGr)
+    }
+
+    /** Dwa pełne lata: co miesiąc tankowanie za 300 zł i 1000 km, a w marcu ubezpieczenie. */
+    private fun twoYears(until: LocalDate): List<Entry> = (0..23).flatMap { i ->
+        val date = LocalDate.of(2025, 1, 10).plusMonths(i.toLong())
+        listOfNotNull(
+            refuel(i + 1L, "01-01", 10000 + 1000 * i, 50.0, 30000).copy(date = date, station = if (i % 3 == 0) "Tania" else "Droga", priceMilli = if (i % 3 == 0) 5900 else 6200),
+            if (date.monthValue == 3) expense(100L + i, "01-01", if (date.year == 2025) 100000 else 120000).copy(date = date) else null,
+        )
+    }.filter { it.date <= until }
+
+    @Test
+    fun `średnia na miesiąc nie zaniża się przez miesiąc, który trwa, ani przez czas przed historią`() {
+        val whole = Statistics.build(twoYears(today), categories, Period.year(2025), today)
+        assertEquals(460000L, whole.totalGr)
+        assertEquals(Math.round(460000 / (22 / 31.0 + 11)), whole.grPerMonth)
+        val next = Statistics.build(twoYears(today), categories, Period.year(2026), today)
+        assertEquals("grudzień liczy się jako 23 z 31 dni", Math.round(480000 / (11 + 23 / 31.0)), next.grPerMonth)
+        val closed = Statistics.build(twoYears(today), categories, Period.year(2026), LocalDate.of(2027, 2, 1))
+        assertEquals("a po zamknięciu roku to po prostu suma przez 12", 40000L, closed.grPerMonth)
+    }
+
+    @Test
+    fun `za krótko, żeby liczyć średnią miesięczną`() {
+        val stats = Statistics.build(listOf(refuel(1, "12-10", 1000), refuel(2, "12-20", 1500)), categories, Period.year(2026), today)
+        assertNull(stats.grPerMonth)
+        assertNull(stats.kmPerMonth)
+        assertEquals(50, stats.kmPerDay)
+        assertNull("z dziesięciu dni nie ma czego przewidywać", stats.yearEndKm)
+    }
+
+    @Test
+    fun `jazda w miesiącach sumuje się do przebiegu okresu`() {
+        val stats = stats(Period.year(2026))
+        assertEquals(listOf(0, 1192, 639), stats.drives.map { it.km })
+        assertEquals(stats.km, stats.drives.sumOf { it.km })
+        assertEquals(listOf(null, 4383L, 9584L), stats.drives.map { it.grPer100Km })
+        assertEquals("Olej i filtr", stats.drives.last().top?.title)
+        assertEquals("październik zaczęty w środku, grudzień jeszcze trwa", listOf(false, true, false), stats.drives.map { it.whole })
+    }
+
+    @Test
+    fun `miesiąc bez odczytu licznika nie zawyża tempa następnego`() {
+        val gap = listOf(refuel(1, "08-31", 1000), refuel(2, "10-10", 1800), refuel(3, "10-30", 2500), expense(4, "09-10"))
+        val drives = stats(Period.year(2026), gap).drives.filter { it.month.monthValue in 9..10 }
+        assertEquals(listOf(0, 1500), drives.map { it.km })
+        assertEquals("1500 km w 60 dni, a nie w 31", listOf(null, 25), drives.map { it.kmPerDay })
+        assertEquals("tyle samo co w statystykach samego października", 25, stats(Period.month(YearMonth.of(2026, 10)), gap).kmPerDay)
+    }
+
+    @Test
+    fun `kilka kilometrów to za mało na koszt 100 km`() {
+        val barely = stats(november, listOf(refuel(1, "11-01", 1000), refuel(2, "11-20", 1099)))
+        assertNull(barely.drives.single().grPer100Km)
+        assertEquals(99, barely.drives.single().km)
+    }
+
+    @Test
+    fun `przewidywany przebieg tylko w roku, który trwa, i tylko dla auta, które jest`() {
+        val soFar = twoYears(day("06-30"))
+        val stats = Statistics.build(soFar, categories, Period.year(2026), day("06-30"))
+        assertEquals("od odczytu z grudnia do czerwcowego", 6000, stats.km)
+        assertEquals(33, stats.kmPerDay)
+        // 6000 km w 182 dni, a od 10 czerwca do końca roku zostały 204
+        assertEquals(12730, stats.yearEndKm)
+        assertNull(Statistics.build(soFar, categories, Period.year(2026), day("06-30"), former = day("06-15")).yearEndKm)
+        assertNull(Statistics.build(soFar, categories, Period.month(YearMonth.of(2026, 6)), day("06-30")).yearEndKm)
+        assertNull(Statistics.build(twoYears(today), categories, Period.year(2025), today).yearEndKm)
+    }
+
+    @Test
+    fun `po sprzedaży auta nie ma pustych miesięcy ani zaniżonej średniej`() {
+        val stats = Statistics.build(twoYears(day("04-15")), categories, Period.year(2026), today, former = day("04-15"))
+        assertEquals(4, stats.months.size)
+        assertEquals(4, stats.drives.size)
+        assertEquals(Math.round(240000 / 3.5), stats.grPerMonth)
+    }
+
+    @Test
+    fun `rok do roku liczy oba lata do tego samego dnia`() {
+        val entries = twoYears(day("03-20"))
+        val compare = Statistics.yearOnYear(entries, categories, 2026, day("03-20"))!!
+        assertEquals("3 tankowania i ubezpieczenie", 210000L to 190000L, compare.nowGr to compare.beforeGr)
+        assertEquals("do dziś", ChartPoint(day("03-20"), 210000), compare.now.last())
+        assertEquals("poprzedni rok jest cały", ChartPoint(LocalDate.of(2025, 12, 31), 460000), compare.before.last())
+        assertEquals(listOf(4, 13), listOf(compare.now.size, compare.before.size))
+        assertNull("2024 nie ma wpisów", Statistics.yearOnYear(entries, categories, 2025, day("03-20")))
+        assertNull("sama końcówka poprzedniego roku to za mało", Statistics.yearOnYear(entries.filter { it.date >= LocalDate.of(2025, 11, 1) }, categories, 2026, day("03-20")))
+        val full = Statistics.yearOnYear(twoYears(today), categories, 2026, LocalDate.of(2027, 1, 5))!!
+        assertEquals("zamknięte lata porównują się w całości", 480000L to 460000L, full.nowGr to full.beforeGr)
+        assertEquals(13, full.now.size)
+    }
+
+    @Test
+    fun `tankowania - litry, średnia cena, odległości i stacje`() {
+        val fuel = Statistics.build(twoYears(today), categories, Period.year(2026), today).fuel!!
+        assertEquals(listOf(360000L, 600000L), listOf(fuel.amountGr, fuel.volumeMl))
+        assertEquals(12, fuel.count)
+        assertEquals("ważona litrami", 6100L, fuel.priceMilli)
+        assertEquals(3000L, fuel.grPer100Km)
+        assertEquals(1000, fuel.kmBetween)
+        assertEquals(listOf(StationPrice("Tania", 4, 5900), StationPrice("Droga", 8, 6200)), fuel.stations)
+        assertNull(stats(november, listOf(expense(1, "11-10"))).fuel)
+    }
+
+    @Test
+    fun `najdłuższy bak nie obejmuje odcinka z dolewaniem, a pominięte tankowanie nie liczy się do odległości`() {
+        val topped = listOf(refuel(1, "11-01", 1000), refuel(2, "11-05", 1500, full = false), refuel(3, "11-10", 2000), refuel(4, "11-20", 2600), refuel(5, "11-28", 4000, missed = true))
+        val fuel = stats(november, topped).fuel!!
+        assertEquals(ChartPoint(day("11-20"), 600), fuel.longestTank)
+        assertEquals("500, 500 i 600", 533, fuel.kmBetween)
+    }
+
+    @Test
+    fun `największe wydatki od najdroższego, bez rzeczy z zakupu auta`() {
+        val mixed = Expense(9, 1, day("11-20"), null, listOf(ExpenseItem(2001, 5000000), ExpenseItem(BuiltInCategories.CAR_WASH, 3000)), place = "Salon")
+        val costs = stats(november, entries + mixed).costs
+        assertEquals(listOf(26156L, 24884L, 3000L, 1200L), costs.map { it.amountGr })
+        assertEquals(BigCost(9, 1, day("11-20"), "Myjnia", 3000, "Salon", refuel = false), costs[2])
+        val all = Statistics.build(entries + mixed, categories, november, today, withPurchase = true).costs
+        assertEquals(5003000L, all.first().amountGr)
+    }
+
+    @Test
+    fun `kilka aut razem ma koszty, ale nie ma jazdy ani tankowań`() {
+        val both = Statistics.together(entries, categories, Period.year(2026), today)
+        assertEquals(entries.sumOf { it.amountGr }, both.totalGr)
+        assertEquals(listOf(null, null, null, null, null), both.run { listOf(km, fuel, kmPerMonth, kmPerDay, yearEndKm) })
+        assertEquals(emptyList<MonthDrive>(), both.drives)
+        assertEquals(8, both.costs.size)
     }
 }

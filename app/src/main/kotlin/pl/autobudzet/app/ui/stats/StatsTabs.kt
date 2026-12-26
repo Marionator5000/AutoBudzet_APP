@@ -1,0 +1,464 @@
+package pl.autobudzet.app.ui.stats
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.AppShape
+import pl.autobudzet.app.ui.theme.BarPart
+import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.CheckRow
+import pl.autobudzet.app.ui.theme.LinePlot
+import pl.autobudzet.app.ui.theme.MonthBar
+import pl.autobudzet.app.ui.theme.MonthChart
+import pl.autobudzet.app.ui.theme.PlotLine
+import pl.autobudzet.app.ui.theme.chartQuiet
+import pl.autobudzet.app.ui.theme.chartRest
+import pl.autobudzet.core.BuiltInCategories
+import pl.autobudzet.core.ChartPoint
+import pl.autobudzet.core.Dates
+import pl.autobudzet.core.GroupCost
+import pl.autobudzet.core.MonthDrive
+import pl.autobudzet.core.Numbers
+import pl.autobudzet.core.Period
+import pl.autobudzet.core.Stats
+import pl.autobudzet.core.YearCompare
+import pl.autobudzet.core.chartScale
+import pl.autobudzet.core.compared
+import pl.autobudzet.core.costPer100Km
+import pl.autobudzet.core.labelOrder
+import pl.autobudzet.core.lineScale
+import pl.autobudzet.core.plural
+
+/** Kwota na podziałce i pod słupkiem: pełne złote. */
+private const val ZLOTY = 100L
+
+private const val BIGGEST = 5
+
+/** Od tylu miesięcy jest z czym porównywać. */
+private const val FEW_MONTHS = 3
+
+@Composable
+internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsViewModel, onOpen: (Long) -> Unit) {
+    val stats = state.stats
+    Hero(Numbers.money(stats.totalGr), "zł") {
+        comparison(state, today)?.let { (text, more) -> Compared(text, more) }
+        if (state.several) Note(together(state))
+    }
+    if (state.several) {
+        CarRows(state) { _, stats ->
+            val perKm = if (state.withPurchase && stats.grPerKmWithPurchase != null) "${Numbers.money(stats.grPerKmWithPurchase!!)} zł/km z zakupem" else stats.grPerKm?.let { "${Numbers.money(it)} zł/km" }
+            listOfNotNull(stats.mlPer100Km?.let { "${Numbers.consumption(it)} l/100 km" }, perKm, stats.km?.let { "${Numbers.km(it)} km" }) to "${Numbers.money(stats.totalGr)} zł"
+        }
+    } else {
+        val perKm = Figure("Na kilometr", stats.grPerKm?.let(Numbers::money), "zł", stats.grPerKmWithPurchase?.let { "z zakupem auta ${Numbers.money(it)} zł" })
+        val consumption = Figure("Spalanie", stats.mlPer100Km?.let(Numbers::consumption), "l/100 km")
+        val km = Figure("Przejechane", stats.km?.let(Numbers::km), "km")
+        if (state.month == null) {
+            Tiles(Figure("Średnio na miesiąc", stats.grPerMonth?.let(Numbers::zloty), "zł"), perKm, consumption, km)
+        } else {
+            val fuel = stats.groups.find { it.id == BuiltInCategories.FUEL }?.amountGr ?: 0
+            Tiles(km, consumption, perKm, Figure("Paliwo w kosztach", stats.totalGr.takeIf { it > 0 }?.let { percent(fuel, it).removeSuffix("%") }, "%"))
+        }
+    }
+    PurchaseCheck(state, model)
+    if (stats.groups.isEmpty()) Nothing(state)
+    MonthCosts(state, model)
+    if (stats.groups.isNotEmpty()) Shares(stats.groups, stats.totalGr)
+    state.compare?.let { YearLines(it) }
+    if (state.month != null) Biggest(state, onOpen)
+}
+
+/** Zdanie pod sumą; druga wartość mówi, czy wydano więcej, a pusta, że nie ma czego chwalić ani ganić. */
+private fun comparison(state: StatsUiState, today: LocalDate): Pair<String, Boolean?>? {
+    val total = state.stats.totalGr
+    state.compare?.let {
+        val whole = it.now.last().date == LocalDate.of(it.year, 12, 31)
+        val text = compared(it.nowGr, it.beforeGr, "w ${it.year - 1}" + if (whole) "" else " do tego dnia") ?: return null
+        return text.replaceFirstChar(Char::uppercase) to (it.nowGr > it.beforeGr).takeIf { _ -> it.nowGr != it.beforeGr }
+    }
+    val usual = state.chart.grPerMonth?.takeIf { state.month != null && state.chart.months.size >= FEW_MONTHS && total > 0 } ?: return null
+    val difference = "${Numbers.zloty(abs(total - usual))} zł"
+    return when {
+        abs(total - usual) < ZLOTY -> "Tyle co zwykle w miesiącu" to null
+        total > usual -> "$difference więcej niż zwykle w miesiącu" to true
+        // Miesiąc, który trwa, zawsze zaczyna się od „mniej”
+        today in state.period -> "Zwykle w miesiącu wychodzi ${Numbers.zloty(usual)} zł" to null
+        else -> "$difference mniej niż zwykle w miesiącu" to false
+    }
+}
+
+private fun together(state: StatsUiState) = "${plural(state.cars.count { it.stats != null }, "auto", "auta", "aut")} razem"
+
+@Composable
+private fun PurchaseCheck(state: StatsUiState, model: StatsViewModel) {
+    if (state.stats.hasPurchase) CheckRow("Licz też zakup auta", state.withPurchase, model::setWithPurchase)
+}
+
+@Composable
+private fun Nothing(state: StatsUiState) =
+    Note(if (state.stats.hasPurchase && !state.withPurchase) "Poza zakupem auta nie ma wpisów w tym okresie." else "Brak wpisów w tym okresie.")
+
+/** Każde auto osobno: wspólne spalanie nic by nie mówiło. [line] daje szczegóły i kwotę. */
+@Composable
+private fun CarRows(state: StatsUiState, line: (StatsCar, Stats) -> Pair<List<String>, String>) {
+    Column {
+        state.cars.forEachIndexed { i, car ->
+            val (details, value) = line(car, car.stats ?: return@forEachIndexed)
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).background(carColor(i), CircleShape))
+                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                    Text(car.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                    Text(details.joinToString(" · ").ifEmpty { "za mało danych o przebiegu" }, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+                }
+                Text(value, color = App.colors.ink, fontSize = 20.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
+            }
+            HorizontalDivider(color = App.colors.line)
+        }
+    }
+}
+
+/** Słupki podzielone na zaznaczone auta, w ich kolorach. */
+private fun carBars(state: StatsUiState, months: List<YearMonth>, value: (Stats, YearMonth) -> Long): List<MonthBar> =
+    months.map { month -> MonthBar(month, state.cars.mapIndexedNotNull { i, car -> car.chart?.let { BarPart(carColor(i), value(it, month)) } }) }
+
+private fun costOf(stats: Stats, month: YearMonth, groupId: Long? = null): Long =
+    stats.months.find { it.month == month }?.let { found -> if (groupId == null) found.amountGr else found.groups.find { it.id == groupId }?.amountGr } ?: 0
+
+/** Miesiąc wybrany dotknięciem słupka; po zmianie okresu wybór znika. */
+@Composable
+private fun rememberMonth(state: StatsUiState): Pair<YearMonth?, (YearMonth) -> Unit> {
+    var picked by rememberSaveable(state.label) { mutableStateOf<String?>(null) }
+    return picked?.let(YearMonth::parse) to { picked = it.toString() }
+}
+
+private val StatsUiState.monthsTitle get() = if (month == null) "Koszty w miesiącach" else "Na tle innych miesięcy"
+
+@Composable
+private fun MonthCosts(state: StatsUiState, model: StatsViewModel) {
+    val months = state.chart.months
+    if (months.size < 2 || months.none { it.amountGr > 0 }) return
+    val (touched, touch) = rememberMonth(state)
+    val selected = state.month ?: touched?.takeIf { on -> months.any { it.month == on } } ?: months.last { it.amountGr > 0 }.month
+    Section(state.monthsTitle, state.chart.grPerMonth?.let { { Average("${Numbers.zloty(it)} zł") } }) {
+        if (state.several) Legend(*state.cars.mapIndexedNotNull { i, car -> car.stats?.let { carColor(i) to car.name } }.toTypedArray())
+        val bars = if (state.several) carBars(state, months.map { it.month }) { stats, month -> costOf(stats, month) }
+        else months.map { MonthBar(it.month, listOf(BarPart(if (it.month == selected) App.colors.accent else chartQuiet, it.amountGr))) }
+        MonthChart(bars, state.monthsTitle, ZLOTY, Numbers::zloty, selected, if (state.month == null) touch else model::showMonth, state.chart.grPerMonth, band = state.several) { "${Numbers.zloty(it)} zł" }
+        if (state.month == null) months.find { it.month == selected }?.let { month ->
+            val detail = if (state.several) state.cars.mapNotNull { car -> car.chart?.let { car.name to costOf(it, month.month) } } else month.groups.map { shortName(it) to it.amountGr }
+            Picked(Dates.month(month.month), "${Numbers.money(month.amountGr)} zł", detail.filter { it.second > 0 }.joinToString { (name, gr) -> "$name ${Numbers.zloty(gr)} zł" }.ifEmpty { "Brak wpisów w tym miesiącu." })
+        }
+    }
+}
+
+/** Dotknięcie kategorii rozwija jej podkategorie. */
+@Composable
+private fun Shares(groups: List<GroupCost>, totalGr: Long) {
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    Section("Na co poszły pieniądze") {
+        if (groups.size > 1) SplitBar(groups)
+        Column {
+            groups.forEach { group ->
+                val on = group.id == open
+                val expandable = if (group.parts.isEmpty()) Modifier else {
+                    Modifier.clickable(role = Role.Button) { open = if (on) null else group.id }.semantics { stateDescription = if (on) "rozwinięta" else "zwinięta" }
+                }
+                GroupRow(group.name, group.id, "${Numbers.zloty(group.amountGr)} zł", group.amountGr, groups.first().amountGr, percent(group.amountGr, totalGr), expandable) {
+                    if (group.parts.isNotEmpty()) Icon(AppIcons.Forward, contentDescription = null, Modifier.size(14.dp).rotate(if (on) 90f else 0f), App.colors.secondary)
+                }
+                if (on) Parts(group.parts)
+            }
+        }
+    }
+}
+
+@Composable
+private fun YearLines(compare: YearCompare) {
+    Section("Rok do roku", { Side("suma od stycznia") }) {
+        val before = "${compare.year - 1}" + if (compare.now.last().date.dayOfYear < 365) " do tego dnia" else ""
+        val texts = "${compare.year}: ${Numbers.zloty(compare.nowGr)} zł" to "$before: ${Numbers.zloty(compare.beforeGr)} zł"
+        Legend(App.colors.accent to texts.first, chartQuiet to texts.second)
+        val lines = listOf(
+            PlotLine(chartQuiet, compare.before.map { it.copy(date = it.date.plusYears(1)) }, listOf(compare.before.lastIndex), labels = false),
+            PlotLine(App.colors.accent, compare.now, listOf(compare.now.lastIndex), labels = false),
+        )
+        LinePlot(lines, "Rok do roku: ${texts.first}, ${texts.second}", Period.year(compare.year), chartScale(0, maxOf(compare.now.last().value, compare.before.last().value), ZLOTY), Numbers::zloty)
+    }
+}
+
+/** Paliwo w skali roku jest zawsze takie samo, więc zasłoniłoby resztę; w jednym miesiącu już nie. */
+@Composable
+private fun Biggest(state: StatsUiState, onOpen: (Long) -> Unit) {
+    val withFuel = state.month != null
+    val costs = state.stats.costs.filter { withFuel || !it.refuel }.take(BIGGEST)
+    if (costs.isEmpty()) return
+    Section("Największe wydatki", if (withFuel) null else ({ Side("bez paliwa") })) {
+        Column {
+            costs.forEach { cost ->
+                val car = state.cars.find { it.id == cost.carId }?.name?.takeIf { state.several }
+                ListRow(cost.title, listOfNotNull(Dates.long(cost.date), cost.place, car).joinToString(", "), "${Numbers.money(cost.amountGr)} zł") { onOpen(cost.entryId) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CostsTab(state: StatsUiState, model: StatsViewModel, onOpen: (Long) -> Unit) {
+    val stats = state.stats
+    var picked by rememberSaveable { mutableStateOf<Long?>(null) }
+    val group = stats.groups.find { it.id == picked } ?: stats.groups.firstOrNull()
+    if (group == null) {
+        Hero(Numbers.money(0), "zł")
+        PurchaseCheck(state, model)
+        return Nothing(state)
+    }
+    Hero(Numbers.money(group.amountGr), "zł") {
+        Note("${group.name}, ${percent(group.amountGr, stats.totalGr)} wszystkich kosztów")
+        if (state.several) Note(together(state))
+    }
+    PurchaseCheck(state, model)
+    val months = state.chart.months
+    if (months.size > 1) {
+        val (touched, touch) = rememberMonth(state)
+        val selected = state.month ?: touched
+        val color = CategoryLook.of(group.id).ink
+        val title = if (state.month == null) "W miesiącach, zł" else "Na tle innych miesięcy, zł"
+        Section(title) {
+            Legend(color to group.name, chartRest to "pozostałe")
+            val bars = months.map { month -> costOf(state.chart, month.month, group.id).let { MonthBar(month.month, listOf(BarPart(color, it), BarPart(chartRest, month.amountGr - it))) } }
+            MonthChart(bars, title, ZLOTY, Numbers::zloty, selected, if (state.month == null) touch else model::showMonth, band = true) { "${Numbers.zloty(it)} zł" }
+            if (state.month == null) months.find { it.month == selected }?.let { month ->
+                Picked(Dates.month(month.month), "${Numbers.money(costOf(state.chart, month.month, group.id))} zł", "z ${Numbers.money(month.amountGr)} zł wszystkich kosztów w tym miesiącu")
+            }
+        }
+    }
+    Section("Kategorie", { Side("dotknij, żeby zobaczyć na wykresie") }) {
+        Column {
+            stats.groups.forEach { row ->
+                val on = row.id == group.id
+                Column(Modifier.fillMaxWidth().clip(AppShape).background(if (on) App.colors.card else App.colors.background).selectable(on, role = Role.RadioButton) { picked = row.id }.padding(horizontal = 8.dp)) {
+                    GroupRow(row.name, row.id, "${Numbers.zloty(row.amountGr)} zł", row.amountGr, stats.groups.first().amountGr, percent(row.amountGr, stats.totalGr), bold = on)
+                    if (on && row.parts.isNotEmpty()) Parts(row.parts)
+                }
+            }
+        }
+    }
+    stats.km?.takeIf { it >= 100 }?.let { PerDistance(stats, it) }
+    Biggest(state, onOpen)
+}
+
+/** Mniejsze kategorie są razem, żeby wiersze dawały całą sumę. */
+@Composable
+private fun PerDistance(stats: Stats, km: Int) {
+    val few = 4
+    val alone = if (stats.groups.size <= few + 1) stats.groups else stats.groups.take(few)
+    val rest = stats.groups.drop(alone.size).sumOf { it.amountGr }
+    Section("Ile kosztuje 100 km", { Side("razem ${Numbers.money(costPer100Km(stats.totalGr, km))} zł") }) {
+        Column {
+            alone.forEach { GroupRow(it.name, it.id, "${Numbers.money(costPer100Km(it.amountGr, km))} zł", it.amountGr, alone.first().amountGr, null) }
+            if (rest > 0) GroupRow("Pozostałe", BuiltInCategories.OTHER, "${Numbers.money(costPer100Km(rest, km))} zł", rest, alone.first().amountGr, null)
+        }
+    }
+}
+
+@Composable
+internal fun FuelTab(state: StatsUiState, model: StatsViewModel) {
+    if (state.several) return CarsFuel(state, model)
+    val stats = state.stats
+    val fuel = stats.fuel
+    Hero(stats.mlPer100Km?.let(Numbers::consumption), "l/100 km") {
+        when {
+            fuel == null -> Note("Brak tankowań w tym okresie.")
+            stats.consumption.isEmpty() -> Note("Za mało danych. Potrzebne są dwa tankowania do pełna.")
+            else -> extremes(stats.consumption)?.let { Note(it) }
+        }
+    }
+    if (fuel != null) {
+        Tiles(
+            Figure("Wydane na paliwo", Numbers.zloty(fuel.amountGr), "zł"), Figure("Zatankowane ${plural(fuel.count, "raz", "razy", "razy")}", Numbers.zloty(fuel.volumeMl / 10), "l"),
+            Figure("Paliwo na 100 km", fuel.grPer100Km?.let(Numbers::money), "zł"), Figure("Między tankowaniami", fuel.kmBetween?.let(Numbers::km), "km"),
+        )
+    }
+    val chart = state.chart
+    if (chart.consumption.isNotEmpty()) FuelChart(state, "Spalanie", "l/100 km", chart.consumption, chart.mlPer100Km, 100, Numbers::consumption, emphasis = true)
+    if (chart.prices.isNotEmpty()) FuelChart(state, "Cena litra", "zł", chart.prices, chart.fuel?.priceMilli, 10, { Numbers.price((it + 5) / 10 * 10) }, emphasis = false)
+    chart.fuel?.stations?.takeIf { it.size > 1 }?.let { stations ->
+        val average = chart.fuel!!.priceMilli
+        Section("Gdzie najtaniej", { Side(if (state.month == null) "średnia cena litra" else "średnio, ostatnie miesiące") }) {
+            Column {
+                stations.take(BIGGEST).forEach { station ->
+                    val difference = (abs(station.priceMilli - average) + 5) / 10 * 10
+                    val compared = if (difference == 0L) "tyle co średnio" else "${Numbers.price(difference)} zł ${if (station.priceMilli < average) "taniej" else "drożej"} niż średnio"
+                    ListRow(station.name, "${plural(station.count, "tankowanie", "tankowania", "tankowań")}, $compared", "${Numbers.price((station.priceMilli + 5) / 10 * 10)} zł")
+                }
+            }
+        }
+    }
+}
+
+/** Twarde spacje, żeby liczba nie została sama na końcu wiersza. */
+private fun unbroken(words: String) = words.replace(' ', '\u00A0')
+
+private fun extremes(points: List<ChartPoint>): String? {
+    val low = points.minBy { it.value }
+    val high = points.maxBy { it.value }
+    if (Numbers.consumption(low.value) == Numbers.consumption(high.value)) return null
+    fun text(point: ChartPoint) = "${Numbers.consumption(point.value)} (${unbroken(if (low.date.year == high.date.year) Dates.dayMonth(point.date) else Dates.long(point.date))})"
+    return "Najmniej ${text(low)}, najwięcej ${text(high)}"
+}
+
+@Composable
+private fun FuelChart(state: StatsUiState, name: String, unit: String, points: List<ChartPoint>, average: Long?, step: Long, format: (Long) -> String, emphasis: Boolean) {
+    var picked by rememberSaveable(state.label, points.size) { mutableStateOf<Int?>(null) }
+    val values = points.map { it.value }
+    val months = state.chart.months
+    val period = Period(maxOf(state.chartPeriod.from, months.first().month.atDay(1)), minOf(state.chartPeriod.to, months.last().month.atEndOfMonth()))
+    // Przy jednym miesiącu opisane są jego tankowania, a reszta jest tylko tłem
+    val dots = if (state.month == null) labelOrder(values) else points.indices.filter { points[it].date in state.period }
+    val range = if (points.size == 1) format(values[0]) else "od ${format(values.min())} do ${format(values.max())}, ostatni ${format(values.last())}"
+    Section("$name, $unit", average?.let { { Average(format(it)) } }) {
+        val description = "$name: ${plural(points.size, "pomiar", "pomiary", "pomiarów")}, $range"
+        LinePlot(listOf(PlotLine(if (emphasis) App.colors.accent else App.colors.ink, points, dots)), description, period, lineScale(values, step), format, average, picked, onPick = { picked = it })
+        picked?.let { points.getOrNull(it) }?.let { Picked(Dates.long(it.date), "${format(it.value)} $unit", null) }
+    }
+}
+
+@Composable
+private fun CarsFuel(state: StatsUiState, model: StatsViewModel) {
+    val months = state.chart.months.map { it.month }
+    Hero(Numbers.money(state.stats.groups.find { it.id == BuiltInCategories.FUEL }?.amountGr ?: 0), "zł") { Note("Paliwo i ładowanie, ${together(state)}") }
+    CarRows(state) { _, stats ->
+        val per100 = stats.fuel?.grPer100Km?.let { "${Numbers.money(it)} zł na 100 km" }
+        listOfNotNull(stats.mlPer100Km?.let { "${Numbers.consumption(it)} l/100 km" }, per100, stats.fuel?.let { unbroken(plural(it.count, "tankowanie", "tankowania", "tankowań")) }) to
+            "${Numbers.money(stats.groups.find { it.id == BuiltInCategories.FUEL }?.amountGr ?: 0)} zł"
+    }
+    CarsChart(state, model, "Paliwo w miesiącach, zł", ZLOTY, carBars(state, months) { stats, month -> costOf(stats, month, BuiltInCategories.FUEL) }) { "${Numbers.money(it)} zł" }
+    Note("Wykresy spalania i cen są po zaznaczeniu jednego auta.")
+}
+
+/** Słupki kilku aut z dotkniętym miesiącem pod spodem. */
+@Composable
+private fun CarsChart(state: StatsUiState, model: StatsViewModel, title: String, unit: Long, bars: List<MonthBar>, value: (Long) -> String) {
+    if (bars.size < 2 || bars.none { it.total > 0 }) return
+    val (touched, touch) = rememberMonth(state)
+    val selected = state.month ?: touched
+    Section(title) {
+        val cars = state.cars.mapIndexedNotNull { i, car -> car.stats?.let { carColor(i) to car.name } }
+        Legend(*cars.toTypedArray())
+        MonthChart(bars, title, unit, { Numbers.zloty(it * 100 / unit) }, selected, if (state.month == null) touch else model::showMonth, band = true, valueText = value)
+        bars.find { it.month == selected }?.let { bar ->
+            Picked(Dates.month(bar.month), value(bar.total), bar.parts.zip(cars).filter { (part, _) -> part.value > 0 }.joinToString { (part, car) -> "${car.second} ${value(part.value)}" })
+        }
+    }
+}
+
+@Composable
+internal fun DrivingTab(state: StatsUiState, model: StatsViewModel) {
+    if (state.several) return CarsDriving(state, model)
+    val stats = state.stats
+    Hero(stats.km?.let(Numbers::km), "km") {
+        val pace = listOfNotNull(stats.kmPerDay?.let { "Średnio $it km dziennie." }, stats.yearEndKm?.let { "Do końca roku będzie około ${Numbers.km(it)} km." })
+        Note(if (stats.km == null) "Za mało odczytów licznika w tym okresie." else pace.joinToString(" "))
+    }
+    val drives = state.chart.drives
+    if (drives.size > 1 && drives.any { it.km > 0 }) {
+        MonthKm(state, model, drives)
+        MonthPrices(state, model, drives)
+    }
+    if (state.month == null) Records(stats)
+}
+
+@Composable
+private fun MonthKm(state: StatsUiState, model: StatsViewModel, drives: List<MonthDrive>) {
+    val (touched, touch) = rememberMonth(state)
+    val selected = state.month ?: touched?.takeIf { on -> drives.any { it.month == on } } ?: drives.last { it.km > 0 }.month
+    Section("Kilometry w miesiącach", state.chart.kmPerMonth?.let { { Average("${Numbers.km(it)} km") } }) {
+        val bars = drives.map { MonthBar(it.month, listOf(BarPart(if (it.month == selected) App.colors.accent else chartQuiet, it.km.toLong()))) }
+        MonthChart(bars, "Kilometry w miesiącach", 1, { Numbers.km(it.toInt()) }, selected, if (state.month == null) touch else model::showMonth, state.chart.kmPerMonth?.toLong()) { "${Numbers.km(it.toInt())} km" }
+        if (state.month == null) drives.find { it.month == selected }?.let { Picked(Dates.month(it.month), "${Numbers.km(it.km)} km", dailyOf(it, drives, state.mode)) }
+    }
+}
+
+private fun dailyOf(drive: MonthDrive, drives: List<MonthDrive>, mode: StatsMode): String {
+    if (drive.km == 0) return "Bez odczytu licznika w tym miesiącu" + if (drives.any { it.month > drive.month && it.km > 0 } && drive !== drives.first()) ", więc kilometry są w następnym." else "."
+    val most = drives.size >= FEW_MONTHS && drives.none { it.km > drive.km }
+    val parts = listOfNotNull(drive.kmPerDay?.let { "$it km dziennie" }, if (most) "najwięcej w tym ${if (mode == StatsMode.YEAR) "roku" else "okresie"}" else null)
+    return parts.joinToString().replaceFirstChar(Char::uppercase)
+}
+
+@Composable
+private fun MonthPrices(state: StatsUiState, model: StatsViewModel, drives: List<MonthDrive>) {
+    val counted = drives.filter { it.grPer100Km != null }.ifEmpty { return }
+    val (touched, touch) = rememberMonth(state)
+    val selected = state.month ?: touched?.takeIf { on -> drives.any { it.month == on } } ?: counted.last().month
+    // Na początku historii są już koszty, ale nie ma jeszcze z czego policzyć kilometrów; średnia bez nich pasuje do słupków
+    val measured = drives.dropWhile { it.km == 0 }
+    val average = costPer100Km(measured.sumOf { it.costGr }, measured.sumOf { it.km })
+    Section("Koszt 100 km, zł", { Average("${Numbers.zloty(average)} zł") }) {
+        val bars = drives.map { MonthBar(it.month, listOf(BarPart(if (it.month == selected) App.colors.accent else chartQuiet, it.grPer100Km ?: 0))) }
+        MonthChart(bars, "Koszt 100 km", ZLOTY, Numbers::zloty, selected, if (state.month == null) touch else model::showMonth, average) { "${Numbers.zloty(it)} zł" }
+        drives.find { it.month == selected }?.let { drive ->
+            val top = drive.top?.takeIf { it.amountGr * 4 >= drive.costGr }?.let { " Najwięcej: ${it.title}, ${Numbers.zloty(it.amountGr)} zł." }.orEmpty()
+            val detail = if (drive.grPer100Km == null) "Za mało kilometrów, żeby to policzyć." else "${Numbers.zloty(drive.costGr)} zł na ${Numbers.km(drive.km)} km.$top"
+            Picked(Dates.month(drive.month), drive.grPer100Km?.let { "${Numbers.money(it)} zł" } ?: "–", detail)
+        }
+        if (state.stats.hasPurchase) Note("Bez zakupu auta.")
+    }
+}
+
+@Composable
+private fun Records(stats: Stats) {
+    val whole = stats.drives.filter { it.whole }
+    val paid = whole.filter { it.costGr > 0 }.takeIf { it.size >= FEW_MONTHS }
+    val rows = listOfNotNull(
+        stats.fuel?.longestTank?.let { Triple("Najdłuższa trasa na jednym baku", Dates.long(it.date), "${Numbers.km(it.value.toInt())} km") },
+        stats.drives.takeIf { it.size >= FEW_MONTHS }?.maxByOrNull { it.km }?.takeIf { it.km > 0 }?.let { Triple("Najwięcej kilometrów w miesiącu", Dates.month(it.month), "${Numbers.km(it.km)} km") },
+        paid?.minBy { it.costGr }?.let { Triple("Najtańszy miesiąc", Dates.month(it.month), "${Numbers.money(it.costGr)} zł") },
+        paid?.maxBy { it.costGr }?.let { Triple("Najdroższy miesiąc", Dates.month(it.month), "${Numbers.money(it.costGr)} zł") },
+    ).ifEmpty { return }
+    Section("Rekordy", if (stats.hasPurchase) ({ Side("bez zakupu auta") }) else null) { Column { rows.forEach { (title, detail, value) -> ListRow(title, detail, value) } } }
+}
+
+@Composable
+private fun CarsDriving(state: StatsUiState, model: StatsViewModel) {
+    val km = state.cars.sumOf { it.stats?.km ?: 0 }
+    Hero(km.takeIf { it > 0 }?.let(Numbers::km), "km") { Note(together(state)) }
+    CarRows(state) { _, stats ->
+        listOfNotNull(stats.kmPerDay?.let { "$it km dziennie" }, stats.grPer100Km?.let { "${Numbers.zloty(it)} zł na 100 km" }) to (stats.km?.let { "${Numbers.km(it)} km" } ?: "–")
+    }
+    val months = state.cars.flatMap { car -> car.chart?.drives.orEmpty().map { it.month } }.distinct().sorted()
+    CarsChart(state, model, "Kilometry w miesiącach", 1, carBars(state, months) { stats, month -> stats.drives.find { it.month == month }?.km?.toLong() ?: 0 }) { "${Numbers.km(it.toInt())} km" }
+}

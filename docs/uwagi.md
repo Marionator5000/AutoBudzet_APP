@@ -53,6 +53,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 45 | Skille Google (R8, CameraX, zgody) i mniejszy plik aktualizacji | Skille w `.claude/skills`, zasady projektu w `CLAUDE.md`. Plik 15,7 zamiast 25,8 MB: znika nieużywany kod, a „Opis błędów” dalej pokazuje dokładne miejsce | 7 | ✅ 0.031 |
 | 46 | Bilet parkingowy z aparatu wypełnia opłatę za parking | Makiety 31–33. Kwota, data, godzina, miejsce i postój; bilet wjazdowy bez kwoty. Sprawdzone na zmyślonych biletach, na prawdziwych jeszcze nie | 8 | ✅ 0.032 |
 | 47 | Po dotknięciu plusa cztery przyciski w półkolu: Myjnia, Tankowanie, Parking, Pozostałe | Zamiast dymka z uwagi 12, tak samo na wszystkich czterech zakładkach | 8 | ✅ 0.033 |
+| 48 | Więcej różnych statystyk i czytelniejsze wykresy | Makiety 34–38: zakładki Ogółem, Koszty, Paliwo i Przebieg, wykresy z podziałką, średnią i dotykaniem słupków, jeden miesiąc na tle innych. Porównanie rok do roku czeka na pełny poprzedni rok | 8 | 🔨 0.034 |
 
 ## Uwaga 10: kategorie
 

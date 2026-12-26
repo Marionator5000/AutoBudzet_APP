@@ -24,17 +24,24 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Statistics
 import pl.autobudzet.core.Stats
+import pl.autobudzet.core.YearCompare
 
 enum class StatsMode(val label: String) { MONTH("Miesiąc"), YEAR("Rok"), RANGE("Zakres") }
 
-/** Auto do zaznaczenia; [stats] ma tylko zaznaczone. */
-data class StatsCar(val id: Long, val name: String, val stats: Stats?)
+/** Auto do zaznaczenia; [stats] i [chart] ma tylko zaznaczone, patrz [StatsUiState]. */
+data class StatsCar(val id: Long, val name: String, val stats: Stats?, val chart: Stats? = stats)
 
-/** [stats] obejmuje wszystkie zaznaczone auta. [cars] jest puste, gdy auto jest jedno i nie ma czego zaznaczać. */
+/**
+ * [stats] obejmuje wszystkie zaznaczone auta. [cars] jest puste, gdy auto jest jedno i nie ma czego zaznaczać.
+ * [chart] i [chartPeriod] są do wykresów: jeden miesiąc widać w nich na tle dwunastu, a poza tym to samo co w [stats].
+ */
 data class StatsUiState(
     val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats, val withPurchase: Boolean = false,
-    val cars: List<StatsCar> = emptyList(),
+    val cars: List<StatsCar> = emptyList(), val chart: Stats = stats, val chartPeriod: Period = period, val compare: YearCompare? = null,
 ) {
+    /** Wybrany miesiąc, gdy statystyki są z jednego miesiąca. */
+    val month: YearMonth? get() = YearMonth.from(period.from).takeIf { mode == StatsMode.MONTH }
+
     val several: Boolean get() = cars.count { it.stats != null } > 1
 }
 
@@ -77,7 +84,11 @@ class StatsViewModel(
         val byCar = all.groupBy { it.carId }
         val entries = on.flatMap { byCar[it].orEmpty() }
         val period = selection.period(entries)
-        fun stats(carId: Long) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase)
+        val chartPeriod = if (selection.mode == StatsMode.MONTH) selection.around() else period
+        val former = cars.associate { it.id to it.former?.since }
+        fun car(carId: Long, period: Period) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase, former[carId])
+        fun together(period: Period) = if (on.size == 1) car(on.single(), period) else Statistics.together(entries, categories, period, today(), selection.withPurchase)
+        val stats = together(period)
         StatsUiState(
             mode = selection.mode,
             label = when (selection.mode) {
@@ -87,9 +98,19 @@ class StatsViewModel(
             },
             period = period,
             hasNext = selection.next() != selection,
-            stats = if (on.size == 1) stats(on.single()) else Statistics.together(entries, categories, period, today(), selection.withPurchase),
+            stats = stats,
             withPurchase = selection.withPurchase,
-            cars = if (cars.size == 1) emptyList() else cars.map { car -> StatsCar(car.id, car.name, if (car.id in on) stats(car.id) else null) },
+            cars = if (cars.size == 1) emptyList() else cars.map { car ->
+                val own = if (car.id in on) car(car.id, period) else null
+                StatsCar(car.id, car.name, own, if (own == null || chartPeriod == period) own else car(car.id, chartPeriod))
+            },
+            chart = if (chartPeriod == period) stats else together(chartPeriod),
+            chartPeriod = chartPeriod,
+            compare = if (selection.mode != StatsMode.YEAR) null else {
+                // Po sprzedaży auta nic już nie dochodzi, więc poprzedni rok też liczy się tylko do tego dnia
+                val until = on.mapNotNull { former[it] }.takeIf { it.size == on.size }?.maxOrNull()?.let { minOf(it, today()) } ?: today()
+                Statistics.yearOnYear(entries, categories, selection.month.year, until, selection.withPurchase)
+            },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -101,6 +122,9 @@ class StatsViewModel(
     }
 
     fun setMode(mode: StatsMode) = select { copy(mode = mode) }
+
+    /** Przechodzi do miesiąca dotkniętego na wykresie. */
+    fun showMonth(month: YearMonth) = select { copy(mode = StatsMode.MONTH, month = minOf(month, YearMonth.from(today()))) }
 
     /** Czy doliczać kategorię „Zakup i finansowanie”. */
     fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
@@ -144,6 +168,12 @@ class StatsViewModel(
         StatsMode.MONTH -> Period.month(month)
         StatsMode.YEAR -> Period.year(month.year)
         StatsMode.RANGE -> ordered(from ?: entries.minOfOrNull { it.date } ?: today(), to ?: today())
+    }
+
+    /** Dwanaście miesięcy na wykresie za jednym wybranym: jego rok, a gdy jeszcze trwa, ostatnie dwanaście do dziś. */
+    private fun Selection.around(): Period {
+        val last = minOf(YearMonth.of(month.year, 12), maxOf(YearMonth.from(today()), month))
+        return Period(last.minusMonths(11).atDay(1), last.atEndOfMonth())
     }
 
     /** Następny okres, ale nie dalej niż bieżący. */

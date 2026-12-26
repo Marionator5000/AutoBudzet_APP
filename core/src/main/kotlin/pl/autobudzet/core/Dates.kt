@@ -36,6 +36,9 @@ object Dates {
     /** „21 grudnia 2026” */
     fun long(date: LocalDate): String = "${date.dayOfMonth} ${genitive[date.monthValue - 1]} ${date.year}"
 
+    /** „21 grudnia” */
+    fun dayMonth(date: LocalDate): String = "${date.dayOfMonth} ${genitive[date.monthValue - 1]}"
+
     fun short(date: LocalDate): String = date.format(short)
 
     /** „7:40” */
