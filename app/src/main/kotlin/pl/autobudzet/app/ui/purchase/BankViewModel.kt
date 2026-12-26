@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.entry.EntrySaveState
@@ -74,7 +73,10 @@ private fun zl(gr: Long) = "${Numbers.money(gr)} zł".replace(' ', '\u00a0')
 data class BankUiState(val form: BankForm, val math: BankMath? = null, val changed: Boolean = false, val save: EntrySaveState = EntrySaveState.Editing)
 
 class BankViewModel(saved: SavedStateHandle, private val repository: EntryRepository) : FormViewModel<BankForm>(saved, BankForm.serializer()) {
+    private var loan: Loan? = null
+
     val state: StateFlow<BankUiState> = combine(form, repository.current, repository.loan, saving) { form, current, loan, saving ->
+        this.loan = loan
         // Ratę mogła w tym czasie usunąć na przykład odtworzona kopia
         if (form == null || current == null || loan?.credit == null || form.number !in loan.paidNumbers(current.entries)) return@combine BankUiState(BankForm())
         BankUiState(form, BankMath(form, loan, current.entries), isChanged(form), saving)
@@ -92,10 +94,8 @@ class BankViewModel(saved: SavedStateHandle, private val repository: EntryReposi
 
     /** Wpisana kwota zostaje, bo pomylić można sam numer raty; kwota zapisana wcześniej przy tamtej racie nie. */
     fun show(number: Int) {
-        viewModelScope.launch {
-            val loan = repository.loan.filterNotNull().first()
-            edit { form -> BankForm(number, if (form.amount.isBlank() || form.amount == known(loan, form.number)) known(loan, number) else form.amount) }
-        }
+        val loan = loan ?: return
+        edit { form -> BankForm(number, if (form.amount.isBlank() || form.amount == known(loan, form.number)) known(loan, number) else form.amount) }
     }
 
     fun save() {
