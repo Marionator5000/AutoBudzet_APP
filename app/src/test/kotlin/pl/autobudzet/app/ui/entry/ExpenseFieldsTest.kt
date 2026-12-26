@@ -28,23 +28,25 @@ import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
-import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
+import pl.autobudzet.core.ScannedLine
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
 class ExpenseFieldsTest : FormTest() {
     @get:Rule val rule = createComposeRule()
     private val speech = FakeSpeech()
+    private val camera = FakeCamera()
 
     private fun open(category: Long? = null, id: Long? = null, fontScale: Float = 1f, jobs: Boolean = false): ExpenseViewModel {
         val model = ExpenseViewModel(SavedStateHandle(), repo, id, category) { today.atTime(NOW) }
         model.state.await { it.ready }
-        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), speech, onLeave = {}, onDelete = if (id == null) null else ({}), today, jobs) }
+        rule.show(fontScale) { EntryScreen(EntryKind.EXPENSE, model, camera, speech, onLeave = {}, onDelete = if (id == null) null else ({}), today, jobs) }
         if (jobs) rule.waitUntil(5_000) { rule.countText("Części i płyny") == 1 } else rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Data").fetchSemanticsNodes().isNotEmpty() }
         return model
     }
@@ -246,5 +248,31 @@ class ExpenseFieldsTest : FormTest() {
         rule.onNodeWithText("Gotowe").performClick()
         rule.waitUntil(5_000) { model.state.value.canSave }
         assertEquals(ItemForm("Klocki", "320,00", 4004), model.currentForm!!.items.single())
+    }
+
+    @Test fun `bilet parkingowy z aparatu wypełnia formularz jak na makiecie`() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
+        val model = open(BuiltInCategories.PARKING)
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        rule.waitUntil(5_000) { rule.countText("Pokaż cały bilet albo paragon.") == 1 }
+        camera.see(listOf("STREFA PŁATNEGO PARKOWANIA", "ul. Przykładowa 12", "Data 21.12.2026", "Początek 14:20", "WAŻNY DO", "16:20", "OPŁATA 12,00 zł").mapIndexed { i, text -> ScannedLine(text, 50, 60 * i, 40) })
+        rule.waitUntil(5_000) { rule.countText("12,00 zł") == 1 }
+        rule.onNodeWithText("Zatwierdź").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave && rule.countText("Zapisz") == 1 }
+        rule.onNodeWithText("21 grudnia 2026, 14:20").assertIsDisplayed()
+        rule.onNodeWithText("ul. Przykładowa 12").assertIsDisplayed()
+        rule.onNodeWithText("Postój 14:20–16:20").assertIsDisplayed()
+        rule.photo("parking-z-biletu")
+        assertEquals("nic się nie zapisuje samo", EntrySaveState.Editing, model.state.value.save)
+        rule.onNodeWithText("Zapisz").performClick()
+        model.state.await { it.save == EntrySaveState.Saved }
+    }
+
+    @Test fun `przy innym wydatku aparat czyta tylko licznik`() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
+        open(BuiltInCategories.CAR_WASH)
+        rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
+        rule.waitUntil(5_000) { rule.countText("Nakieruj ramkę na przebieg.") == 1 }
+        assertEquals(0, rule.countText("Bilet"))
     }
 }

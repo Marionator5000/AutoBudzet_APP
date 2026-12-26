@@ -26,6 +26,7 @@ import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Policy
+import pl.autobudzet.core.ParkingTicket
 import pl.autobudzet.core.ServiceJobs
 import pl.autobudzet.core.SpokenExpense
 import pl.autobudzet.core.SpokenInvoice
@@ -115,6 +116,8 @@ data class ExpenseUiState(
     val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
     val lastKm: Int? = null,
+    /** Miejsca z wcześniejszych opłat za parking. */
+    val parkings: List<String> = emptyList(),
     /** Suma pozycji, gdy nikt nie wpisał jej z faktury. */
     val total: String = "0,00",
     val problem: String? = null,
@@ -203,6 +206,7 @@ class ExpenseViewModel(
             odometerHint = if (kept) null else OdometerInput.hint(km, date, entryId, entries, car),
             odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { it.suspicious },
             lastKm = OdometerInput.last(date, entryId, entries, car),
+            parkings = entries.filterIsInstance<Expense>().filter { entry -> entry.items.any { isParking(it.categoryId) } }.mapNotNull { it.place }.distinct(),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.let { data.loan?.withCurrentCount(entries)?.get(it.id) ?: it }?.installment(), early = stored?.isEarly == true,
             plan = if (stored == null || form.stored == null) null else data.loan?.takeIf { it.carId == stored.carId }?.let { plan(form, stored, it, entries, stopped = car?.former?.repaying == false) },
@@ -291,6 +295,19 @@ class ExpenseViewModel(
     override fun setTotal(text: String) = edit { it.copy(total = text) }
 
     override fun setJobs(items: List<ItemForm>) = edit { it.copy(items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).withoutTotal() }
+
+    /** Wypełnia pola tym, co jest na bilecie; czego na nim nie widać, zostaje bez zmian. */
+    fun fill(ticket: ParkingTicket) = edit { form ->
+        val date = ticket.date ?: LocalDate.parse(form.date)
+        form.copy(
+            date = date.toString(), time = ticket.start?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime), place = ticket.place ?: form.place,
+            items = form.items.mapIndexed { i, item ->
+                // Opis wpisany ręcznie zostaje, a ten z poprzedniego biletu się zmienia
+                val text = if (item.text.isBlank() || ParkingTicket.isDescription(item.text)) ticket.description.orEmpty() else item.text
+                if (i != form.open) item else item.copy(amount = ticket.amountGr?.let(Numbers::money) ?: item.amount, text = text)
+            },
+        )
+    }
 
     /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
     fun speak(spoken: SpokenExpense) = edit { form ->
@@ -462,6 +479,9 @@ private fun SpokenItem.rowOf(new: ItemForm, rows: List<ItemForm>, names: List<St
     free.find { names[it].equals(name, ignoreCase = true) }
         ?: free.filter { names[it].startsWith("$name ", ignoreCase = true) }.singleOrNull()
         ?: free.find { rows[it].amount.isBlank() && (name.startsWith("${names[it]} ", ignoreCase = true) || rows[it].text.isBlank() && rows[it].categoryId in setOf(new.categoryId, BuiltInCategories.SERVICE)) }
+
+/** Parking albo cała kategoria „Parkingi i opłaty drogowe”; przy nich aparat czyta bilet. */
+fun isParking(categoryId: Long?) = categoryId == BuiltInCategories.PARKING || categoryId == BuiltInCategories.ROADS
 
 /** Kategorie, pod którymi ktoś wpisuje całą fakturę; null, gdy żadnej jeszcze nie wybrano. */
 private val WHOLE_INVOICE = setOf(null, BuiltInCategories.SERVICE, BuiltInCategories.SERVICE_CHECK, BuiltInCategories.REPAIR)

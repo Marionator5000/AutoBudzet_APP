@@ -2,6 +2,12 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.032
+
+- Bilet parkingowy z aparatu: przy opłacie za parking dotknij aparatu i pokaż bilet z parkomatu albo paragon. Aplikacja wypełni kwotę, datę z godziną, miejsce i czas postoju. Wszystko możesz poprawić, a nic nie zapisze się samo.
+- Na bilecie wjazdowym nie ma kwoty, więc z niego weźmie datę i miejsce, a kwotę wpiszesz w formularzu.
+- Licznik nadal zeskanujesz: jest obok, w drugiej zakładce.
+
 ## 0.031
 
 - Aktualizacja pobiera około 16 MB zamiast 26 MB, bo z pliku zniknął kod, którego aplikacja nie używa. W samej aplikacji nic się nie zmienia.

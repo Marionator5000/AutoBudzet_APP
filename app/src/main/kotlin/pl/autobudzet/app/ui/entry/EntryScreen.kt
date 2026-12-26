@@ -24,6 +24,7 @@ import pl.autobudzet.app.ui.voice.Voice
 import pl.autobudzet.app.ui.voice.VoiceSheet
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.ReceiptReader
+import pl.autobudzet.core.TicketReader
 import pl.autobudzet.core.mainId
 
 enum class EntryKind(val label: String) { REFUEL("Tankowanie"), EXPENSE("Wydatek") }
@@ -105,7 +106,8 @@ fun EntryScreen(
                     )
                 } else {
                     val start = {
-                        scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
+                        val tickets = if (isParking(state.form.items[state.form.open].categoryId)) TicketReader(today, state.parkings) else null
+                        scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null }, tickets = tickets, onTicket = model::fill)
                     }
                     val service = jobs || !state.form.single || state.form.items.any { item -> item.categoryId?.let { mainId(it, state.categories) } == BuiltInCategories.SERVICE }
                     val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(model::speak)) }

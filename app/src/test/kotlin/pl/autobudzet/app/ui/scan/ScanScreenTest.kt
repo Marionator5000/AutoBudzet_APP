@@ -36,9 +36,11 @@ import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.theme.AppTheme
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.ParkingTicket
 import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.ReceiptReader
 import pl.autobudzet.core.ScannedLine
+import pl.autobudzet.core.TicketReader
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -179,5 +181,53 @@ class ScanScreenTest {
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
         rule.onNodeWithText("Uprawnienia, Aparat, Zezwalaj", substring = true).assertIsDisplayed()
         assertEquals(0, rule.countText("Szukam litrów, ceny i kwoty…"))
+    }
+
+    private var ticket: ParkingTicket? = null
+
+    private fun openParking() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
+        val scan = Scan(83790, null, onKm = { km = it }, onReceipt = {}, onEnd = { ended++ }, tickets = TicketReader(today), onTicket = { ticket = it })
+        rule.setContent { AppTheme { ScanScreen(scan, camera, 83790) { left++ } } }
+        rule.waitForIdle()
+    }
+
+    private fun printed(vararg rows: String) = rows.mapIndexed { i, text -> ScannedLine(text, 50, 60 * i, 40) }
+
+    @Test fun `bilet z parkomatu jak na makiecie`() {
+        openParking()
+        rule.onNodeWithText("Pokaż cały bilet albo paragon.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        rule.photo("bilet-start")
+        camera.see(printed("STREFA PŁATNEGO PARKOWANIA", "ul. Przykładowa 12", "Data 21.12.2026", "Początek 14:20", "WAŻNY DO", "16:20", "OPŁATA 12,00 zł"))
+        rule.onNodeWithText("Odczytano 21.12.2026, 14:20").assertIsDisplayed()
+        rule.onNodeWithText("12,00 zł").assertIsDisplayed()
+        rule.onNodeWithText("ul. Przykładowa 12, postój 14:20–16:20").assertIsDisplayed()
+        rule.photo("bilet")
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals(ParkingTicket(1200, LocalDate.of(2026, 12, 21), LocalTime.of(14, 20), LocalDate.of(2026, 12, 21), LocalTime.of(16, 20), "ul. Przykładowa 12"), ticket)
+        assertEquals("jedno skanowanie, bez drugiego kroku", 1, ended)
+    }
+
+    @Test fun `bilet wjazdowy bez kwoty i licznik w drugiej zakładce`() {
+        openParking()
+        camera.see(printed("GALERIA PRZYKŁAD", "Parking podziemny", "BILET WJAZDOWY", "Wjazd 21.12.2026", "14:20"), frames = 5)
+        rule.onNodeWithText("Bez kwoty").assertIsDisplayed()
+        rule.onNodeWithText("Galeria Przykład. Na bilecie wjazdowym nie ma kwoty, wpiszesz ją w formularzu.").assertIsDisplayed()
+        rule.photo("bilet-bez-kwoty")
+        rule.onNodeWithText("Licznik").performClick()
+        rule.onNodeWithText("Gdy się nie uda, wpisz go ręcznie.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        camera.see(listOf(at(0.5f, "84320 km")))
+        rule.photo("bilet-licznik")
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals("bilet niezatwierdzony, więc go nie ma", listOf(84320, null, 1), listOf(km, ticket, ended))
+    }
+
+    @Test fun `„Anuluj” wychodzi bez wpisywania`() {
+        openParking()
+        camera.see(printed("PARKING", "21.12.2026 14:20", "OPŁATA 12,00 zł"))
+        rule.onNodeWithText("Anuluj").performClick()
+        assertEquals(listOf(null, 0, 1), listOf(ticket, ended, left))
     }
 }

@@ -4,22 +4,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import pl.autobudzet.core.OdometerReader
+import pl.autobudzet.core.ParkingTicket
 import pl.autobudzet.core.Receipt
 import pl.autobudzet.core.ReceiptReader
 import pl.autobudzet.core.ScannedLine
+import pl.autobudzet.core.TicketReader
 
-enum class ScanStep { ODOMETER, RECEIPT }
+enum class ScanStep(val label: String) { ODOMETER("Licznik"), RECEIPT("Paragon"), TICKET("Bilet") }
 
 /**
  * Przebieg jednego skanowania: licznik, a potem paragon, jeśli jest [receipts]. Niczego nie zapisuje. Zatwierdzone liczby od razu trafiają
- * do formularza, więc wyjście w połowie nie gubi przebiegu.
+ * do formularza, więc wyjście w połowie nie gubi przebiegu. Przy parkingu ([tickets]) wybiera się jedno: bilet albo licznik.
  */
 class Scan(
     lastKm: Int?, private val receipts: ReceiptReader?, private val onKm: (Int) -> Unit, private val onReceipt: (Receipt) -> Unit, private val onEnd: () -> Unit,
+    private val tickets: TicketReader? = null, private val onTicket: (ParkingTicket) -> Unit = {},
 ) {
     private val odometer = OdometerReader(lastKm)
 
-    var step by mutableStateOf(ScanStep.ODOMETER)
+    /** Zakładki do wyboru; puste, gdy kroki idą po kolei. */
+    val choices = if (tickets == null) emptyList() else listOf(ScanStep.TICKET, ScanStep.ODOMETER)
+    var step by mutableStateOf(choices.firstOrNull() ?: ScanStep.ODOMETER)
         private set
     var km by mutableStateOf<Int?>(null)
         private set
@@ -29,8 +34,14 @@ class Scan(
         private set
     var receipt by mutableStateOf<Receipt?>(null)
         private set
+    var ticket by mutableStateOf<ParkingTicket?>(null)
+        private set
     val steps = if (receipts == null) 1 else 2
-    val found get() = if (step == ScanStep.ODOMETER) km != null else receipt != null
+    val found get() = when (step) {
+        ScanStep.ODOMETER -> km != null
+        ScanStep.RECEIPT -> receipt != null
+        ScanStep.TICKET -> ticket != null
+    }
 
     fun onText(lines: List<ScannedLine>) {
         when (step) {
@@ -39,12 +50,21 @@ class Scan(
                 strangeKm = odometer.strange
             }
             ScanStep.RECEIPT -> receipts?.add(lines)?.let { receipt = it }
+            ScanStep.TICKET -> tickets?.add(lines)?.let { ticket = it }
         }
     }
 
     fun confirm() {
-        if (step == ScanStep.ODOMETER) onKm(km ?: return) else onReceipt(receipt ?: return)
+        when (step) {
+            ScanStep.ODOMETER -> onKm(km ?: return)
+            ScanStep.RECEIPT -> onReceipt(receipt ?: return)
+            ScanStep.TICKET -> onTicket(ticket ?: return)
+        }
         next()
+    }
+
+    fun choose(step: ScanStep) {
+        if (step in choices) this.step = step
     }
 
     /** [from] to krok, w którym narysowano przycisk; szybkie drugie dotknięcie nie przeskakuje następnego. */
