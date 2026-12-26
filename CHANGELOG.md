@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.031
+
+- Aktualizacja pobiera około 16 MB zamiast 26 MB, bo z pliku zniknął kod, którego aplikacja nie używa. W samej aplikacji nic się nie zmienia.
+
 ## 0.030
 
 - Wpisywanie głosem: obok aparatu jest mikrofon. Mówisz w dowolnej kolejności, na przykład „84320 kilometrów przebiegu, 6,08 za litr, 44,10 litra, 268,13 zł”, i od razu widać, co zostało zrozumiane. Pomyłkę poprawisz, mówiąc to jeszcze raz.

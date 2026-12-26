@@ -35,6 +35,6 @@ Prywatna aplikacja na Androida do kosztów auta, dla jednej osoby (Kotlin, Compo
 
 Kopie z oficjalnego repozytorium Google [android/skills](https://github.com/android/skills) (Apache 2.0), stan `c3391a1` z 24 grudnia 2026, bez zmian w treści. Aktualizacja to podmiana całego katalogu. Zasady z tego pliku mają pierwszeństwo.
 
-* `r8-analyzer`: przy zmianach w zmniejszaniu pliku wydania i po dodaniu biblioteki, która go powiększa. Zamiast samego raportu napisz wnioski po polsku. Nazwy w kodzie mają zostać czytelne (`-dontobfuscate`), bo inaczej „Opis błędów” z telefonu byłby nie do odczytania.
+* `r8-analyzer`: przy zmianach w zmniejszaniu pliku wydania i po dodaniu biblioteki, która go powiększa. Zamiast samego raportu napisz wnioski po polsku. `app/proguard-rules.pro` celowo ma `-dontobfuscate` i `-dontoptimize`, bo inaczej „Opis błędów” z telefonu byłby nie do odczytania.
 * `camerax`: przy zmianach w skanowaniu licznika i paragonu (`ui/scan`).
 * `android-permissions-security`: przy zmianach w `AndroidManifest.xml`, zgodach na aparat, mikrofon i powiadomienia oraz w instalowaniu aktualizacji (`update/UpdateInstaller.kt`).
