@@ -295,4 +295,14 @@ class ExpenseViewModelTest : FormTest() {
         val plugs = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready } }.say("4 świece 120 zł")
         assertEquals("ilość to nie cena, a sama kategoria ustępuje dokładniejszej", listOf(ItemForm("Świece", "120,00", 4007)), plugs.now().form.items)
     }
+
+    @Test fun `kwota wpisana przed podyktowaniem faktury to jej suma`() {
+        fun typed(text: String) = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready }; setAmount("1640"); now(); say(text) }.now()
+        val several = typed("olej 180 klocki 320 robocizna")
+        assertEquals(listOf("180,00", "320,00", ""), several.form.items.map { it.amount })
+        assertEquals(listOf("1640", 114000L, null), several.run { listOf(form.total, form.restGr, problem) })
+        assertEquals("podana suma jest nowsza", "1 700,00", typed("olej 180 klocki razem 1700").form.total)
+        assertEquals("jedna rzecz bez ceny", listOf(ItemForm("Klocki", "1640", 4004)), typed("klocki").form.items)
+        assertEquals("jedna rzecz z ceną", listOf(ItemForm("Klocki", "320,00", 4004)), typed("klocki 320").form.items)
+    }
 }

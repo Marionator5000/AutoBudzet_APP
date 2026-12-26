@@ -8,100 +8,142 @@ internal class InvoiceReader(private val known: List<String>) {
     /** Słowa i przecinki od ostatniej kwoty. */
     private val phrase = mutableListOf<Spoken>()
 
-    /** „4” z „4 świece po 30 zł”; [each], gdy padło „4 razy 30”. */
-    private var quantity: Long? = null
-    private var each = false
+    /** Poprawia ostatnio powiedzianą liczbę: „klocki 320, przepraszam, 340”. */
+    private var correct: ((SpokenNumber) -> Unit)? = null
 
-    fun read(tokens: List<Spoken>): SpokenInvoice {
-        if (pricesFirst(tokens)) return read(turned(tokens))
+    fun read(spoken: List<Spoken>): SpokenInvoice {
+        val tokens = ordered(spoken)
         var i = 0
         while (i < tokens.size) {
             val token = tokens[i++]
             if (token !is SpokenNumber) { phrase += token; continue }
-            val next = (tokens.getOrNull(i) as? SpokenWord)?.plain
+            val next = plain(tokens, i)
             val money = next != null && SpokenNumbers.isZloty(next)
             val last = words(phrase).lastOrNull { it.plain !in EDGES }?.plain
+            // Nazwa i jej cena są dalej, więc to liczba sztuk
+            val pieces = !money && SpokenNumbers.pieces(tokens, i - 1) != null && isNameThenPrice(tokens, i)
             when {
-                next != null && (SpokenNumbers.isKilometre(next) || next == "przebiegu") || !money && last != null && SpokenKinds.isMileage(last) -> {
-                    VoiceReader.km(token)?.let { result = result.copy(km = it) }
-                    while ((tokens.getOrNull(i) as? SpokenWord)?.plain?.let { SpokenNumbers.isKilometre(it) || it == "przebiegu" } == true) i++
-                    split().forEach(::put)
-                    clear()
+                isKilometres(next) || !money && last != null && SpokenKinds.isMileage(last) -> {
+                    km(token)
+                    while (isKilometres(plain(tokens, i))) i++
+                    split(phrase).forEach { put(it) }
+                    phrase.clear()
                 }
-                next == "razy" || next == "x" -> { quantity = token.whole; each = true; i++ }
+                isTotalAfter(tokens, i - 1) -> {
+                    split(phrase).forEach { put(it) }
+                    total(token)
+                    while (plain(tokens, i)?.let { SpokenNumbers.isZloty(it) || SpokenKinds.isTotal(it) } == true) i++
+                    phrase.clear()
+                }
                 // „Robocizna 2 godziny”, „olej 5 litrów”
-                next != null && !money && (SpokenKinds.isQuantity(next) || SpokenNumbers.isLitre(next)) -> { quantity = token.whole; i++ }
-                // „4 świece 120 zł”
-                !money && split().isEmpty() && last == null && token.fraction.isEmpty() && token.whole in 1..MAX_PIECES && isNameThenPrice(tokens, i) -> quantity = token.whole
-                else -> { price(token.gr); clear() }
+                next != null && !money && (SpokenKinds.isQuantity(next) || SpokenNumbers.isLitre(next)) -> i++
+                // „4 świece 120 zł”, „wymiana 4 opon 160”
+                pieces && (split(phrase).isEmpty() && last == null || next!!.startsWith("opon") || next in WHEELS) -> Unit
+                // „Akumulator 74 480 zł”: pierwsza liczba go tylko opisuje
+                !money && last != null && tokens.getOrNull(i) is SpokenNumber && !isTotalAfter(tokens, i) && plain(tokens, i + 1)?.let(SpokenNumbers::isZloty) == true -> Unit
+                else -> { price(token); phrase.clear() }
             }
         }
-        split().forEach(::put)
+        split(phrase).forEach { put(it) }
         // Kwota bez nazwy obok pozycji z cenami nie wiadomo, czego dotyczy
         return result.copy(items = items.values.toList(), plainGr = result.plainGr.takeIf { items.values.all { it.amountGr == null } })
     }
 
-    private fun clear() { phrase.clear(); quantity = null; each = false }
+    private fun plain(tokens: List<Spoken>, at: Int) = (tokens.getOrNull(at) as? SpokenWord)?.plain
+    private fun isKilometres(plain: String?) = plain != null && (SpokenNumbers.isKilometre(plain) || plain == "przebiegu")
 
-    private fun price(gr: Long) {
-        val spoken = words(phrase).filter { !SpokenNumbers.isZloty(it.plain) }
-        val parts = split()
-        val last = spoken.takeLastWhile { isEdge(it.plain) }
-        val total = last.any { SpokenKinds.isTotal(it.plain) } || parts.size != 1 && last.any { SpokenKinds.isAmount(it.plain) }
-        val all = if (each || spoken.lastOrNull()?.plain == "po") gr * (quantity ?: 1) else gr
-        parts.dropLast(if (total) 0 else 1).forEach(::put)
-        when {
-            total -> result = result.copy(totalGr = gr)
-            parts.isEmpty() -> result = result.copy(plainGr = gr)
-            else -> put(parts.last().copy(amountGr = all))
-        }
+    private fun km(number: SpokenNumber) {
+        VoiceReader.km(number)?.let { result = result.copy(km = it) }
+        correct = ::km
     }
 
-    private fun put(item: SpokenItem) {
+    private fun total(number: SpokenNumber) {
+        result = result.copy(totalGr = number.gr)
+        correct = ::total
+    }
+
+    private fun price(number: SpokenNumber) {
+        val spoken = words(phrase).filter { !SpokenNumbers.isZloty(it.plain) }
+        if (spoken.any { SpokenKinds.isCorrection(it.plain) } && spoken.all { it.plain in EDGES || SpokenKinds.isCorrection(it.plain) }) correct?.let { return it(number) }
+        val at = spoken.indexOfLast { SpokenKinds.isTotal(it.plain) }
+        val rest = spoken.drop(at + 1).dropWhile { isEdge(it.plain) && it.plain != "z" && it.plain != "ze" }
+        val with = rest.firstOrNull()?.plain.let { it == "z" || it == "ze" }
+        if (at >= 0 && (with || rest.isEmpty())) {
+            split(phrase.takeWhile { it !== spoken[at] }).forEach { put(it) }
+            // „Razem z robocizną 700”: jest na fakturze, tylko bez osobnej ceny
+            split(rest).filter { it.job != null }.forEach { put(it) }
+            return total(number)
+        }
+        val parts = split(phrase)
+        if (parts.size != 1 && spoken.takeLastWhile { isEdge(it.plain) }.any { SpokenKinds.isAmount(it.plain) }) {
+            parts.forEach { put(it) }
+            return total(number)
+        }
+        parts.dropLast(1).forEach { put(it) }
+        if (parts.isEmpty()) result = result.copy(plainGr = number.gr) else put(parts.last(), number)
+    }
+
+    private fun put(item: SpokenItem, price: SpokenNumber? = null) {
+        // Rabatu nie da się wpisać jako pozycji, bo powiększyłby sumę
+        if (SpokenKinds.isDiscount(plainWord(item.name.substringBefore(' ')))) return
         val key = plainWord(item.name)
-        items[key] = item.copy(amountGr = item.amountGr ?: items[key]?.amountGr)
+        items[key] = item.copy(amountGr = price?.gr ?: items[key]?.amountGr)
+        if (price != null) correct = { put(item, it) }
     }
 
     private fun isNameThenPrice(tokens: List<Spoken>, from: Int): Boolean {
         val after = tokens.drop(from).filter { it !is SpokenBreak }
         val name = after.takeWhile { it is SpokenWord }.map { (it as SpokenWord).plain }
-        return name.any { it !in EDGES } && name.none { SpokenKinds.isTotal(it) || SpokenKinds.isAmount(it) || SpokenKinds.isMileage(it) } && after.size > name.size
+        return name.any { !isEdge(it) } && name.none { SpokenKinds.isTotal(it) || SpokenKinds.isAmount(it) || SpokenKinds.isMileage(it) } && after.size > name.size
     }
 
-    /** „180 olej, 320 klocki”: kwoty stoją przed nazwami, gdy zaczyna się od liczby, kończy nazwą i jest ich po równo. */
-    private fun pricesFirst(tokens: List<Spoken>): Boolean {
-        val spoken = tokens.filter { it !is SpokenBreak }
-        val names = names(spoken)
-        return spoken.firstOrNull() is SpokenNumber && spoken.last() is SpokenWord && names.size > 1 && names.size == spoken.count { it is SpokenNumber } && names.all { name -> name.any { !isEdge(it.plain) } } &&
-            spoken.none { it is SpokenWord && (SpokenKinds.isTotal(it.plain) || SpokenKinds.isAmount(it.plain) || SpokenKinds.isMileage(it.plain) || SpokenNumbers.isKilometre(it.plain) || SpokenKinds.isQuantity(it.plain)) }
+    /** „500 zł razem”, ale nie „olej 180, razem 500”. */
+    private fun isTotalAfter(tokens: List<Spoken>, at: Int): Boolean {
+        val after = tokens.drop(at + 1).dropWhile { it is SpokenWord && SpokenNumbers.isZloty(it.plain) }
+        return (after.firstOrNull() as? SpokenWord)?.let { SpokenKinds.isTotal(it.plain) } == true && after.drop(1).dropWhile { it is SpokenWord }.isEmpty()
     }
 
-    /** Słowa po każdej liczbie. */
-    private fun names(tokens: List<Spoken>): List<List<SpokenWord>> {
-        val out = mutableListOf<MutableList<SpokenWord>>()
-        tokens.forEach { if (it is SpokenWord) out.lastOrNull()?.add(it) else out += mutableListOf<SpokenWord>() }
-        return out
+    /** Zamienia „180 zł za olej, 320 zł za klocki” na „olej 180, klocki 320”; suma i przebieg zostają na swoim miejscu. */
+    private fun ordered(tokens: List<Spoken>): List<Spoken> {
+        fun isOther(at: Int) = when (val token = tokens[at]) {
+            is SpokenWord -> SpokenKinds.isTotal(token.plain) || SpokenKinds.isAmount(token.plain) || SpokenKinds.isMileage(token.plain)
+            is SpokenNumber -> isKilometres(plain(tokens, at + 1)) || isTotalAfter(tokens, at)
+            SpokenBreak -> false
+        }
+        val from = tokens.indices.find(::isOther) ?: return turned(tokens)
+        var to = (from until tokens.size).find { tokens[it] is SpokenNumber }?.plus(1) ?: tokens.size
+        while (plain(tokens, to)?.let { SpokenNumbers.isZloty(it) || isKilometres(it) } == true) to++
+        return turned(tokens.take(from)) + tokens.subList(from, to) + ordered(tokens.drop(to))
     }
 
+    /** Kwoty stoją przed nazwami, gdy zaczyna się od kwoty, kończy nazwą i jest ich po równo. */
     private fun turned(tokens: List<Spoken>): List<Spoken> {
         val spoken = tokens.filter { it !is SpokenBreak }
-        return spoken.filterIsInstance<SpokenNumber>().zip(names(spoken)).flatMap { (number, name) -> name.filter { !SpokenNumbers.isZloty(it.plain) } + number }
+        val first = spoken.firstOrNull() as? SpokenNumber ?: return tokens
+        val names = mutableListOf<MutableList<SpokenWord>>()
+        spoken.forEach { if (it is SpokenWord) names.last() += it else names += mutableListOf<SpokenWord>() }
+        val money = plain(spoken, 1)?.let(SpokenNumbers::isZloty) == true
+        // „4 świece 120, klocki”: mała liczba bez „zł” to sztuki
+        val prices = (money || first.whole > 20) && names.all { name -> name.any { !isEdge(it.plain) } && name.none { SpokenKinds.isQuantity(it.plain) || SpokenKinds.isCorrection(it.plain) } }
+        // „320 zł olej i klocki” to jedna kwota za wszystko
+        if (!prices || names.size == 1 && split(names[0]).size != 1) return tokens
+        return spoken.filterIsInstance<SpokenNumber>().zip(names).flatMap { (number, name) -> name.filter { !SpokenNumbers.isZloty(it.plain) } + number + SpokenBreak }
     }
 
     private fun words(tokens: List<Spoken>) = tokens.filterIsInstance<SpokenWord>()
 
     /** Dzieli słowa na pozycje: znane prace i nazwy z formularza po kolei razem z dopiskiem, a to, czego nie zna, w całości. */
-    private fun split(): List<SpokenItem> {
+    private fun split(phrase: List<Spoken>): List<SpokenItem> {
         val out = mutableListOf<SpokenItem>()
         val groups = mutableListOf(mutableListOf<SpokenWord>())
         phrase.forEach { if (it is SpokenWord) groups.last() += it else groups += mutableListOf<SpokenWord>() }
-        groups.forEach { group -> split(group.dropWhile { isEdge(it.plain) }.dropLastWhile { isEdge(it.plain) }, out) }
+        groups.forEach { group -> split(trimmed(group), out) }
         return out
     }
 
     private fun split(words: List<SpokenWord>, out: MutableList<SpokenItem>) {
         val own = mutableListOf<SpokenWord>()
-        fun flush() { sentence(own.dropWhile { isEdge(it.plain) }.dropLastWhile { isEdge(it.plain) }).takeIf { it.isNotEmpty() }?.let { out += SpokenItem(it, null, null) }; own.clear() }
+        fun flush() { sentence(trimmed(own)).takeIf { it.isNotEmpty() }?.let { out += SpokenItem(it, null, null) }; own.clear() }
         var i = 0
         while (i < words.size) {
             // „Bez robocizny” znaczy, że jej nie ma
@@ -115,10 +157,10 @@ internal class InvoiceReader(private val known: List<String>) {
             var end = i + (found?.second ?: stems(name!!).size) + if (work) 1 else 0
             val start = end
             // „Klocki przednie”, „akumulator Varta”; po robociźnie dopisek jest tylko wtedy, gdy mówi, za co ona
-            val labour = job?.categoryId in LABOUR
+            val labour = job?.name == "Robocizna"
             val whole = labour && words.drop(end).dropWhile { it.plain in EDGES }.firstOrNull()?.plain?.let(::isWork) == true
             if (whole) end = words.size
-            else if (!labour && words.getOrNull(end)?.plain !in AND) while (end < words.size && ServiceJobs.at(words, end) == null && !isWork(words[end].plain) && words[end].plain !in AND) end++
+            else if (!labour) while (end < words.size && ServiceJobs.at(words, end) == null && !isWork(words[end].plain) && (words[end].plain !in AND || SIDES.any { words.getOrNull(end + 1)?.plain?.startsWith(it) == true })) end++
             val detail = words.subList(start, end).dropLastWhile { isEdge(it.plain) }
             // „Przednie klocki” i „nowe klocki” to nadal klocki
             val adjectives = if (own.isNotEmpty() && own.all { word -> ADJECTIVES.any(word.plain::startsWith) }) own.toList().also { own.clear() } else emptyList()
@@ -130,19 +172,21 @@ internal class InvoiceReader(private val known: List<String>) {
         flush()
     }
 
+    private fun trimmed(words: List<SpokenWord>) = words.dropWhile { isEdge(it.plain) }.dropLastWhile { isEdge(it.plain) }
+
     private fun isWork(plain: String) = WORK.any(plain::startsWith)
 
     private fun isEdge(plain: String) =
-        plain in EDGES || plain == "opis" || SpokenNumbers.isZloty(plain) || SpokenKinds.isTotal(plain) || SpokenKinds.isAmount(plain) || SpokenKinds.isMileage(plain) || plain.startsWith("cen") && plain.length in 4..5 || PRICED.any(plain::startsWith)
+        plain in EDGES || plain == "opis" || SpokenKinds.isCorrection(plain) || SpokenNumbers.isZloty(plain) || SpokenKinds.isTotal(plain) || SpokenKinds.isAmount(plain) || SpokenKinds.isMileage(plain) || plain.startsWith("cen") && plain.length in 4..5 || PRICED.any(plain::startsWith)
 
     private companion object {
-        /** Więcej sztuk jednej rzeczy na fakturze się nie zdarza, a tania rzecz tak. */
-        const val MAX_PIECES = 20L
         val AND = setOf("i", "oraz", "plus", "a")
         val WORK = listOf("wymian", "montaz", "demontaz", "napraw", "czyszczeni", "regeneracj")
         val PRICED = listOf("koszt", "wysz", "wymienion", "wymienil", "kupi", "netto", "brutto")
         val EMPTY = listOf("now", "komplet")
+        /** „Klocki przód i tył” to jedna pozycja. */
+        val SIDES = listOf("przod", "przedni", "tyl", "lew", "praw")
         val ADJECTIVES = EMPTY + listOf("przedni", "tyln", "lew", "praw")
-        val LABOUR = setOf(BuiltInCategories.SERVICE, BuiltInCategories.SERVICE_CHECK, 4008L)
+        val WHEELS = setOf("kol", "kola")
     }
 }

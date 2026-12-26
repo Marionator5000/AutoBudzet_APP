@@ -302,7 +302,9 @@ class ExpenseViewModel(
 
     /** To samo dla faktury z serwisu: znane pozycje dostają kwoty, a nowe się dopisują. */
     fun speak(spoken: SpokenInvoice) = edit { form ->
-        val before = form.items.filterNot { it.isBlank }
+        // Kwota wpisana, zanim wiadomo było za co, to suma faktury, a nie jeszcze jedna pozycja
+        val sum = form.items.singleOrNull()?.takeIf { spoken.items.isNotEmpty() && it.text.isBlank() && it.categoryId in setOf(null, BuiltInCategories.SERVICE) }?.amount.orEmpty()
+        val before = if (sum.isNotBlank()) emptyList() else form.items.filterNot { it.isBlank }
         val names = before.map { jobName(it, state.value.categories).orEmpty() }
         val items = before.toMutableList()
         val free = before.indices.toMutableSet()
@@ -319,7 +321,8 @@ class ExpenseViewModel(
             }
         }
         val all = (spoken.totalGr ?: spoken.plainGr)?.let(Numbers::money)
-        val filled = form.copy(odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false)
+        val total = if (items.size > 1 || items.singleOrNull()?.amount?.isBlank() == true) sum else ""
+        val filled = form.copy(odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).let { if (total.isBlank()) it else it.copy(total = total).withoutTotal() }
         if (all == null) filled else if (filled.single) filled.copy(items = listOf(filled.items[0].copy(amount = all))) else filled.copy(total = all)
     }
 
