@@ -34,17 +34,20 @@ import pl.autobudzet.core.BuiltInCategories
 
 /** Przyciski w półkolu nad kołem z plusem, od lewej; [degrees] to miejsce na łuku, od prawej strony. */
 enum class QuickAdd(val label: String, val icon: ImageVector, val mainId: Long, val degrees: Double) {
-    CAR_WASH("Myjnia", AppIcons.Drop, BuiltInCategories.UPKEEP, 149.0),
-    REFUEL("Tankowanie", AppIcons.Pump, BuiltInCategories.FUEL, 110.0),
-    PARKING("Parking", AppIcons.Parking, BuiltInCategories.ROADS, 70.0),
-    OTHER("Pozostałe", AppIcons.Grid, BuiltInCategories.OTHER, 31.0),
+    CAR_WASH("Myjnia", AppIcons.Drop, BuiltInCategories.UPKEEP, 152.0),
+    REFUEL("Tankowanie", AppIcons.Pump, BuiltInCategories.FUEL, 111.0),
+    PARKING("Parking", AppIcons.Parking, BuiltInCategories.ROADS, 69.0),
+    OTHER("Pozostałe", AppIcons.Grid, BuiltInCategories.OTHER, 28.0),
 }
 
 /** Promień białego tła; na bokach wychodzi trochę poza ekran. */
 private val back = 224.dp
 
 /** Promień łuku, na którym leżą środki ikon. */
-private val arc = 154.dp
+private val arc = 172.dp
+
+/** Na takiej szerokości wszystko się mieści; na węższym ekranie przyciski są bliżej siebie. */
+private val fits = 400.dp
 private val iconSize = 64.dp
 private val labelSize = 24.dp
 
@@ -53,8 +56,7 @@ private val labelSize = 24.dp
 fun AddArc(below: Dp, modifier: Modifier, onPick: (QuickAdd) -> Unit) {
     val color = App.colors.background
     BoxWithConstraints(modifier.fillMaxWidth(), Alignment.BottomCenter) {
-        // Skrajna ikona z marginesem ma się zmieścić także na wąskim ekranie
-        val scale = minOf(1f, maxWidth / 2 / (arc + iconSize / 2 + 14.dp))
+        val scale = minOf(1f, maxWidth / fits)
         val radius = back * scale
         Canvas(Modifier.fillMaxWidth().height(radius - below).clipToBounds()) { drawCircle(color, radius.toPx(), Offset(size.width / 2, size.height + below.toPx())) }
         QuickAdd.entries.forEach { item ->
