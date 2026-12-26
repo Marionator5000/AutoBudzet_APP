@@ -3,7 +3,7 @@ name: Testy
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md", ".claude/**"]
 
 permissions:
   contents: read

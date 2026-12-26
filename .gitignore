@@ -5,6 +5,7 @@ local.properties
 .idea/
 *.iml
 .superpowers/
+tmp/
 
 # Nigdy w repozytorium: klucz podpisu i hasła
 *.jks
