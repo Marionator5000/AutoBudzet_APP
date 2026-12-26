@@ -302,9 +302,7 @@ class ExpenseViewModel(
 
     /** To samo dla faktury z serwisu: znane pozycje dostają kwoty, a nowe się dopisują. */
     fun speak(spoken: SpokenInvoice) = edit { form ->
-        // Kwota wpisana, zanim wiadomo było za co, to suma faktury, a nie jeszcze jedna pozycja
-        val sum = form.items.singleOrNull()?.takeIf { spoken.items.isNotEmpty() && it.text.isBlank() && it.categoryId in setOf(null, BuiltInCategories.SERVICE) }?.amount.orEmpty()
-        val before = if (sum.isNotBlank()) emptyList() else form.items.filterNot { it.isBlank }
+        val before = form.items.filterNot { it.isBlank }
         val names = before.map { jobName(it, state.value.categories).orEmpty() }
         val items = before.toMutableList()
         val free = before.indices.toMutableSet()
@@ -320,10 +318,34 @@ class ExpenseViewModel(
                 }
             }
         }
+        val typed = free.find { form.total.isBlank() && spoken.items.isNotEmpty() && before[it].text.isBlank() && before[it].amount.isNotBlank() && before[it].categoryId in WHOLE_INVOICE }
+        val sum = typed?.let { wholeOf(items, it, spoken) }
         val all = (spoken.totalGr ?: spoken.plainGr)?.let(Numbers::money)
-        val total = if (items.size > 1 || items.singleOrNull()?.amount?.isBlank() == true) sum else ""
-        val filled = form.copy(odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false).let { if (total.isBlank()) it else it.copy(total = total).withoutTotal() }
+        val filled = form.copy(
+            odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, total = sum ?: form.total, open = 0, expanded = false,
+        ).withoutTotal()
         if (all == null) filled else if (filled.single) filled.copy(items = listOf(filled.items[0].copy(amount = all))) else filled.copy(total = all)
+    }
+
+    /**
+     * Kwota wpisana, zanim wiadomo było za co ([row]), to zwykle suma całej faktury, a nie jeszcze jedna pozycja. Oddaje tę sumę, a na to, co z niej zostaje
+     * po powiedzianych pozycjach, zostawia wiersz bez kwoty. Null, gdy jest mniejsza od nich, więc sumą być nie może.
+     */
+    private fun wholeOf(items: MutableList<ItemForm>, row: Int, spoken: SpokenInvoice): String? {
+        val whole = items[row]
+        val others = items.filterIndexed { i, _ -> i != row }
+        val sum = others.sumOf { Numbers.parse(it.amount, 2) ?: 0 }
+        val typed = Numbers.parse(whole.amount, 2) ?: 0
+        val all = spoken.totalGr ?: typed
+        val unnamed = whole.categoryId == null || whole.categoryId == BuiltInCategories.SERVICE
+        if (spoken.totalGr == null && typed < sum) {
+            // Jedna rzecz powiedziana po wpisaniu mniejszej kwoty poprawia tę kwotę
+            if (unnamed && others.size == 1) items.removeAt(row)
+            return null
+        }
+        items.removeAt(row)
+        if (!unnamed || all > sum && others.none { it.amount.isBlank() }) items += whole.copy(amount = "")
+        return Numbers.money(all)
     }
 
     /** Gdy została jedna pozycja, jej kwota jest na górze, więc suma z faktury nie jest już osobno. */
@@ -440,6 +462,9 @@ private fun SpokenItem.rowOf(new: ItemForm, rows: List<ItemForm>, names: List<St
     free.find { names[it].equals(name, ignoreCase = true) }
         ?: free.filter { names[it].startsWith("$name ", ignoreCase = true) }.singleOrNull()
         ?: free.find { rows[it].amount.isBlank() && (name.startsWith("${names[it]} ", ignoreCase = true) || rows[it].text.isBlank() && rows[it].categoryId in setOf(new.categoryId, BuiltInCategories.SERVICE)) }
+
+/** Kategorie, pod którymi ktoś wpisuje całą fakturę; null, gdy żadnej jeszcze nie wybrano. */
+private val WHOLE_INVOICE = setOf(null, BuiltInCategories.SERVICE, BuiltInCategories.SERVICE_CHECK, BuiltInCategories.REPAIR)
 
 /** Podkategoria własnej pozycji. Czego podpowiedzi nie znają, jest na fakturze z warsztatu serwisem, a nie „Inne”. */
 fun jobPlace(text: String, suggester: CategorySuggester): Long =

@@ -61,9 +61,10 @@ object VoiceReader {
         meant.forEach { (number, kind, _) ->
             score -= when (kind) {
                 Kind.KM -> unlikely(number)
-                Kind.PRICE -> { val milli = price(number) ?: return null; (if (milli !in 2_000..12_000) 1.0 else 0.0) + if (milli != number.milli) 3 else 0 }
+                Kind.PRICE -> { val milli = price(number) ?: return null; (if (milli !in 2_000..12_000) 1.0 else 0.0) + (if (milli % 1000 == 0L) 0.5 else 0.0) + if (milli != number.milli) 3 else 0 }
                 Kind.VOLUME -> { val ml = volume(number) ?: return null; (if (ml !in 1_000..90_000) 1.5 else 0.0) + (if (ml != number.milli) 2 else 0) + if (isFuel(number)) 4 else 0 }
-                Kind.AMOUNT -> if (number.gr > 300_000) 3.0 else if (number.gr < 500) 1.0 else 0.0
+                // „Taniej o 20 groszy” to nie kwota za tankowanie
+                Kind.AMOUNT -> if (number.gr < 100) return null else if (number.gr > 300_000) 3.0 else if (number.gr < 500) 1.0 else 0.0
                 Kind.NONE -> 2.0
             }
         }
@@ -170,7 +171,7 @@ object VoiceReader {
         return sentence(name).ifEmpty { null }
     }
 
-    private val PLACE = setOf("gdzie", "miejsce", "miejscu", "warsztat", "warsztacie")
+    private val PLACE = setOf("gdzie", "miejsce", "miejscu", "warsztat", "warsztacie", "warsztatu")
     private val DESCRIPTION = setOf("opis", "opisem")
     private val STATION = setOf("stacja", "stacji", "stacje")
     private val NOT_STATION = listOf("zatank", "tankow", "ilosc", "koszt", "wysz", "bylo", "bylem", "bylam", "kupi", "wla", "nala")

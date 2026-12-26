@@ -36,8 +36,9 @@ object ServiceJobs {
         groups.flatMap { it.second }.flatMap { job -> (others[job.name].orEmpty() + plainWord(job.name)).map { it.split(' ') to job } }.sortedByDescending { it.first.size }
     }
 
-    /** Praca, od której zaczynają się słowa w miejscu [at], i ile słów to zajmuje. */
-    internal fun at(words: List<SpokenWord>, at: Int): Pair<ServiceJob, Int>? = spoken.find { startsWith(words, at, it.first) }?.let { (phrase, job) -> job to phrase.size }
+    /** Praca, od której zaczynają się słowa w miejscu [at], i ile słów to zajmuje. „Miska olejowa” to nie olej. */
+    internal fun at(words: List<SpokenWord>, at: Int): Pair<ServiceJob, Int>? = spoken.find { (phrase, job) -> startsWith(words, at, phrase) && !(phrase.size == 1 && job.categoryId == BuiltInCategories.OIL && words[at].plain.startsWith("olejow")) }
+        ?.let { (phrase, job) -> job to phrase.size }
 
     /** Pozycja na to, co zostaje z sumy, gdy na fakturze nie ma ceny kilku rzeczy. */
     const val UNDIVIDED = "Bez podziału na pozycje"

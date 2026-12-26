@@ -31,20 +31,21 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
         val gaps = mutableListOf(mutableListOf<String>())
         tokens.forEach { if (it is SpokenWord) gaps.last() += it.plain else gaps += mutableListOf<String>() }
         val cues = gaps.mapIndexed { i, words -> cues(words, afterPieces = i > 0 && isPieces(numbers[i - 1])) }
-        val corrected = gaps.map { it.any(::isCorrection) }
+        // Słowa po „nie” i „poprawka” mówią już o następnej liczbie; [borders] to liczba tych, które są przed nimi
+        val borders = gaps.mapIndexed { i, words -> if (words.none(::isCorrection)) null else cues[i].size - cues(words.takeLastWhile { !isCorrection(it) }, false).size }
         var paths = listOf(Path(0.0, emptyList(), emptyList()))
         numbers.indices.forEach { i ->
             val parts = HashMap<Pair<Kind?, Kind>, Part>()
             paths = paths.flatMap { path ->
                 kinds.map { kind ->
                     val before = path.kinds.lastOrNull()
-                    val part = parts.getOrPut(before to kind) { divide(cues[i], before, kind).let { if (corrected[i] && before == kind && kind != Kind.NONE) it.corrected() else it } }
+                    val part = parts.getOrPut(before to kind) { divide(cues[i], before, kind, borders[i]) }
                     Path(path.score + part.score, path.kinds + kind, path.support.withLast(part.left) + part.right)
                 }
             }.sortedByDescending { it.score }.take(MAX_PATHS)
         }
         return paths.mapNotNull { path ->
-            val part = divide(cues.last(), path.kinds.lastOrNull(), null)
+            val part = divide(cues.last(), path.kinds.lastOrNull(), null, null)
             val support = path.support.withLast(part.left)
             val meant = numbers.mapIndexed { i, number -> Meant(number, path.kinds[i], support[i] > 0) }
             sense(meant)?.let { meant to path.score + part.score + it }
@@ -54,15 +55,16 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
     private fun List<Double>.withLast(more: Double) = if (isEmpty()) this else dropLast(1) + (last() + more)
 
     /** Słowa między dwiema liczbami: początek należy do lewej, koniec do prawej, a środek do żadnej; bierze najlepszy podział. */
-    private fun divide(cues: List<Cue>, left: Kind?, right: Kind?): Part {
+    private fun divide(cues: List<Cue>, left: Kind?, right: Kind?, border: Int?): Part {
         var best = Part(-cues.sumOf { it.alone }, 0.0, 0.0)
-        for (a in 0..(if (left == null) 0 else cues.size)) for (b in (if (right == null) cues.size else a)..cues.size) {
+        for (a in 0..(if (left == null) 0 else border ?: cues.size)) for (b in (if (right == null) cues.size else maxOf(a, border ?: 0))..cues.size) {
             val leftScore = (0 until a).sumOf { points(cues[it].after, cues[it], left!!) }
             val rightScore = (b until cues.size).sumOf { points(cues[it].before, cues[it], right!!) }
             val score = leftScore + rightScore - (a until b).sumOf { cues[it].alone }
             if (score > best.score) best = Part(score, leftScore, rightScore)
         }
-        return best
+        // „Poprawka cena 6,08” mówi, o co chodzi, a samo „poprawka 286” nie
+        return if (border == cues.size && left == right && left != null && left != Kind.NONE) best.corrected() else best
     }
 
     private fun points(table: Map<Kind, Double>, cue: Cue, kind: Kind): Double = if (kind == Kind.NONE) cue.unknown else table[kind] ?: -cue.clash
@@ -78,8 +80,8 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
             when {
                 word == "za" && next == "litr" || SpokenNumbers.isZloty(word) && next == "litr" -> { if (word != "za") out += MONEY; out += PER_LITRE; i++ }
                 SpokenNumbers.isZloty(word) -> out += MONEY
-                word == "litr" -> out += ONE_LITRE
-                SpokenNumbers.isLitre(word) -> out += LITRES
+                // Przy wydatku „5 litrów płynu” to ilość, a nie kwota
+                SpokenNumbers.isLitre(word) -> out += if (Kind.VOLUME !in kinds) QUANTITY else if (word == "litr") ONE_LITRE else LITRES
                 SpokenNumbers.isKilometre(word) -> out += KILOMETRES
                 word == "przebiegu" -> out += OF_MILEAGE
                 isMileage(word) -> out += MILEAGE
@@ -91,7 +93,8 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
                 word in VOLUME_NAMES -> out += VOLUME
                 word.startsWith("zatank") || word.startsWith("tankow") -> out += REFUELLED
                 isQuantity(word) || word == "razy" -> out += QUANTITY
-                word.startsWith("przejech") || word.startsWith("zrobil") || isDiscount(word) -> out += TRIP
+                word.startsWith("przejech") || word.startsWith("zrobil") -> out += TRIP
+                isDiscount(word) || Kind.VOLUME in kinds && EXTRAS.any(word::startsWith) -> out += OTHER
             }
         }
         return out
@@ -118,8 +121,12 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
         /** „2 godziny”: liczba przed takim słowem nie jest żadną z tych, które się wpisuje. */
         private val QUANTITY = Cue(emptyMap(), emptyMap(), 4.0, alone = 3.0, unknown = 2.0)
 
-        /** „Przejechałem 540 km” to nie stan licznika, a „rabat 12 zł” to nie kwota. */
+        /** „Przejechałem 540 km” to nie stan licznika. */
         private val TRIP = Cue(emptyMap(), emptyMap(), 2.5, unknown = 2.0, alone = 2.5)
+
+        /** „Rabat 12 zł” i „kawa 12 zł” nie mają pola w formularzu tankowania. */
+        private val OTHER = Cue(emptyMap(), emptyMap(), 4.0, unknown = 4.0, alone = 1.5)
+        private val EXTRAS = listOf("kaw", "hot", "myjni", "plyn", "napoj", "wode", "woda", "przekask", "papieros", "lody", "batonik", "zakup")
 
         private val PIECES = Cue(emptyMap(), emptyMap(), 2.0, alone = 2.0, unknown = 1.0)
 
@@ -131,7 +138,7 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
         fun isMileage(plain: String) = plain.startsWith("przebieg") || plain.startsWith("licznik")
         fun isTotal(plain: String) = plain in TOTALS
         /** Słowo o pieniądzach, które może stać i przy sumie, i przy jednej rzeczy. */
-        fun isAmount(plain: String) = plain.startsWith("kwot") || plain.startsWith("zaplac")
+        fun isAmount(plain: String) = plain.startsWith("kwot") || plain.startsWith("zaplac") || plain.startsWith("faktur")
         /** Ale „z rabatem 256 zł” to już kwota. */
         fun isDiscount(plain: String) = plain == "rabat" || plain == "rabatu" || plain == "znizka" || plain == "znizki"
         fun isCorrection(plain: String) = plain in CORRECTIONS || plain.startsWith("pomyl") || plain.startsWith("popraw")

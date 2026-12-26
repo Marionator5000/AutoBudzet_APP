@@ -29,6 +29,7 @@ object BuiltInCategories {
     const val SERVICE_CHECK = 4001L
     const val OIL = 4002L
     const val TIMING_BELT = 4006L
+    const val REPAIR = 4007L
     const val TYRE_CHANGE = 5003L
     const val CAR_WASH = 6005L
     const val PARKING = 7001L

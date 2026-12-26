@@ -66,8 +66,8 @@ internal class InvoiceReader(private val known: List<String>) {
         val spoken = words(phrase).filter { !SpokenNumbers.isZloty(it.plain) }
         if (spoken.any { SpokenKinds.isCorrection(it.plain) } && spoken.all { it.plain in EDGES || SpokenKinds.isCorrection(it.plain) }) correct?.let { return it(number) }
         val at = spoken.indexOfLast { SpokenKinds.isTotal(it.plain) }
-        val rest = spoken.drop(at + 1).dropWhile { isEdge(it.plain) && it.plain != "z" && it.plain != "ze" }
-        val with = rest.firstOrNull()?.plain.let { it == "z" || it == "ze" }
+        val rest = spoken.drop(at + 1).dropWhile { isEdge(it.plain) && it.plain !in WITH }
+        val with = rest.firstOrNull()?.plain in WITH
         if (at >= 0 && (with || rest.isEmpty())) {
             split(phrase.takeWhile { it !== spoken[at] }).forEach { put(it) }
             // „Razem z robocizną 700”: jest na fakturze, tylko bez osobnej ceny
@@ -160,7 +160,7 @@ internal class InvoiceReader(private val known: List<String>) {
             val labour = job?.name == "Robocizna"
             val whole = labour && words.drop(end).dropWhile { it.plain in EDGES }.firstOrNull()?.plain?.let(::isWork) == true
             if (whole) end = words.size
-            else if (!labour) while (end < words.size && ServiceJobs.at(words, end) == null && !isWork(words[end].plain) && (words[end].plain !in AND || SIDES.any { words.getOrNull(end + 1)?.plain?.startsWith(it) == true })) end++
+            else if (!labour) while (end < words.size && isDetail(words, end)) end++
             val detail = words.subList(start, end).dropLastWhile { isEdge(it.plain) }
             // „Przednie klocki” i „nowe klocki” to nadal klocki
             val adjectives = if (own.isNotEmpty() && own.all { word -> ADJECTIVES.any(word.plain::startsWith) }) own.toList().also { own.clear() } else emptyList()
@@ -172,6 +172,13 @@ internal class InvoiceReader(private val known: List<String>) {
         flush()
     }
 
+    /** Czy słowo jest dopiskiem do rzeczy przed nim: „klocki z wymianą”, „klocki przód i tył”, ale nie „klocki, tarcze”. */
+    private fun isDetail(words: List<SpokenWord>, at: Int): Boolean {
+        val plain = words[at].plain
+        if (words.getOrNull(at - 1)?.plain in WITH) return true
+        return if (plain in AND) SIDES.any { words.getOrNull(at + 1)?.plain?.startsWith(it) == true } else !isWork(plain) && ServiceJobs.at(words, at) == null
+    }
+
     private fun trimmed(words: List<SpokenWord>) = words.dropWhile { isEdge(it.plain) }.dropLastWhile { isEdge(it.plain) }
 
     private fun isWork(plain: String) = WORK.any(plain::startsWith)
@@ -180,6 +187,7 @@ internal class InvoiceReader(private val known: List<String>) {
         plain in EDGES || plain == "opis" || SpokenKinds.isCorrection(plain) || SpokenNumbers.isZloty(plain) || SpokenKinds.isTotal(plain) || SpokenKinds.isAmount(plain) || SpokenKinds.isMileage(plain) || plain.startsWith("cen") && plain.length in 4..5 || PRICED.any(plain::startsWith)
 
     private companion object {
+        val WITH = setOf("z", "ze")
         val AND = setOf("i", "oraz", "plus", "a")
         val WORK = listOf("wymian", "montaz", "demontaz", "napraw", "czyszczeni", "regeneracj")
         val PRICED = listOf("koszt", "wysz", "wymienion", "wymienil", "kupi", "netto", "brutto")

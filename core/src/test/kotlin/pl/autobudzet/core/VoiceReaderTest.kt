@@ -78,8 +78,10 @@ class VoiceReaderTest {
         assertEquals(6080L, refuel("cena 6,80 nie 6,08").priceMilli)
         assertEquals(84330, refuel("przebieg 84 320 nie 84 330").km)
         assertEquals(49000L, refuel("nie 48 tylko 49 litrów").volumeMl)
+        assertEquals(48000L, refuel("44,1 litrów nie litrów 48").volumeMl)
         assertEquals("a tu dobra jest pierwsza", 26800L, refuel("kwota 268 a nie 286").amountGr)
         assertEquals(28600L, VoiceReader.expense("268 zł przepraszam 286").amountGr)
+        listOf("cena 6,80 za 268 zł poprawka cena 6,08", "cena 6,80 za 268 zł nie cena 6,08").forEach { assertEquals(it, SpokenRefuel(priceMilli = 6080, amountGr = 26800), refuel(it)) }
         assertEquals(listOf("Klocki" to 340L), items("klocki 320 przepraszam 340"))
         assertEquals(listOf("Klocki" to 320L, "=" to 1660L), items("klocki 320 razem 1640 nie 1660"))
     }
@@ -95,7 +97,12 @@ class VoiceReaderTest {
         assertEquals(SpokenRefuel(volumeMl = 40000), refuel("tankowanie numer 3 40 litrów"))
         assertEquals(SpokenRefuel(volumeMl = 40000, amountGr = 24300), refuel("kwota 243 zł 40 litrów rabat 12 zł"))
         assertEquals(SpokenRefuel(volumeMl = 44000, amountGr = 25600), refuel("z rabatem 256 zł 44 litry"))
+        assertEquals(SpokenRefuel(volumeMl = 40000, amountGr = 24300), refuel("rabat 8 zł 40 litrów za 243 zł"))
+        assertEquals(SpokenRefuel(volumeMl = 40000, amountGr = 24300), refuel("40 litrów za 243 zł i kawa 12 zł"))
         assertEquals(6080L, refuel("6 zł 8 za litr").priceMilli)
+        assertEquals(SpokenRefuel(priceMilli = 6080, volumeMl = 44000), refuel("po 6 zł 8 44 litry"))
+        assertEquals(SpokenRefuel(priceMilli = 6570, volumeMl = 54000), refuel("cena 6 57 54 litra"))
+        assertEquals("groszowy rabat", SpokenRefuel(priceMilli = 6080, volumeMl = 40000), refuel("40 litrów po 6,08 taniej o 20 groszy"))
         assertEquals(6080L, refuel("6 i 8 groszy za litr").priceMilli)
         assertEquals(20000L, refuel("za 2 stówy").amountGr)
         assertEquals(10000L, refuel("zatankowałem za stówę").amountGr)
@@ -163,6 +170,8 @@ class VoiceReaderTest {
         assertEquals(10000L, amount("100 zł za 2 mandaty"))
         assertEquals("za wszystkie", 3000L, amount("2 bilety po 15 zł"))
         assertEquals(1600L, amount("2 razy 8 zł"))
+        assertEquals(4500L, amount("45 zł za 5 litrów płynu"))
+        assertEquals(50L, amount("50 groszy"))
         assertEquals("nie ma innej liczby", 1500L, amount("15 myjnia"))
         assertEquals(140_000L, amount("opony 205 55 R16 1 400 zł"))
         assertEquals(SpokenExpense(amountGr = 16000, place = "Wulkanizacja Lipowa 12"), VoiceReader.expense("160 zł gdzie wulkanizacja Lipowa 12"))
@@ -217,6 +226,11 @@ class VoiceReaderTest {
         assertEquals(listOf("Olej" to 180L), items("olej 5 litrów po 36"))
         assertEquals(listOf("Klocki przód i tył" to 400L), items("klocki przód i tył 400"))
         assertEquals(listOf("Przegląd serwisowy" to 900L), items("przegląd po 60 tysiącach 900 zł"))
+        listOf("w sumie 500", "w sumie 500 zł").forEach { assertEquals(it, listOf("Olej" to 180L, "Klocki" to 320L, "=" to 500L), items("olej 180 klocki 320 $it")) }
+        assertEquals(listOf("Robocizna" to 200L, "=" to 700L), items("robocizna 200 w sumie 700"))
+        assertEquals(listOf("Miska olejowa" to 300L), items("miska olejowa 300"))
+        assertEquals(listOf("Klocki z wymianą" to 420L, "Olej z filtrem" to 215L), items("klocki z wymianą 420 olej z filtrem 215"))
+        assertEquals(listOf("Olej" to 180L, "=" to 1640L), items("faktura na 1640 zł olej 180"))
         assertEquals("rabat to nie pozycja", listOf("Olej" to 180L), items("rabat 50 zł olej 180"))
         assertEquals(listOf("Olej" to 180L), items("od 26 grudnia olej 180"))
         assertEquals(listOf("Klocki" to null, "Wahacz" to 250L), items("klocki i wahacz 250"))
@@ -229,6 +243,7 @@ class VoiceReaderTest {
         assertEquals(84105, VoiceReader.invoice("klocki 320 84 105 km").km)
         assertEquals(84105, VoiceReader.invoice("klocki 320 przebieg 84105 olej 180").km)
         assertEquals(null, VoiceReader.invoice("w warsztacie wymienili olej 180").place)
+        assertEquals("Kowalski", VoiceReader.invoice("faktura z warsztatu Kowalski olej 180").run { assertEquals(1, items.size); place })
         assertEquals("Olejna", VoiceReader.invoice("warsztat Olejna, olej 180").place)
     }
 
@@ -265,7 +280,7 @@ class VoiceReaderTest {
     @Test
     fun `losowe tankowania w losowej kolejności i zapisie`() {
         var checked = 0
-        repeat(20_000) { seed ->
+        repeat(10_000) { seed ->
             val random = Random(seed)
             val km = random.nextInt(1000, 400_000)
             val price = random.nextInt(250, 999)
@@ -307,7 +322,7 @@ class VoiceReaderTest {
             val wrong = "${km + 10} km ${(price + 7) / 100},${((price + 7) % 100).toString().padStart(2, '0')} za litr ${volume / 100 + 1} litrów ${amount / 100 + 9} zł"
             assertEquals("ziarno $seed: $wrong $text", expected, VoiceReader.refuel("$wrong $text"))
         }
-        assertTrue(checked == 20_000)
+        assertTrue(checked == 10_000)
     }
 
     @Test

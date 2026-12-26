@@ -168,7 +168,14 @@ internal object SpokenNumbers {
         var i = 0
         while (i < tokens.size) {
             val number = tokens[i] as? SpokenNumber
-            val found = number?.takeIf { it.fraction.isEmpty() }?.let { longer(it, tokens, i + 1) }
+            // „50 groszy”
+            if (number != null && number.fraction.isEmpty() && number.whole < 100 && (tokens.getOrNull(i + 1) as? SpokenWord)?.let { isGrosz(it.plain) } == true) {
+                out += SpokenNumber(0, "${number.whole}".padStart(2, '0'), number.text)
+                out += SpokenWord("zł", "zl")
+                i += 2
+                continue
+            }
+            val found = number?.takeIf { it.fraction.isEmpty() }?.let { longer(it, tokens, i + 1, (tokens.getOrNull(i - 1) as? SpokenWord)?.plain in setOf("po", "cena", "cene", "litr")) }
             if (number == null || found == null) { out += tokens[i++]; continue }
             val end = i + 1 + found.used
             out += number.copy(fraction = found.fraction, text = tokens.subList(i, end).joinToString(" ") { it.text }, thousands = false)
@@ -180,16 +187,18 @@ internal object SpokenNumbers {
 
     private class Longer(val fraction: String, val used: Int, val money: Spoken? = null)
 
-    private fun longer(number: SpokenNumber, tokens: List<Spoken>, at: Int): Longer? {
+    /** [price]: słowo przed liczbą mówi, że to cena za litr. */
+    private fun longer(number: SpokenNumber, tokens: List<Spoken>, at: Int, price: Boolean): Longer? {
         val a = tokens.getOrNull(at)
         val b = tokens.getOrNull(at + 1)
         val c = tokens.getOrNull(at + 2)
         fun Spoken?.digit() = (this as? SpokenNumber)?.takeIf { it.whole in 1..9 && it.fraction.isEmpty() }?.whole
         if (a is SpokenNumber) return if (a.whole == 0L && a.fraction.isEmpty() && a.text.length != 2 && b.digit() != null) Longer("0${b.digit()}", 2) else null
         val word = (a as? SpokenWord)?.plain ?: return null
-        val groszy = (c as? SpokenWord)?.plain?.let { it == "gr" || it.startsWith("grosz") } == true
-        // „6 złotych 8 za litr”
-        val perLitre = isWord(c, "za") && isWord(tokens.getOrNull(at + 3), "litr")
+        val groszy = (c as? SpokenWord)?.plain?.let(::isGrosz) == true
+        // „6 złotych 8 za litr” i „po 6 złotych 8”, ale nie „po 6 złotych 8 litrów”
+        val unit = c is SpokenWord && (isZloty(c.plain) || isLitre(c.plain) || isKilometre(c.plain))
+        val perLitre = price && !unit || isWord(c, "za") && isWord(tokens.getOrNull(at + 3), "litr")
         val cents = b as? SpokenNumber
         return when {
             word == "i" && (b as? SpokenWord)?.plain == "pol" -> Longer("5", 2)
@@ -231,6 +240,7 @@ internal object SpokenNumbers {
     fun pieces(tokens: List<Spoken>, at: Int): Long? =
         (tokens[at] as? SpokenNumber)?.takeIf { it.whole in 1..MAX_PIECES && it.fraction.isEmpty() && !it.thousands && (tokens.getOrNull(at - 1) !is SpokenNumber || it.whole < 10) }?.whole
 
+    private fun isGrosz(plain: String) = plain == "gr" || plain.startsWith("grosz")
     fun isZloty(plain: String) = plain == "zl" || plain.startsWith("zlot") || plain == "pln"
     fun isLitre(plain: String) = plain == "l" || plain.startsWith("litr")
     fun isKilometre(plain: String) = plain == "km" || plain.startsWith("kilometr")
@@ -254,7 +264,7 @@ internal object SpokenNumbers {
         // „268, a nie 286”
         """\ba\s+nie\s+\d[\d\s.,:]*""" to " , ",
         // „74 Ah” i „205/55 R16” opisują rzecz, więc zostają jednym słowem
-        """\b(\d+)\s*(ah|mm|cm|ml|v|w|amper\p{L}*|cal\p{L}*)\b""" to "$1$2",
+        """\b(\d+)\s*(ah|mm|cm|ml|amper\p{L}*|cal|cale|cali)\b""" to "$1$2",
         """\b([1-3]\d5)\s*[/ ]\s*(\d{2})\s*/?\s*r\s*(\d{2})\b""" to "$1/$2R$3",
         """\bza\s+(jeden|1)\s+(litr\p{L}*|l)\b""" to " za litr ",
         """\bza\s+litra\b""" to " za litr ",
@@ -262,7 +272,7 @@ internal object SpokenNumbers {
         """\blitr\s+po\b""" to " po ",
         """\bdo\s+pe[łl]na\b""" to " ",
         """\btys\.""" to "tys ",
-        """\b(\d{1,2})\s*w[\s-]*(\d{2})\b""" to "$1W$2",
+        """\b(0|5|10|15|20)\s*w[\s-]*([2-6]0)\b""" to "$1W$2",
         """(zł\p{L}*|zl\p{L}*)\s+i\s+(?=\S+(\s+\S+)?\s+gr)""" to "$1 ",
     ).map { (pattern, by) -> Regex(pattern, RegexOption.IGNORE_CASE) to by }
 
