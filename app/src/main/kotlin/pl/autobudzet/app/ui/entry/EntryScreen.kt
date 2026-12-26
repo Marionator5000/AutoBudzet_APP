@@ -55,77 +55,69 @@ fun EntryScreen(
         LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
         val new = ready && onDelete == null
-        Box {
-            // Pod nakładką formularza nie ma dla czytnika ekranu
-            Box(if (voice != null) Modifier.clearAndSetSemantics { } else Modifier) {
-                FormScaffold(
-                    title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { new }, onVoice.takeIf { new }, scroll,
-                ) {
-                    if (!ready) return@FormScaffold
-                    fields()
-                    LaunchedEffect(Unit) {
-                        if (!started && voice == null) amount.requestFocus()
-                        started = true
-                    }
-                }
-            }
-            voice?.let { current ->
-                VoiceSheet(
-                    current, speech,
-                    onCancel = {
-                        voice = null
-                        // Kto przyszedł z listy prac i niczego nie podyktował, wraca do niej, a nie do pustego wydatku
-                        listing = jobs && (model as? ExpenseViewModel)?.currentForm?.items?.all { it.isBlank } == true
-                    },
-                ) { voice = null }
+        FormScaffold(
+            title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { new }, onVoice.takeIf { new }, scroll,
+        ) {
+            if (!ready) return@FormScaffold
+            fields()
+            LaunchedEffect(Unit) {
+                if (!started) amount.requestFocus()
+                started = true
             }
         }
     }
 
-    when (model) {
-        is RefuelViewModel -> {
-            val state by model.state.collectAsStateWithLifecycle()
-            val reading = scan
-            if (reading != null) {
-                ScanScreen(reading, camera, state.lastKm) { scan = null }
-            } else {
-                val start = {
-                    val receipts = ReceiptReader(today, state.stations)
-                    scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
+    @Composable
+    fun Screen() {
+        when (model) {
+            is RefuelViewModel -> {
+                val state by model.state.collectAsStateWithLifecycle()
+                val reading = scan
+                if (reading != null) {
+                    ScanScreen(reading, camera, state.lastKm) { scan = null }
+                } else {
+                    val start = {
+                        val receipts = ReceiptReader(today, state.stations)
+                        scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
+                    }
+                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }) { RefuelFields(state, today, model, amount) }
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }) { RefuelFields(state, today, model, amount) }
+            }
+            is ExpenseViewModel -> {
+                val state by model.state.collectAsStateWithLifecycle()
+                val reading = scan
+                if (reading != null) {
+                    ScanScreen(reading, camera, state.lastKm) { scan = null }
+                } else if (listing) {
+                    if (!state.ready) return
+                    // Kto niczego jeszcze nie zaznaczył, wraca tam, skąd przyszedł
+                    val back = { if (state.form.items.all { it.isBlank }) onLeave() else listing = false }
+                    val dictate = { picked: List<ItemForm> ->
+                        // Zaznaczone trafia do formularza dopiero razem z tym, co powiedziano; po „Anuluj” lista zostaje, jaka była
+                        speak(invoiceVoice(picked.mapNotNull { jobName(it, state.categories) }) { model.setJobs(picked); model.speak(it); started = true; listing = false })
+                    }
+                    JobsPicker(state.form.items, state.categories, state.suggester, back, dictate) { model.setJobs(it); listing = false }
+                } else if (picking) {
+                    val close = { picking = false }
+                    CategoryPicker(
+                        state.categories, state.suggester, state.form.items[state.form.open].categoryId, onPick = { id, text -> model.setCategory(id, text); close() },
+                        onAdd = { name, parent -> model.addCategory(name, parent); close() }, onBack = close,
+                    )
+                } else {
+                    val start = {
+                        scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
+                    }
+                    val service = jobs || !state.form.single || state.form.items.any { item -> item.categoryId?.let { mainId(it, state.categories) } == BuiltInCategories.SERVICE }
+                    val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(model::speak)) }
+                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, dictate, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
+                }
             }
         }
-        is ExpenseViewModel -> {
-            val state by model.state.collectAsStateWithLifecycle()
-            val reading = scan
-            if (reading != null) {
-                ScanScreen(reading, camera, state.lastKm) { scan = null }
-            } else if (listing) {
-                if (!state.ready) return
-                // Kto niczego jeszcze nie zaznaczył, wraca tam, skąd przyszedł
-                val back = { if (state.form.items.all { it.isBlank }) onLeave() else listing = false }
-                val dictate = { picked: List<ItemForm> ->
-                    model.setJobs(picked)
-                    listing = false
-                    speak(invoiceVoice(picked.mapNotNull { jobName(it, state.categories) }, model::speak))
-                }
-                JobsPicker(state.form.items, state.categories, state.suggester, back, dictate) { model.setJobs(it); listing = false }
-            } else if (picking) {
-                val close = { picking = false }
-                CategoryPicker(
-                    state.categories, state.suggester, state.form.items[state.form.open].categoryId, onPick = { id, text -> model.setCategory(id, text); close() },
-                    onAdd = { name, parent -> model.addCategory(name, parent); close() }, onBack = close,
-                )
-            } else {
-                val start = {
-                    scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
-                }
-                val service = jobs && state.form.items.all { it.isBlank } || state.form.items.any { item -> item.categoryId?.let { mainId(it, state.categories) } == BuiltInCategories.SERVICE }
-                val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(model::speak)) }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, dictate, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
-            }
-        }
+    }
+    Box {
+        // Pod nakładką ekranu nie ma dla czytnika
+        Box(if (voice != null) Modifier.clearAndSetSemantics { } else Modifier) { Screen() }
+        voice?.let { current -> VoiceSheet(current, speech, onCancel = { voice = null }) { voice = null } }
     }
     if (deleting && onDelete != null) {
         Question("Usunąć ten wpis?", "Zaraz po usunięciu możesz to jeszcze cofnąć.", "Usuń", "Anuluj", onYes = { deleting = false; onDelete() }) { deleting = false }

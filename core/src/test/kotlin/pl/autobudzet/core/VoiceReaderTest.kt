@@ -1,6 +1,7 @@
 package pl.autobudzet.core
 
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,46 @@ class VoiceReaderTest {
     }
 
     @Test
+    fun `cena za litr mówiona potocznie`() {
+        val noKm = full.copy(km = null)
+        listOf(
+            "44,1 litra po 6,08 zł za 268,13 zł", "44,1 litra po 6,08 kwota 268,13", "cena litra 6,08 44,1 litra kwota 268,13", "cena paliwa 6,08 kwota 268,13 44,1 l", "cena za litr 6,08 zł ilość paliwa 44,1 l kwota 268,13 zł",
+            "6,08 za jeden litr 44,1 litra 268,13 zł", "6,08 za 1 litr 44,1 litra 268,13 zł", "6 złotych i 8 groszy za litr 44,1 litra za 268 złotych i 13 groszy", "litr po 6,08 44,1 litra razem 268,13",
+            "litr kosztował 6,08 zatankowałem 44,1 litra zapłaciłem 268,13", "6,08 zł litr 44,1 litra 268,13 zł", "6,08 zł/l 44,1 l 268,13 zł", "zatankowałem do pełna 44,1 litra po 6,08 zapłaciłam 268,13 zł",
+            "benzyna 95 44,1 litra 6,08 za litr 268,13 zł", "Pb95 44,1 l 6,08 zł/l 268,13 zł", "44,1 litra benzyny 95 po 6 zł 8 gr do zapłaty 268,13", "zatankowałem za 268,13 zł 44,1 litra 6,08 za litr",
+            "olej napędowy 44,1 litra w cenie 6,08 zł za litr koszt 268,13 zł",
+        ).forEach { assertEquals(it, noKm, refuel(it)) }
+        assertEquals(SpokenRefuel(priceMilli = 6080, volumeMl = 44100), refuel("44,1 litra po 6,08 zł"))
+        assertEquals(SpokenRefuel(priceMilli = 6080, amountGr = 26813), refuel("cena paliwa 6,08 kwota 268,13"))
+        assertEquals(SpokenRefuel(km = 84320, priceMilli = 6080, volumeMl = 44000), refuel("44 litry po 6,08 przebieg 84320"))
+        assertEquals(SpokenRefuel(priceMilli = 6150), refuel("6 zł 15 za litr"))
+        assertEquals("bez przecinka", SpokenRefuel(priceMilli = 6080, volumeMl = 44000), refuel("608 za litr 44 litry"))
+        assertEquals("cena całości", SpokenRefuel(volumeMl = 44000, amountGr = 26800), refuel("44 litry cena 268 zł"))
+        assertEquals(27060L, refuel("270 zł i 60 gr").amountGr)
+        assertEquals(44100L, refuel("44 i jedna dziesiąta litra").volumeMl)
+        assertEquals(44100L, refuel("44 i 1 litra").volumeMl)
+        assertEquals("trasa to nie licznik", SpokenRefuel(volumeMl = 48000), refuel("przejechałem 540 km 48 litrów"))
+        assertEquals(84500, refuel("przejechałem już 84500 km").km)
+    }
+
+    @Test
+    fun `sąsiednie liczby nie sklejają się, gdy znaczą co innego`() {
+        assertEquals(SpokenRefuel(volumeMl = 44000, amountGr = 26800), refuel("za 268 44 litry"))
+        assertEquals(SpokenRefuel(volumeMl = 44000), refuel("benzyna 95 44 litry"))
+        assertEquals(SpokenRefuel(volumeMl = 40000), refuel("Pb 95 40 litrów"))
+        assertEquals(SpokenRefuel(volumeMl = 48000), refuel("na 95 48 litrów"))
+        assertEquals(SpokenRefuel(priceMilli = 7200, volumeMl = 48000), refuel("V-Power 100 48 litrów po 7,20"))
+        assertEquals(SpokenRefuel(amountGr = 9540), refuel("95 40 zł"))
+        assertEquals(SpokenRefuel(amountGr = 26800), refuel("benzyna 95 268 zł"))
+        assertEquals(SpokenRefuel(km = 84320, amountGr = 26800), refuel("za 268 84 320 km"))
+        assertEquals(SpokenRefuel(km = 84000, amountGr = 26800), refuel("przebieg 84 tysiące 268 zł"))
+        assertEquals(SpokenRefuel(km = 84320, amountGr = 26800), refuel("przebieg 84 tysiące 320 268 zł"))
+        assertEquals(SpokenRefuel(km = 84320, amountGr = 26813), refuel("do zapłaty 268,13 licznik 84320"))
+        assertEquals(SpokenRefuel(km = 84320, volumeMl = 44000), refuel("84320 44 litry"))
+        assertEquals(SpokenRefuel(km = 84320, volumeMl = 44000), refuel("licznik, 84320, 44 l."))
+    }
+
+    @Test
     fun `ostatnio powiedziane poprawia wcześniejsze`() {
         assertEquals(full, refuel("84320 km 6,08 za litr 44,10 litra 286,13 zł kwota 268,13"))
         assertEquals(84320, refuel("84302 km nie 84320 km").km)
@@ -56,6 +97,11 @@ class VoiceReaderTest {
         assertEquals("Przy obwodnicy", refuel("stacja przy obwodnicy 40 litrów").station)
         assertEquals("Shell Wolska", refuel("40 litrów stacja Shell Wolska kwota 200 zł").station)
         assertEquals("Moya", refuel("na stacji benzynowej moya 40 litrów").station)
+        assertEquals("Orlen", refuel("na Orlenie zatankowałem 40 litrów").station)
+        assertEquals("BP", refuel("stacja BP zatankowałam 40 litrów").station)
+        assertEquals(null, refuel("na stacji zatankowałem 40 litrów").station)
+        assertEquals(null, refuel("na stacji za 268 zł").station)
+        assertEquals("krótka nazwa musi się zgadzać w całości", null, VoiceReader.refuel("ale kwota 268 zł", listOf("Al K")).station)
     }
 
     @Test
@@ -74,6 +120,61 @@ class VoiceReaderTest {
     }
 
     @Test
+    fun `wydatek mówiony potocznie`() {
+        fun amount(text: String) = VoiceReader.expense(text).amountGr
+        assertEquals(1200L, amount("12 zł za 2 godziny parkingu"))
+        assertEquals(1200L, amount("parking 2 godziny 12 zł"))
+        assertEquals(2500L, amount("mycie 25 zł program 3"))
+        assertEquals(150_000L, amount("1,5 tysiąca złotych"))
+        assertEquals(150_000L, amount("półtora tysiąca złotych"))
+        assertEquals(120_000L, amount("1,2 tys. zł"))
+        assertEquals(124_000L, amount("1 240 zł"))
+        assertEquals(124_050L, amount("1.240,50 zł"))
+        assertEquals(SpokenExpense(84320, 2500), VoiceReader.expense("myjnia 25 przebieg 84320"))
+        assertEquals(SpokenExpense(84320, 2500), VoiceReader.expense("za 25 84 320 km"))
+        assertEquals("poprawka", 3000L, amount("25 zł kwota 30"))
+        assertEquals(SpokenExpense(amountGr = 2000, description = "Płyn do spryskiwaczy 5 litrów"), VoiceReader.expense("opis płyn do spryskiwaczy 5 litrów kwota 20 zł"))
+        assertEquals(SpokenExpense(amountGr = 1200, place = "Parking przy dworcu"), VoiceReader.expense("gdzie parking przy dworcu za 12 zł"))
+    }
+
+    private fun items(text: String, vararg known: String) = VoiceReader.invoice(text, known.toList()).run { items.map { it.name to it.amountGr?.div(100) } + listOfNotNull(totalGr?.let { "=" to it / 100 }, plainGr?.let { "?" to it / 100 }) }
+
+    @Test
+    fun `faktura mówiona potocznie`() {
+        assertEquals(listOf("Olej" to 180L, "Klocki" to 320L, "Robocizna" to 300L), items("olej za 180 zł klocki za 320 zł robocizna za 300 zł"))
+        assertEquals(listOf("Klocki przednie" to 320L, "Klocki tylne" to 280L), items("klocki przednie 320 klocki tylne 280"))
+        assertEquals(listOf("Klocki przednie" to 320L), items("przednie klocki 320"))
+        assertEquals(listOf("Klocki" to 320L), items("nowe klocki hamulcowe 320"))
+        assertEquals(listOf("Akumulator Varta" to 480L, "Olej 5W30" to 180L), items("akumulator Varta 480 olej 5 w 30 180"))
+        assertEquals(listOf("Olej" to 180L, "Filtr oleju Mann" to 35L), items("olej kosztował 180 filtr oleju Mann 35"))
+        assertEquals(listOf("Świece" to 120L), items("4 świece 120 zł"))
+        assertEquals(listOf("Świece" to 120L), items("4 świece po 30 zł"))
+        assertEquals(listOf("Świece" to 120L, "Żarówki" to 50L), items("świece 4 razy 30 żarówki 2 razy 25"))
+        assertEquals(listOf("Rozrząd" to 700L, "Robocizna" to 250L, "Olej" to 180L), items("komplet rozrządu 700 robocizna 250 zł netto olej 180"))
+        assertEquals(listOf("Filtr oleju" to 35L), items("filtr oleju 35 bez robocizny"))
+        assertEquals(listOf("Olej" to 180L, "Świece" to 120L), items("olej 5 litrów 180 świece 4 sztuki po 30"))
+        assertEquals(listOf("Robocizna" to 300L), items("robocizna 2 godziny 300 zł"))
+        listOf("do zapłaty", "razem do zapłaty", "w sumie", "razem", "łącznie zapłaciłam", "razem kwota").forEach { assertEquals(it, listOf("Olej" to 180L, "Klocki" to null, "=" to 500L), items("olej 180 klocki $it 500")) }
+        listOf("kwota", "zapłaciłem").forEach { assertEquals(it, listOf("Olej" to 180L, "Klocki" to 320L, "=" to 500L), items("olej 180 klocki 320 $it 500")) }
+        assertEquals("kwota zaraz po nazwie", listOf("Olej" to 180L), items("olej kwota 180"))
+        assertEquals(listOf("Klocki" to 320L, "Wymiana klocków" to 120L), items("klocki 320 wymiana klocków 120"))
+        assertEquals(listOf("Klocki" to 320L, "Robocizna za wymianę klocków" to 120L), items("klocki 320 robocizna za wymianę klocków 120"))
+        assertEquals(listOf("Olej" to null, "Filtr oleju" to null, "Robocizna" to null, "=" to 640L), items("olej filtr oleju i robocizna razem 640"))
+        assertEquals(listOf("Olej" to 180L, "Klocki" to 320L), items("180 olej 320 klocki"))
+        assertEquals(listOf("Olej" to null, "Klocki" to null, "?" to 320L), items("320 zł olej i klocki"))
+        assertEquals(listOf("Klocki" to null, "Wahacz" to 250L), items("klocki i wahacz 250"))
+        assertEquals(listOf("Robocizna" to null, "Wahacz" to 250L), items("robocizna wahacz 250"))
+        assertEquals(listOf("Płyn do spryskiwaczy" to 20L), items("płyn do spryskiwaczy 20"))
+        assertEquals("kwota bez nazwy niczego nie zmienia", listOf("Klocki" to 320L), items("klocki 320 330"))
+        assertEquals(listOf("Wymiana sezonowa" to 160L), items("wymiana opon 160"))
+        assertEquals(listOf("Wymiana żarówki" to 50L), items("opis wymiana żarówki 50 zł"))
+        assertEquals("nazwa z formularza z dopiskiem", listOf("Wahacz przedni" to 250L), items("wahacz przedni 250", "Wahacz"))
+        assertEquals(84105, VoiceReader.invoice("klocki 320 84 105 km").km)
+        assertEquals(84105, VoiceReader.invoice("klocki 320 przebieg 84105 olej 180").km)
+        assertEquals("Olejna", VoiceReader.invoice("warsztat Olejna, olej 180").place)
+    }
+
+    @Test
     fun `faktura z serwisu`() {
         val invoice = VoiceReader.invoice("Olej 180, filtr oleju 35, klocki 320, akumulator 480, robocizna, razem 1640")
         assertEquals(listOf("Olej" to 18000L, "Filtr oleju" to 3500L, "Klocki" to 32000L, "Akumulator" to 48000L, "Robocizna" to null), invoice.items.map { it.name to it.amountGr })
@@ -88,7 +189,7 @@ class VoiceReaderTest {
     @Test
     fun `faktura z własnymi nazwami i kwotą bez nazwy`() {
         val invoice = VoiceReader.invoice("wahacz przedni 250 zł, klocki hamulcowe 120 zł 50 gr, olej 5W30 90, łącznie 460 zł 50 gr 84105 km gdzie Auto Serwis")
-        assertEquals(listOf("Wahacz przedni" to 25000L, "Klocki" to 12050L, "Olej" to null, "5W30" to 9000L), invoice.items.map { it.name to it.amountGr })
+        assertEquals(listOf("Wahacz przedni" to 25000L, "Klocki" to 12050L, "Olej 5W30" to 9000L), invoice.items.map { it.name to it.amountGr })
         assertEquals(listOf(84105, 46050L, "Auto Serwis"), listOf(invoice.km, invoice.totalGr, invoice.place))
         assertEquals(SpokenInvoice(plainGr = 32000), VoiceReader.invoice("320 zł"))
         assertEquals("nazwa z formularza", listOf(SpokenItem("Łożysko", null, 7000)), VoiceReader.invoice("łożyska 70", listOf("Łożysko")).items)
@@ -110,8 +211,9 @@ class VoiceReaderTest {
             val random = Random(seed)
             val km = random.nextInt(1000, 400_000)
             val price = random.nextInt(250, 999)
-            val volume = random.nextInt(500, 9999)
-            val amount = random.nextInt(1000, 90_000)
+            val volume = random.nextInt(500, 9000)
+            // Raz dokładny iloczyn, raz kwota po rabacie albo z pomyłką
+            val amount = (price * volume / 100.0 * if (random.nextBoolean()) 1.0 else random.nextDouble(0.7, 1.3)).roundToInt()
             fun parts(value: Int): String {
                 val (whole, rest) = value / 100 to value % 100
                 val two = rest.toString().padStart(2, '0')
@@ -126,9 +228,17 @@ class VoiceReaderTest {
             }
             val kmText = when (random.nextInt(4)) { 0 -> "$km"; 1 -> if (km >= 10_000) String.format(Locale.ROOT, "%d %03d", km / 1000, km % 1000) else "$km"; 2 -> "${km / 1000} tysięcy ${km % 1000}".removeSuffix(" 0"); else -> words(km) }
             val amountText = if (random.nextInt(3) == 0 && amount % 100 > 0) "${amount / 100} zł ${amount % 100} gr" else parts(amount) + listOf(" zł", " złotych", " złote").random(random)
+            val priceText = when (random.nextInt(8)) {
+                0 -> "cena ${parts(price)}"
+                1 -> "cena litra ${parts(price)} zł"
+                2 -> "cena za litr ${parts(price)} zł"
+                3 -> "po ${parts(price)} zł za litr"
+                4 -> "${parts(price)} za jeden litr"
+                else -> parts(price) + listOf(" za litr", " zł za litr", " złotych za litr").random(random)
+            }
             val pieces = listOf(
                 if (random.nextBoolean()) "$kmText ${listOf("km", "kilometrów", "kilometrów przebiegu").random(random)}" else "przebieg $kmText km",
-                parts(price) + listOf(" za litr", " zł za litr", " złotych za litr").random(random), parts(volume) + listOf(" litra", " litrów", " l").random(random), amountText,
+                priceText, parts(volume) + listOf(" litra", " litrów", " l").random(random), amountText,
             ).shuffled(random)
             val text = pieces.joinToString(listOf(" ", ", ", " i ").random(random))
             assertEquals("ziarno $seed: $text", SpokenRefuel(km, price * 10L, volume * 10L, amount.toLong()), VoiceReader.refuel(text))

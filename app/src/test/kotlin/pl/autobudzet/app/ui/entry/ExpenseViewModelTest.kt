@@ -16,6 +16,7 @@ import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.History
 import pl.autobudzet.core.ServiceJobs
+import pl.autobudzet.core.VoiceReader
 
 class ExpenseViewModelTest : FormTest() {
     private fun model(saved: SavedStateHandle = SavedStateHandle(), id: Long? = null, category: Long? = null, text: String? = null) =
@@ -264,5 +265,34 @@ class ExpenseViewModelTest : FormTest() {
         again.save()
         again.state.await { it.save == EntrySaveState.Saved }
         assertEquals("przy innej kategorii zakres znika, a dopisek zostaje", ExpenseItem(BuiltInCategories.INSPECTION, 240000, "PZU"), (runBlocking { repo.entry(saved.id) } as Expense).items.single())
+    }
+
+    private fun ExpenseViewModel.say(text: String) = apply {
+        speak(VoiceReader.invoice(text, now().form.items.mapNotNull { jobName(it, state.value.categories) }))
+        now()
+    }
+
+    private fun ExpenseViewModel.rows() = now().form.items.map { it.text to it.amount }
+
+    @Test fun `powiedziana faktura trafia do właściwych wierszy`() {
+        val model = model().apply { state.await { it.ready }; setJobs(jobs("Klocki" to "", "Olej" to "180")) }
+        model.say("klocki przednie 320 wahacz 250")
+        assertEquals("nazwa z dopiskiem zastępuje zaznaczoną", listOf("Klocki przednie" to "320,00", "Olej" to "180", "Wahacz" to "250,00"), model.rows())
+        model.say("klocki 330 olej 190")
+        assertEquals("poprawka", listOf("Klocki przednie" to "330,00", "Olej" to "190,00", "Wahacz" to "250,00"), model.rows())
+        model.say("klocki tylne 280 wymiana klocków 120 razem 1170")
+        assertEquals(listOf("330,00", "190,00", "250,00", "280,00", "120,00"), model.rows().map { it.second })
+        assertEquals("1 170,00" to null, model.now().run { form.total to problem })
+        assertEquals(listOf(4004L, 4002L, 4000L, 4004L, 4004L), model.now().form.items.map { it.categoryId })
+    }
+
+    @Test fun `sama podkategoria dostaje powiedzianą nazwę, a pojedyncza rzecz swoją cenę`() {
+        val filters = model(category = 4003).apply { state.await { it.ready } }.say("filtr kabinowy 45")
+        assertEquals(listOf("Filtr kabinowy" to "45,00"), filters.rows())
+        assertEquals("Filtr kabinowy", (filters.saved().items.single()).description)
+        val service = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready } }.say("wahacz przedni 250")
+        assertEquals(listOf("Wahacz przedni" to "250,00"), service.rows())
+        val plugs = model(category = BuiltInCategories.SERVICE).apply { state.await { it.ready } }.say("4 świece 120 zł")
+        assertEquals("ilość to nie cena, a sama kategoria ustępuje dokładniejszej", listOf(ItemForm("Świece", "120,00", 4007)), plugs.now().form.items)
     }
 }

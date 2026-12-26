@@ -134,9 +134,11 @@ class RefuelViewModel(
 
     /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
     fun speak(spoken: SpokenRefuel) = edit { form ->
+        // Sam przebieg niczego nie mówi o tym, skąd są pozostałe liczby
+        val fuel = spoken.priceMilli != null || spoken.volumeMl != null || spoken.amountGr != null
         form.copy(
             odometer = spoken.km?.toString() ?: form.odometer, price = spoken.priceMilli?.let(::exact) ?: form.price, amount = spoken.amountGr?.let(Numbers::money) ?: form.amount,
-            volume = spoken.volumeMl?.let(::exact) ?: form.volume, station = spoken.station ?: form.station, fromReceipt = false, fromVoice = true,
+            volume = spoken.volumeMl?.let(::exact) ?: form.volume, station = spoken.station ?: form.station, fromReceipt = form.fromReceipt && !fuel, fromVoice = form.fromVoice || fuel,
         )
     }
 
@@ -146,7 +148,7 @@ class RefuelViewModel(
         if (receipt == null) return@edit withKm
         val date = receipt.date ?: LocalDate.parse(form.date)
         withKm.copy(
-            price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true,
+            price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true, fromVoice = false,
             date = date.toString(), time = receipt.time?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime),
             station = receipt.station ?: form.station,
         )

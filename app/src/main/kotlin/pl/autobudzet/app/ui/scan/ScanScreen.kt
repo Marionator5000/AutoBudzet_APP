@@ -1,9 +1,7 @@
 package pl.autobudzet.app.ui.scan
 
 import android.Manifest
-import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +52,7 @@ import pl.autobudzet.app.ui.theme.AskedPermission
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.MARGIN
+import pl.autobudzet.app.ui.theme.KeepOrientation
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.rememberPermission
 import pl.autobudzet.core.Dates
@@ -181,16 +179,6 @@ private fun moment(receipt: Receipt): String? =
 private fun details(receipt: Receipt): String {
     val product = "${Numbers.price(receipt.volumeMl)} l × ${Numbers.price(receipt.priceMilli)} zł"
     return if (receipt.discounted) "$product, po rabacie" else "$product, zgadza się"
-}
-
-/** Telefon trzymany płasko nad paragonem łatwo sam obraca ekran, a to przerwałoby skanowanie. */
-@Composable
-private fun KeepOrientation() {
-    val activity = LocalActivity.current ?: return
-    DisposableEffect(activity) {
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    }
 }
 
 @Composable

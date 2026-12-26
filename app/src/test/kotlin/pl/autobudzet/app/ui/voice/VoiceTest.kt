@@ -31,6 +31,14 @@ class VoiceTest {
         assertEquals("40 litrów za 200 zł", voice.text)
     }
 
+    @Test fun `„Słucham” pokazuje się dopiero, gdy mikrofon już słyszy`() {
+        assertFalse(voice.ready)
+        voice.hear(Heard.Ready)
+        assertTrue(voice.ready)
+        voice.hear(Heard.Sentence(listOf("40 litrów")))
+        assertEquals("po zdaniu mikrofon włącza się od nowa", true to false, voice.listening to voice.ready)
+    }
+
     @Test fun `problem widać, dopóki ktoś nie spróbuje jeszcze raz`() {
         voice.hear(Heard.Problem("Nie ma internetu"))
         assertEquals("Nie ma internetu" to false, voice.problem to voice.listening)

@@ -235,6 +235,12 @@ class ExpenseFieldsTest : FormTest() {
         rule.waitUntil(5_000) { rule.countText("Co było zrobione?") == 1 }
         rule.onNodeWithContentDescription("Klocki").performScrollTo().performClick()
         speak()
+        speech.say("tarcze 400")
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.waitUntil(5_000) { rule.countText("Anuluj") == 0 }
+        rule.onNodeWithText("Dalej, 1 pozycja").assertIsDisplayed()
+        assertEquals("zaznaczone nie trafiło jeszcze do wydatku", true, model.currentForm!!.items.single().isBlank)
+        speak()
         speech.say("320 złotych")
         rule.waitUntil(5_000) { rule.countText("320,00 zł") == 1 }
         rule.onNodeWithText("Gotowe").performClick()

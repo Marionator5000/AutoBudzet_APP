@@ -17,7 +17,7 @@ class FakeSpeech(var available: Boolean = true) : Speech {
         opened++
         report = onHeard
         return object : Microphone {
-            override fun listen() { on = true }
+            override fun listen() { on = true; report!!(Heard.Ready) }
             override fun stop() { on = false }
             override fun close() { on = false; report = null }
         }

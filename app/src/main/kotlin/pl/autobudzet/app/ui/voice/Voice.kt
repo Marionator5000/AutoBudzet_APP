@@ -21,11 +21,15 @@ class Voice(private val best: (List<String>) -> String, val hint: String, val ro
         private set
     var listening by mutableStateOf(false)
         private set
+    /** Czy mikrofon już słyszy: od włączenia i po każdym zdaniu mija chwila. */
+    var ready by mutableStateOf(false)
+        private set
     var problem by mutableStateOf<String?>(null)
         private set
 
     fun started() {
         listening = true
+        ready = false
         problem = null
     }
 
@@ -34,6 +38,7 @@ class Voice(private val best: (List<String>) -> String, val hint: String, val ro
         said = text
         part = ""
         listening = false
+        ready = false
         level = 0f
     }
 
@@ -42,12 +47,15 @@ class Voice(private val best: (List<String>) -> String, val hint: String, val ro
         // Spóźnione zdanie jest już w tekście, a po zejściu z ekranu nie wolno słuchać dalej
         if (!listening) return false
         when (heard) {
-            is Heard.Part -> part = heard.text
+            Heard.Ready -> ready = true
+            is Heard.Part -> { ready = true; part = heard.text }
             is Heard.Level -> level = heard.value
             is Heard.Sentence -> {
                 val before = said
                 said = best(heard.versions.map { "$before $it".trim() })
                 part = ""
+                ready = false
+                level = 0f
                 return true
             }
             Heard.Silence -> paused()

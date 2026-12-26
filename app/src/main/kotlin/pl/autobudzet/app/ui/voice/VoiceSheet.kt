@@ -52,6 +52,8 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AskedPermission
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.KeepOrientation
+import pl.autobudzet.app.ui.theme.KeepScreenOn
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.rememberPermission
@@ -75,7 +77,9 @@ fun VoiceSheet(voice: Voice, speech: Speech, onCancel: () -> Unit, onDone: () ->
         listen()
         onPauseOrDispose { voice.paused(); microphone?.stop() }
     }
-    val rows = voice.rows(voice.text)
+    KeepOrientation()
+    KeepScreenOn(voice.listening)
+    val rows = remember(voice, voice.text) { voice.rows(voice.text) }
     Box(Modifier.fillMaxSize().background(Color(0x991D1626)).pointerInput(Unit) { detectTapGestures { } }, Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp).background(App.colors.background, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).navigationBarsPadding()
@@ -83,13 +87,13 @@ fun VoiceSheet(voice: Voice, speech: Speech, onCancel: () -> Unit, onDone: () ->
             Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(if (voice.listening) "Słucham…" else "Mówienie", color = App.colors.ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+                Text(if (voice.ready) "Słucham…" else if (voice.listening) "Chwila…" else "Mówienie", color = App.colors.ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
                 TextButton(onCancel) { Text("Anuluj", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
             if (!permission.granted) NoMicrophone(permission)
             else if (microphone == null) Problem("W tym telefonie nie ma rozpoznawania mowy. Zainstaluj albo włącz aplikację Google.")
             else {
-                if (voice.listening) Bars(voice.level) else Paused(voice.problem, listen)
+                if (voice.listening) Bars { if (voice.ready) voice.level else 0f } else Paused(voice.problem, listen)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                     if (voice.text.isNotEmpty()) {
                         Text("„${voice.text}”", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = App.colors.ink, fontSize = 18.sp, lineHeight = 25.sp)
@@ -105,8 +109,8 @@ fun VoiceSheet(voice: Voice, speech: Speech, onCancel: () -> Unit, onDone: () ->
 
 /** Słupki rosną razem z głosem, więc widać, że mikrofon działa. */
 @Composable
-private fun Bars(level: Float) {
-    val loud by animateFloatAsState(level, label = "głośność")
+private fun Bars(level: () -> Float) {
+    val loud by animateFloatAsState(level(), label = "głośność")
     Row(Modifier.fillMaxWidth().height(54.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         BARS.forEach { bar -> Box(Modifier.width(5.dp).height((8 + (bar - 8) * loud).dp).alpha(0.35f + 0.65f * bar / 48).background(App.colors.accent, CircleShape)) }
     }

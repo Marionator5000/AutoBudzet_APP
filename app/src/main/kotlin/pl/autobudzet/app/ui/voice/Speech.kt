@@ -11,6 +11,9 @@ import android.speech.SpeechRecognizer
 
 /** Co dochodzi z mikrofonu. */
 sealed interface Heard {
+    /** Mikrofon jest już włączony; co padło wcześniej, przepada. */
+    data object Ready : Heard
+
     /** Jeszcze niepewny początek zdania; następny go zastępuje. */
     data class Part(val text: String) : Heard
 
@@ -51,16 +54,22 @@ object PhoneSpeech : Speech {
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MS)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MS)
         var tries = 0
-        // Zaraz po zdaniu usługa bywa jeszcze zajęta poprzednim słuchaniem, więc dostaje chwilę
-        fun again(): Boolean = (tries < 3).also { if (it) { tries++; main.postDelayed({ recognizer.startListening(request) }, 300) } }
+        var active = false
+        // Zaraz po zdaniu usługa bywa jeszcze zajęta poprzednim słuchaniem, więc dostaje chwilę; po zejściu z ekranu mikrofon już się nie włącza
+        fun again(): Boolean = (tries < 3).also { if (it && active) { tries++; main.postDelayed({ recognizer.startListening(request) }, 300) } }
         recognizer.setRecognitionListener(Listener(::again) { heard -> if (heard !is Heard.Level && heard !is Heard.Problem) tries = 0; onHeard(heard) })
         return object : Microphone {
-            override fun listen() = recognizer.startListening(request)
+            override fun listen() {
+                active = true
+                recognizer.startListening(request)
+            }
             override fun stop() {
+                active = false
                 main.removeCallbacksAndMessages(null)
                 recognizer.cancel()
             }
             override fun close() {
+                active = false
                 main.removeCallbacksAndMessages(null)
                 recognizer.destroy()
             }
@@ -80,7 +89,7 @@ object PhoneSpeech : Speech {
         override fun onRmsChanged(decibels: Float) = onHeard(Heard.Level((decibels / 10).coerceIn(0f, 1f)))
 
         override fun onError(error: Int) {
-            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && again()) return
+            if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) && again()) return
             onHeard(problem(error))
         }
 
@@ -92,7 +101,7 @@ object PhoneSpeech : Speech {
                 else -> Heard.Problem("Nie udało się włączyć rozpoznawania mowy. Spróbuj jeszcze raz.")
             }
 
-        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onReadyForSpeech(params: Bundle?) = onHeard(Heard.Ready)
         override fun onBeginningOfSpeech() = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit

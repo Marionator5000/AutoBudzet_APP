@@ -1,7 +1,6 @@
 package pl.autobudzet.core
 
 import java.util.Locale
-import kotlin.math.abs
 
 /** Tankowanie z wypowiedzi; puste jest to, o czym nie było mowy. */
 data class SpokenRefuel(val km: Int? = null, val priceMilli: Long? = null, val volumeMl: Long? = null, val amountGr: Long? = null, val station: String? = null) {
@@ -15,10 +14,10 @@ data class SpokenExpense(val km: Int? = null, val amountGr: Long? = null, val pl
     val found: Int get() = listOfNotNull(km, amountGr, place, description).size
 }
 
-/** Pozycja faktury. [job] jest puste, gdy nie ma jej na liście prac; [amountGr], gdy nie podano ceny. */
+/** Pozycja faktury. [job] to znana praca, do której kategorii trafia koszt; [name] mówi czasem więcej: „Klocki przednie”. [amountGr] jest puste, gdy nie podano ceny. */
 data class SpokenItem(val name: String, val job: ServiceJob?, val amountGr: Long?)
 
-/** [plainGr] to kwota bez żadnej nazwy. */
+/** [plainGr] to kwota bez żadnej nazwy, gdy żadna pozycja nie ma ceny. */
 data class SpokenInvoice(val km: Int? = null, val place: String? = null, val totalGr: Long? = null, val items: List<SpokenItem> = emptyList(), val plainGr: Long? = null) {
     val found: Int get() = items.size + listOfNotNull(km, place, totalGr, plainGr).size
 }
@@ -28,141 +27,102 @@ data class SpokenInvoice(val km: Int? = null, val place: String? = null, val tot
  * więc pomyłkę poprawia się, mówiąc jeszcze raz.
  */
 object VoiceReader {
-    private enum class Kind { KM, PRICE, VOLUME, AMOUNT }
-
     /** Z kilku wersji tego samego zdania bierze tę, z której wynika najwięcej, a przy remisie pierwszą, bo jest najpewniejsza. */
     fun best(versions: List<String>, score: (String) -> Int): String = versions.maxBy(score)
 
     fun refuel(text: String, stations: List<String> = emptyList()): SpokenRefuel {
         val tokens = SpokenNumbers.read(text)
-        // „za litr 4,56 litrów 46”: nie wiadomo, czy jednostki stoją przed liczbami, czy za nimi, więc wygrywa to, co daje więcej sensu
-        val both = listOf(false, true).map { unitsFirst -> refuel(tokens, unitsFirst) to kinds(tokens, unitsFirst).count { it.second != null } }
-        return both.maxBy { (result, named) -> (result.found + named) * 2 + if (result.agrees) 1 else 0 }.first.copy(station = station(tokens, stations))
-    }
-
-    private fun refuel(tokens: List<Spoken>, unitsFirst: Boolean): SpokenRefuel {
-        var result = SpokenRefuel()
-        val unknown = mutableListOf<SpokenNumber>()
-        kinds(tokens, unitsFirst).forEach { (number, kind) ->
-            when (kind) {
-                Kind.KM -> km(number)?.let { result = result.copy(km = it) }
-                Kind.PRICE -> price(number)?.let { result = result.copy(priceMilli = it) }
-                Kind.VOLUME -> volume(number)?.let { result = result.copy(volumeMl = it) }
-                Kind.AMOUNT -> number.gr.takeIf { it > 0 }?.let { result = result.copy(amountGr = it) }
-                null -> unknown += number
-            }
-        }
-        unknown.forEach { result = placed(it, result) }
-        return result
-    }
-
-    /** Liczba bez jednostki trafia tam, gdzie pasuje bez wątpliwości: do iloczynu ceny i litrów albo, gdy jest duża, do przebiegu. */
-    private fun placed(number: SpokenNumber, known: SpokenRefuel): SpokenRefuel {
-        val (km, price, volume, amount) = known
-        val options = listOfNotNull(
-            if (amount == null && price != null && volume != null) known.copy(amountGr = number.gr) else null,
-            if (volume == null && price != null && amount != null) volume(number)?.let { known.copy(volumeMl = it) } else null,
-            if (price == null && volume != null && amount != null) price(number)?.let { known.copy(priceMilli = it) } else null,
-        )
-        options.find { it.agrees }?.let { return it }
-        return if (km == null && number.fraction.isEmpty() && number.whole >= 1000) known.copy(km = km(number)) else known
+        return values(REFUEL.read(tokens)).copy(station = station(tokens, stations))
     }
 
     fun expense(text: String): SpokenExpense {
-        val tokens = SpokenNumbers.read(text)
-        val named = named(tokens)
-        val numbers = kinds(named.rest, unitsFirst = false)
-        val km = numbers.lastOrNull { it.second == Kind.KM }?.first?.let(::km)
-        // Przy wydatku liczba bez jednostki może być tylko kwotą
-        val amount = (numbers.lastOrNull { it.second == Kind.AMOUNT } ?: numbers.lastOrNull { it.second == null || it.second == Kind.PRICE })?.first?.gr?.takeIf { it > 0 }
-        return SpokenExpense(km, amount, named.place, named.description)
+        val named = named(SpokenNumbers.read(text))
+        val meant = EXPENSE.read(named.rest)
+        return SpokenExpense(meant.last(Kind.KM)?.let(::km), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 }, named.place, named.description)
     }
 
     /** [known] to nazwy pozycji, które już są w formularzu. */
     fun invoice(text: String, known: List<String> = emptyList()): SpokenInvoice {
-        val named = named(SpokenNumbers.read(text), stopAtJobs = true)
-        var result = SpokenInvoice(place = named.place)
-        val items = linkedMapOf<String, SpokenItem>()
-        fun put(item: SpokenItem) { items[plainText(item.name)] = item.copy(amountGr = item.amountGr ?: items[plainText(item.name)]?.amountGr) }
-        val words = mutableListOf<SpokenWord>()
-        var i = 0
-        val tokens = named.rest
-        while (i < tokens.size) {
-            when (val token = tokens[i++]) {
-                is SpokenWord -> words += token
-                is SpokenNumber -> {
-                    val unit = (tokens.getOrNull(i) as? SpokenWord)?.plain
-                    val phrase = words.filter { it.plain !in FILLERS && !SpokenNumbers.isZloty(it.plain) && !SpokenNumbers.isKilometre(it.plain) }.toList()
-                    words.clear()
-                    if (unit != null && SpokenNumbers.isKilometre(unit) || phrase.lastOrNull()?.plain?.let(::isMileage) == true) {
-                        km(token)?.let { result = result.copy(km = it) }
-                        if (unit != null && SpokenNumbers.isKilometre(unit)) i++
-                        if ((tokens.getOrNull(i) as? SpokenWord)?.plain?.let(::isMileage) == true) i++
-                        split(phrase.dropLastWhile { isMileage(it.plain) }, known).forEach { put(it) }
-                    } else if (phrase.lastOrNull()?.plain in TOTAL) {
-                        result = result.copy(totalGr = token.gr)
-                        split(phrase.dropLastWhile { it.plain in TOTAL }, known).forEach { put(it) }
-                    } else if (phrase.isEmpty()) {
-                        result = result.copy(plainGr = token.gr)
-                    } else {
-                        val parts = split(phrase, known)
-                        parts.dropLast(1).forEach { put(it) }
-                        put(parts.last().copy(amountGr = token.gr))
-                    }
-                }
+        val named = named(SpokenNumbers.read(text), invoice = true)
+        return InvoiceReader(known).read(SpokenNumbers.joined(named.rest)).copy(place = named.place)
+    }
+
+    /** Ostatnia liczba o tym znaczeniu; ta bez żadnego słowa obok nie poprawia tej, przy której ono padło. */
+    private fun List<Meant>.last(kind: Kind): SpokenNumber? = (lastOrNull { it.kind == kind && it.named } ?: lastOrNull { it.kind == kind })?.number
+
+    private fun values(meant: List<Meant>) = SpokenRefuel(meant.last(Kind.KM)?.let(::km), meant.last(Kind.PRICE)?.let(::price), meant.last(Kind.VOLUME)?.let(::volume), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 })
+
+    private val REFUEL = SpokenKinds(Kind.entries, ::refuelSense)
+    private val EXPENSE = SpokenKinds(listOf(Kind.KM, Kind.AMOUNT, Kind.NONE), ::expenseSense)
+
+    /** Czy takie tankowanie jest możliwe; null, gdy na pewno nie. */
+    private fun refuelSense(meant: List<Meant>): Double? {
+        var score = repeated(meant)
+        meant.forEach { (number, kind, _) ->
+            score -= when (kind) {
+                Kind.KM -> unlikely(number)
+                Kind.PRICE -> { val milli = price(number) ?: return null; (if (milli !in 2_000..12_000) 1.0 else 0.0) + if (milli != number.milli) 2 else 0 }
+                Kind.VOLUME -> { val ml = volume(number) ?: return null; (if (ml !in 1_000..90_000) 1.5 else 0.0) + if (ml != number.milli) 2 else 0 }
+                Kind.AMOUNT -> if (number.gr > 300_000) 3.0 else if (number.gr < 500) 1.0 else 0.0
+                Kind.NONE -> 2.0
             }
         }
-        split(words.filter { it.plain !in FILLERS && it.plain !in TOTAL && !SpokenNumbers.isZloty(it.plain) && !isMileage(it.plain) }, known).forEach { put(it) }
-        return result.copy(items = items.values.toList())
-    }
-
-    /** Dzieli słowa na pozycje: znane prace i nazwy z formularza po kolei, a to, czego nie zna, w całości. */
-    private fun split(words: List<SpokenWord>, known: List<String>): List<SpokenItem> {
-        val out = mutableListOf<SpokenItem>()
-        val own = mutableListOf<SpokenWord>()
-        fun flush() { if (own.isNotEmpty()) out += SpokenItem(sentence(own), null, null); own.clear() }
-        var i = 0
-        while (i < words.size) {
-            val (item, length) = jobAt(words, i) ?: knownAt(words, i, known) ?: (null to 0)
-            if (item == null) own += words[i++] else { flush(); out += item; i += length }
+        val (_, price, volume, amount) = values(meant)
+        val agrees = values(meant).agrees
+        // Liczba bez żadnego słowa obok trafia tylko tam, gdzie pasuje bez wątpliwości: do iloczynu ceny i litrów albo, gdy jest duża, do przebiegu
+        val unnamed = meant.filter { !it.named && it.kind != Kind.NONE }
+        if (unnamed.any { if (it.kind == Kind.KM) it.number.whole < 1000 || it.number.fraction.isNotEmpty() else !agrees }) return null
+        score -= unnamed.size * 0.5
+        val litre = if (volume != null && amount != null) amount * 10_000.0 / volume else null
+        return score + when {
+            agrees -> 2.0
+            price != null && litre != null -> if (litre / price in 0.6..1.7) -0.5 else -2.5
+            litre != null && litre !in 2_000.0..15_000.0 -> -3.0
+            price != null && amount != null && amount * 10.0 / price !in 0.5..200.0 -> -3.0
+            else -> 0.0
         }
-        flush()
-        return out
     }
 
-    private fun jobAt(words: List<SpokenWord>, at: Int): Pair<SpokenItem, Int>? =
-        ServiceJobs.spoken.firstNotNullOfOrNull { (phrase, job) -> if (startsWith(words, at, phrase)) SpokenItem(job.name, job, null) to phrase.size else null }
+    private fun expenseSense(meant: List<Meant>): Double {
+        val unnamed = meant.count { !it.named && it.kind != Kind.NONE }
+        return repeated(meant) - unnamed * 0.5 - meant.sumOf { (number, kind, named) -> when (kind) { Kind.KM -> unlikely(number) + if (named) 0 else 3; Kind.NONE -> 2.0; else -> 0.0 } }
+    }
 
-    private fun knownAt(words: List<SpokenWord>, at: Int, known: List<String>): Pair<SpokenItem, Int>? =
-        known.map { it to plainText(it).split(' ').map(::stem) }.sortedByDescending { it.second.size }.firstOrNull { startsWith(words, at, it.second) }?.let { (name, phrase) -> SpokenItem(name, null, null) to phrase.size }
+    private fun repeated(meant: List<Meant>) = -2.0 * meant.filter { it.kind != Kind.NONE }.run { size - distinctBy { it.kind }.size }
 
-    /** Porównuje początki słów, bo „klocków” to też klocki. */
-    private fun startsWith(words: List<SpokenWord>, at: Int, phrase: List<String>): Boolean =
-        at + phrase.size <= words.size && phrase.indices.all { words[at + it].plain.startsWith(phrase[it]) }
+    /** Przebieg z groszami albo poniżej tysiąca to zwykle inna liczba. */
+    private fun unlikely(number: SpokenNumber) = if (number.grouped().fraction.isNotEmpty()) 4.0 else if (number.grouped().whole < 1000) 2.0 else 0.0
 
-    /** Bez końcówki, która zmienia się przy odmianie. */
-    private fun stem(word: String) = if (word.length >= 6) word.dropLast(2) else if (word.length >= 4) word.dropLast(1) else word
+    internal fun km(number: SpokenNumber): Int? = number.grouped().whole.takeIf { it in 1..9_999_999 }?.toInt()
+
+    /** „456 za litr” to 4,56: telefon gubi czasem przecinek. */
+    private fun price(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 100..1999) it / 100 else it }.takeIf { it in 1_000..20_000 }
+
+    private fun volume(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 500..20_000) it / 100 else it }.takeIf { it in 100..<500_000 }
 
     private class Named(val rest: List<Spoken>, val place: String?, val description: String?)
 
-    /** Wyjmuje to, co stoi po słowach „gdzie” i „opis”, aż do następnego hasła albo liczby z jednostką. */
-    private fun named(tokens: List<Spoken>, stopAtJobs: Boolean = false): Named {
+    /**
+     * Wyjmuje to, co stoi po słowach „gdzie” i „opis”, aż do przecinka, następnego hasła albo liczby z jednostką. Na fakturze ([invoice]) miejsce kończy się
+     * też tam, gdzie zaczyna się znana praca, a opis jest po prostu nazwą pozycji.
+     */
+    private fun named(tokens: List<Spoken>, invoice: Boolean = false): Named {
         val rest = mutableListOf<Spoken>()
         var place: String? = null
         var description: String? = null
         var i = 0
         while (i < tokens.size) {
             val plain = (tokens[i] as? SpokenWord)?.plain
-            if (plain !in PLACE && plain !in DESCRIPTION) { rest += tokens[i++]; continue }
+            if (plain !in PLACE && (invoice || plain !in DESCRIPTION)) { rest += tokens[i++]; continue }
             val words = mutableListOf<SpokenWord>()
             i++
             while (i < tokens.size) {
-                val word = tokens[i] as? SpokenWord ?: (tokens[i] as SpokenNumber).let { number ->
+                val word = when (val token = tokens[i]) {
+                    is SpokenWord -> if (isKeyword(token.plain) || invoice && words.isNotEmpty() && ServiceJobs.at(tokens.drop(i).takeWhile { it is SpokenWord }.map { it as SpokenWord }, 0) != null) null else token
                     // „Dwie godziny” to nadal opis, a „12 zł” już nie
-                    if (after(tokens.drop(i + 1).takeWhile { it is SpokenWord }.map { (it as SpokenWord).plain }).first != null || i == tokens.lastIndex && words.isNotEmpty()) null else SpokenWord(number.text, plainWord(number.text))
+                    is SpokenNumber -> tokens.drop(i).firstOrNull { it !is SpokenNumber }.let { next -> if (next !is SpokenWord || isKeyword(next.plain) || SpokenNumbers.isZloty(next.plain) || SpokenNumbers.isKilometre(next.plain)) null else SpokenWord(token.text, plainWord(token.text)) }
+                    SpokenBreak -> if (words.isEmpty()) { i++; continue } else null
                 } ?: break
-                val stop = word.plain in PLACE || word.plain in DESCRIPTION || word.plain in TOTAL || word.plain in AMOUNT || isMileage(word.plain)
-                if (stop || stopAtJobs && words.isNotEmpty() && jobAt(tokens.drop(i).takeWhile { it is SpokenWord }.map { it as SpokenWord }, 0) != null) break
                 words += word
                 i++
             }
@@ -172,87 +132,36 @@ object VoiceReader {
         return Named(rest, place, description)
     }
 
-    /** Każda liczba z tym, co znaczy; [unitsFirst]: „litry 46”, a nie „46 litrów”. */
-    private fun kinds(tokens: List<Spoken>, unitsFirst: Boolean): List<Pair<SpokenNumber, Kind?>> {
-        val out = mutableListOf<Pair<SpokenNumber, Kind?>>()
-        // Słowa sprzed tego miejsca należą już do wcześniejszej liczby
-        var free = 0
-        tokens.forEachIndexed { i, token ->
-            if (token !is SpokenNumber) return@forEachIndexed
-            val before = tokens.subList(free, i).takeLastWhile { it is SpokenWord }.map { (it as SpokenWord).plain }.filter { it !in FILLERS }
-            val after = tokens.drop(i + 1).takeWhile { it is SpokenWord }.map { (it as SpokenWord).plain }
-            val (behind, used) = after(after)
-            val ahead = before(before)
-            val kind = if (unitsFirst) ahead ?: behind else behind ?: ahead
-            free = i + 1 + if (kind == behind) used else 0
-            out += token to kind
-        }
-        return out
-    }
-
-    /** Znaczenie ze słów za liczbą i ile z nich do niej należy. */
-    private fun after(words: List<String>): Pair<Kind?, Int> {
-        val money = words.takeWhile { SpokenNumbers.isZloty(it) }.size
-        val next = words.getOrNull(money) ?: return (if (money > 0) Kind.AMOUNT else null) to money
-        return when {
-            next == "za" && words.getOrNull(money + 1)?.let(SpokenNumbers::isLitre) == true -> Kind.PRICE to money + 2
-            next == "za" && words.getOrNull(money + 1) == "jeden" && words.getOrNull(money + 2)?.let(SpokenNumbers::isLitre) == true -> Kind.PRICE to money + 3
-            money > 0 && next == "litr" -> Kind.PRICE to money + 1
-            money > 0 -> Kind.AMOUNT to money
-            SpokenNumbers.isKilometre(next) -> Kind.KM to if (words.getOrNull(1)?.let(::isMileage) == true) 2 else 1
-            isMileage(next) -> Kind.KM to 1
-            SpokenNumbers.isLitre(next) -> Kind.VOLUME to if (words.getOrNull(1) in FUEL) 2 else 1
-            else -> null to 0
-        }
-    }
-
-    /** Znaczenie ze słów przed liczbą; decyduje najbliższe. */
-    private fun before(words: List<String>): Kind? {
-        words.indices.reversed().forEach { i ->
-            val word = words[i]
-            when {
-                SpokenNumbers.isLitre(word) -> return if (words.getOrNull(i - 1) == "za") Kind.PRICE else Kind.VOLUME
-                word in PRICE -> return Kind.PRICE
-                isMileage(word) -> return Kind.KM
-                word in VOLUME -> return Kind.VOLUME
-                word in TOTAL || word in AMOUNT || word.startsWith("zaplac") -> return Kind.AMOUNT
-            }
-        }
-        return null
-    }
-
-    private fun isMileage(plain: String) = plain.startsWith("przebieg") || plain.startsWith("licznik")
-
-    private fun km(number: SpokenNumber): Int? = number.grouped().whole.takeIf { it in 1..9_999_999 }?.toInt()
-
-    /** „456 za litr” to 4,56: telefon gubi czasem przecinek. */
-    private fun price(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 100..1999) it / 100 else it }.takeIf { it in 1_000..20_000 }
-
-    private fun volume(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 500..20_000) it / 100 else it }.takeIf { it in 100..<500_000 }
+    private fun isKeyword(plain: String) = plain in PLACE || plain in DESCRIPTION || SpokenKinds.isTotal(plain) || SpokenKinds.isAmount(plain) || plain == "za" || SpokenKinds.isMileage(plain)
+    private fun isUnit(plain: String) = SpokenNumbers.isZloty(plain) || SpokenNumbers.isKilometre(plain) || SpokenNumbers.isLitre(plain)
 
     private fun station(tokens: List<Spoken>, stations: List<String>): String? {
-        val words = tokens.map { (it as? SpokenWord)?.plain.orEmpty() }
-        val text = " " + words.joinToString(" ") + " "
-        stations.filter { " ${plainText(it)} " in text }.maxByOrNull { it.length }?.let { return it }
-        val at = words.indexOfLast { it in STATION }
+        val words = tokens.map { it as? SpokenWord ?: SpokenWord(it.text, "") }
+        stations.sortedByDescending { it.length }.find { name -> stems(name).let { stems -> words.indices.any { startsWith(words, it, stems) } } }?.let { return it }
+        val at = words.indexOfLast { it.plain in STATION }
         if (at < 0) return null
-        val name = tokens.drop(at + 1).takeWhile { it is SpokenWord }.map { it as SpokenWord }.dropWhile { it.plain in FILLERS || it.plain.startsWith("benzynow") || it.plain.startsWith("paliw") }
-            .takeWhile { it.plain !in TOTAL && it.plain !in AMOUNT && it.plain !in PRICE && !isMileage(it.plain) }
+        val name = tokens.drop(at + 1).takeWhile { it is SpokenWord }.map { it as SpokenWord }.dropWhile { it.plain in EDGES || it.plain.startsWith("benzynow") || it.plain.startsWith("paliw") }
+            .takeWhile { word -> !isKeyword(word.plain) && !isUnit(word.plain) && !word.plain.startsWith("cen") && NOT_STATION.none(word.plain::startsWith) }
         return sentence(name).ifEmpty { null }
     }
 
-    /** Pierwsza litera wielka, reszta tak, jak usłyszał telefon. */
-    private fun sentence(words: List<SpokenWord>) = words.dropLastWhile { it.plain in FILLERS }.joinToString(" ") { it.text }.replaceFirstChar { it.titlecase(Locale.ROOT) }
-
-    private fun plainText(text: String) = text.split(' ', '-').filter { it.isNotEmpty() }.joinToString(" ", transform = ::plainWord)
-
-    private val FILLERS = setOf("i", "a", "oraz", "to", "jest", "wynosi", "wyniosla", "teraz", "dzisiaj", "mam", "bylo", "byl", "byla", "na", "w", "no", "okolo", "rowne", "potem", "jeszcze", "plus", "z", "po")
-    private val TOTAL = setOf("razem", "suma", "sumie", "lacznie", "calosc", "ogolem")
-    private val AMOUNT = setOf("kwota", "kwote", "koszt", "za")
-    private val PRICE = setOf("cena", "cene", "cenie")
-    private val VOLUME = setOf("ilosc", "zatankowane", "zatankowalem", "zatankowalam", "zatankowano", "tankowanie", "paliwa")
-    private val FUEL = setOf("paliwa", "benzyny", "ropy", "gazu", "diesla")
     private val PLACE = setOf("gdzie", "miejsce", "miejscu", "warsztat", "warsztacie")
     private val DESCRIPTION = setOf("opis", "opisem")
     private val STATION = setOf("stacja", "stacji", "stacje")
+    private val NOT_STATION = listOf("zatank", "tankow", "ilosc", "koszt", "wysz", "bylo", "bylem", "bylam", "kupi", "wla", "nala")
 }
+
+/** Słowa, które na brzegu nazwy nic nie znaczą. */
+internal val EDGES = setOf("i", "a", "oraz", "to", "jest", "wynosi", "wyniosla", "teraz", "dzisiaj", "mam", "bylo", "byl", "byla", "byly", "na", "w", "no", "okolo", "rowne", "potem", "jeszcze", "plus", "z", "ze", "po", "za", "do", "tym", "stan", "nie")
+
+/** Pierwsza litera wielka, reszta tak, jak usłyszał telefon. */
+internal fun sentence(words: List<SpokenWord>) = words.dropWhile { it.plain in EDGES }.dropLastWhile { it.plain in EDGES }.joinToString(" ") { it.text }.replaceFirstChar { it.titlecase(Locale.ROOT) }
+
+/** Początki słów nazwy, bo „łożyska” to też łożysko, a „na Orlenie” to Orlen. Krótkie słowo musi się zgadzać w całości. */
+internal fun stems(name: String): List<String> =
+    name.split(' ', '-').filter { it.isNotEmpty() }.map(::plainWord).map { if (it.length >= 6) it.dropLast(2) else if (it.length >= 4) it.dropLast(1) else "$it$WHOLE" }
+
+private const val WHOLE = '|'
+
+internal fun startsWith(words: List<SpokenWord>, at: Int, stems: List<String>): Boolean =
+    at + stems.size <= words.size && stems.indices.all { "${words[at + it].plain}$WHOLE".startsWith(stems[it]) }

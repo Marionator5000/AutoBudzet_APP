@@ -1,6 +1,6 @@
 package pl.autobudzet.core
 
-/** Kawałek wypowiedzi: słowo albo liczba; [text] tak, jak usłyszał telefon. */
+/** Kawałek wypowiedzi: słowo, liczba albo przerwa; [text] tak, jak usłyszał telefon. */
 internal sealed interface Spoken {
     val text: String
 }
@@ -8,8 +8,13 @@ internal sealed interface Spoken {
 /** [plain] jest małymi literami i bez polskich znaków. */
 internal data class SpokenWord(override val text: String, val plain: String) : Spoken
 
-/** Liczba po złożeniu z kilku słów. [fraction] to cyfry po przecinku; pusty tekst, gdy ich nie było. */
-internal data class SpokenNumber(val whole: Long, val fraction: String = "", override val text: String = "") : Spoken {
+/** Przecinek albo koniec zdania: liczby po obu stronach na pewno są osobne. */
+internal data object SpokenBreak : Spoken {
+    override val text get() = ","
+}
+
+/** Liczba. [fraction] to cyfry po przecinku; pusty tekst, gdy ich nie było. [thousands] znaczy, że na końcu padło „tysiące”, więc może być jeszcze reszta. */
+internal data class SpokenNumber(val whole: Long, val fraction: String = "", override val text: String = "", val thousands: Boolean = false) : Spoken {
     /** Cyfry po przecinku, gdy ta liczba stoi zaraz za nim: „05” to nie to samo co „5”. */
     val digits: String get() = if (text.length == 2 && text[0] == '0' && whole < 10) text else "$whole"
 
@@ -23,15 +28,82 @@ internal data class SpokenNumber(val whole: Long, val fraction: String = "", ove
     val gr: Long get() = grouped().run { whole * 100 + fraction.padEnd(2, '0').take(2).toLong() }
 }
 
-/** Zamienia zdanie na słowa i liczby. Telefon raz pisze „6,08”, raz „6 zł 8 gr”, a czasem „sześć zero osiem”. */
+/**
+ * Zamienia zdanie na słowa i liczby. Telefon raz pisze „6,08”, raz „6 zł 8 gr”, a czasem „sześć zero osiem”. Dwie liczby obok siebie mogą być jedną
+ * („84 320”) albo dwiema („268 44 litry”); tego tu nie wiadomo, więc [variants] oddaje wszystkie możliwości.
+ */
 internal object SpokenNumbers {
-    fun read(text: String): List<Spoken> = joined(counted(tokens(text)))
+    fun read(text: String): List<Spoken> = certain(counted(tokens(text)))
+
+    /** Ten sam tekst ze wszystkimi sposobami sklejenia sąsiednich liczb i oceną: im zwyklejszy zapis, tym wyższa. */
+    fun variants(tokens: List<Spoken>): List<Pair<List<Spoken>, Double>> {
+        var done = listOf(emptyList<Spoken>() to 0.0)
+        var i = 0
+        while (i < tokens.size) {
+            val run = run(tokens, i)
+            done = if (run.size == 1) done.map { it.first + run[0] to it.second } else {
+                val ways = splits(run)
+                done.flatMap { (before, score) -> ways.map { (way, more) -> before + way to score + more } }.sortedByDescending { it.second }.take(MAX_VARIANTS)
+            }
+            i += run.size
+        }
+        return done
+    }
+
+    /** Jedno, najzwyklejsze sklejenie, gdy nie ma czego porównywać. Bardzo duży jest tylko przebieg („320 330” to dwie kwoty) i nigdy nie jest mały. */
+    fun joined(tokens: List<Spoken>): List<Spoken> = variants(tokens).maxBy { (list, score) ->
+        score - 3 * list.indices.count { i ->
+            val whole = (list[i] as? SpokenNumber)?.whole ?: return@count false
+            val mileage = (list.getOrNull(i + 1) as? SpokenWord)?.let { isKilometre(it.plain) || it.plain == "przebiegu" } == true || (list.getOrNull(i - 1) as? SpokenWord)?.let { SpokenKinds.isMileage(it.plain) } == true
+            if (mileage) whole < 1000 else whole >= 100_000
+        }
+    }.first
+
+    /** Liczby stojące obok siebie, ewentualnie ze słowem „złotych” w środku: „6 złotych 15”. */
+    private fun run(tokens: List<Spoken>, from: Int): List<Spoken> {
+        var to = from + 1
+        if (tokens[from] !is SpokenNumber) return listOf(tokens[from])
+        while (tokens.getOrNull(to) is SpokenNumber || isZlotyAt(tokens, to) && (tokens.getOrNull(to + 1) as? SpokenNumber)?.let { it.fraction.isEmpty() && it.whole in 10..99 } == true) to++
+        return tokens.subList(from, to)
+    }
+
+    private fun isZlotyAt(tokens: List<Spoken>, at: Int) = (tokens.getOrNull(at) as? SpokenWord)?.let { isZloty(it.plain) } == true
+
+    private fun splits(run: List<Spoken>): List<Pair<List<Spoken>, Double>> {
+        if (run.isEmpty()) return listOf(emptyList<Spoken>() to 0.0)
+        val apart = splits(run.drop(1)).map { (rest, score) -> listOf(run[0]) + rest to score }
+        val a = run[0] as? SpokenNumber ?: return apart
+        val money = (run.getOrNull(1) as? SpokenWord)
+        val b = run.getOrNull(if (money == null) 1 else 2) as? SpokenNumber ?: return apart
+        val (one, score) = together(a, b, money != null) ?: return apart
+        val text = listOfNotNull(a, money, b).joinToString(" ") { it.text }
+        val whole = one.copy(text = text)
+        // „6 złotych 15 za litr”: słowo „złotych” nadal mówi, że to pieniądze
+        val ways = if (money == null) splits(listOf(whole) + run.drop(2)) else splits(run.drop(3)).map { (list, more) -> listOf(whole, money) + list to more }
+        return apart + ways.map { (list, more) -> list to more + score }
+    }
+
+    /** Dwie sąsiednie liczby jako jedna, jeśli tak się mówi. */
+    private fun together(a: SpokenNumber, b: SpokenNumber, money: Boolean): Pair<SpokenNumber, Double>? = when {
+        a.fraction.isNotEmpty() -> null
+        // „84 tysiące 320”
+        a.thousands && !money && b.whole in 1..999 && !b.thousands -> SpokenNumber(a.whole + b.whole, b.fraction) to 2.0
+        // „84 320”, a w „26 037” zero z przodu
+        !money && a.whole in 1..999 && !a.thousands && b.fraction.length != 3 && (b.whole in 100..999 || THREE_DIGITS.matches(b.text)) -> SpokenNumber(a.whole * 1000 + b.whole, b.fraction) to 1.5
+        // „6 08”, „268 13”
+        b.fraction.isEmpty() && !b.thousands && b.digits.length == 2 && a.whole < 10_000 -> a.copy(fraction = b.digits, thousands = false) to if (a.whole in FUELS && !money) -1.0 else 2.0
+        else -> null
+    }
 
     private fun tokens(text: String): List<Spoken> {
-        val clean = PER_LITRE.replace(text, " za litr ").replace('\u00a0', ' ')
+        val clean = PHRASES.fold(text.replace('\u00a0', ' ')) { all, (pattern, by) -> pattern.replace(all, by) }
         return TOKEN.findAll(clean).flatMap { match ->
             val (digits, unit) = match.destructured
-            if (digits.isEmpty()) listOf(word(match.value)) else listOfNotNull(number(digits), unit.ifEmpty { null }?.let(::word))
+            when {
+                digits.isNotEmpty() -> listOfNotNull(number(digits), unit.ifEmpty { null }?.let(::word))
+                match.value[0].isLetterOrDigit() -> listOf(word(match.value))
+                else -> listOf(SpokenBreak)
+            }
         }.toList()
     }
 
@@ -45,41 +117,37 @@ internal object SpokenNumbers {
         return SpokenNumber(parts.dropLast(1).joinToString("").take(MAX_DIGITS).toLong(), parts.last(), digits)
     }
 
-    /** Składa liczebniki: „osiemdziesiąt cztery tysiące trzysta dwadzieścia”. */
+    /** Składa liczebniki: „osiemdziesiąt cztery”, a z „tysiące” mnoży. */
     private fun counted(tokens: List<Spoken>): List<Spoken> {
         val out = mutableListOf<Spoken>()
         var i = 0
         while (i < tokens.size) {
-            val (number, next) = count(tokens, i) ?: (null to i)
-            if (number == null) out += tokens[i++] else { out += number.copy(text = tokens.subList(i, next).joinToString(" ") { it.text }); i = next }
+            val (number, next) = small(tokens, i) ?: if (isThousand(tokens[i])) SpokenNumber(1) to i else null to i
+            if (number == null) { out += tokens[i++]; continue }
+            // „5,58 tysiąc dwieście” to cena i przebieg, bo nikt nie mówi „5,58 tysiąca”
+            val thousand = number.fraction.length <= 1 && isThousand(tokens.getOrNull(next))
+            val end = if (thousand) next + 1 else next
+            val text = tokens.subList(i, end).joinToString(" ") { it.text }
+            // „Półtora tysiąca” to 1500, tak samo jak „1,5 tysiąca”
+            out += if (thousand) SpokenNumber(number.milli, text = text, thousands = true) else number.copy(text = text)
+            i = end
         }
         return out
     }
 
-    /** Liczba od miejsca [from] i miejsce za nią; null, gdy nie zaczyna się tam liczba. */
-    private fun count(tokens: List<Spoken>, from: Int): Pair<SpokenNumber, Int>? {
-        val (first, afterFirst) = small(tokens, from) ?: return (if (isThousand(tokens.getOrNull(from))) SpokenNumber(1) to from else null)?.let { thousands(tokens, it.first, from) }
-        return if (first.fraction.isEmpty() && isThousand(tokens.getOrNull(afterFirst))) thousands(tokens, first, afterFirst) else first to afterFirst
-    }
-
-    /** [at] wskazuje na słowo „tysiące”; za nim może być jeszcze reszta mniejsza od tysiąca, ale nie litry. */
-    private fun thousands(tokens: List<Spoken>, count: SpokenNumber, at: Int): Pair<SpokenNumber, Int> {
-        val rest = small(tokens, at + 1)?.takeIf { (number, next) -> number.whole in 1..999 && !((tokens.getOrNull(next) as? SpokenWord)?.plain ?: "").let(::isLitre) }
-        return if (rest == null) SpokenNumber(count.whole * 1000) to at + 1 else SpokenNumber(count.whole * 1000 + rest.first.whole, rest.first.fraction) to rest.second
-    }
-
     private fun isThousand(token: Spoken?) = token is SpokenWord && token.plain in THOUSAND
 
-    /** Liczba mniejsza od tysiąca słowami albo dowolna cyframi. */
+    /** Liczba mniejsza od tysiąca słowami albo dowolna cyframi, i miejsce za nią. */
     private fun small(tokens: List<Spoken>, from: Int): Pair<SpokenNumber, Int>? {
-        (tokens.getOrNull(from) as? SpokenNumber)?.let { return it to from + 1 }
+        (tokens[from] as? SpokenNumber)?.let { return it to from + 1 }
+        if ((tokens[from] as? SpokenWord)?.plain == "poltora") return SpokenNumber(1, "5") to from + 1
         var sum = -1L
         var rank = 4
         var i = from
         while (i < tokens.size) {
             val value = (tokens[i] as? SpokenWord)?.plain?.let(NUMERALS::get) ?: break
             // „cztery pięćdziesiąt sześć” to dwie liczby: 4 i 56
-            val next = if (value >= 100) 3 else if (value in 20..99) 2 else if (value >= 10) 2 else 1
+            val next = if (value >= 100) 3 else if (value >= 10) 2 else 1
             if (next >= rank || value == 0L && sum >= 0) break
             sum = maxOf(sum, 0) + value
             // Po „naście” nie ma już jedności, a „zero” stoi samo
@@ -89,72 +157,74 @@ internal object SpokenNumbers {
         return if (sum < 0) null else SpokenNumber(sum) to i
     }
 
-    /** Skleja to, co jest jedną liczbą, choć padło w kilku częściach. */
-    private fun joined(tokens: List<Spoken>): List<Spoken> {
+    /** Skleja to, co na pewno jest jedną liczbą: „6 przecinek 08”, „6 złotych 8 groszy”, „44 i pół”, „sześć zero osiem”. */
+    private fun certain(tokens: List<Spoken>): List<Spoken> {
         val out = mutableListOf<Spoken>()
         var i = 0
         while (i < tokens.size) {
-            val first = tokens[i]
-            if (first !is SpokenNumber) { out += first; i++; continue }
-            var number: SpokenNumber = first
-            var zlotys: Spoken? = null
-            var next = i + 1
-            while (number.fraction.isEmpty()) {
-                val (joined, used, money) = longer(number, tokens, next) ?: break
-                number = joined
-                next += used
-                zlotys = money
-            }
-            out += number.copy(text = tokens.subList(i, next).joinToString(" ") { it.text })
-            // „6 złotych 8 groszy za litr”: słowo „złotych” nadal mówi, że to pieniądze
-            zlotys?.let { out += it }
-            i = next
+            val number = tokens[i] as? SpokenNumber
+            val found = number?.takeIf { it.fraction.isEmpty() }?.let { longer(it, tokens, i + 1) }
+            if (number == null || found == null) { out += tokens[i++]; continue }
+            val end = i + 1 + found.used
+            out += number.copy(fraction = found.fraction, text = tokens.subList(i, end).joinToString(" ") { it.text }, thousands = false)
+            found.money?.let { out += it }
+            i = end
         }
         return out
     }
 
-    /** Liczba [number] przedłużona o to, co stoi od miejsca [at], ile słów to zajęło i słowo „złotych”, jeśli wśród nich było. */
-    private fun longer(number: SpokenNumber, tokens: List<Spoken>, at: Int): Triple<SpokenNumber, Int, Spoken?>? {
-        val a = tokens.getOrNull(at) ?: return null
+    private class Longer(val fraction: String, val used: Int, val money: Spoken? = null)
+
+    private fun longer(number: SpokenNumber, tokens: List<Spoken>, at: Int): Longer? {
+        val a = tokens.getOrNull(at)
         val b = tokens.getOrNull(at + 1)
         val c = tokens.getOrNull(at + 2)
-        fun with(fraction: String, used: Int, money: Spoken? = null) = Triple(number.copy(fraction = fraction), used, money)
-        if (a is SpokenNumber) return when {
-            // „84 320”; tak samo wyglądałoby „46 245”, ale przy litrach i kwocie padają jednostki
-            (a.whole in 100..999 || THREE_DIGITS.matches(a.text)) && number.whole in 1..999 && a.fraction.length != 3 -> Triple(SpokenNumber(number.whole * 1000 + a.whole, a.fraction), 1, null)
-            a.fraction.isNotEmpty() || number.whole >= 10_000 -> null
-            // „6 08”, a słowami „sześć zero osiem”
-            a.digits.length == 2 -> with(a.digits, 1)
-            a.whole == 0L && b is SpokenNumber && b.whole in 1..9 && b.fraction.isEmpty() -> with("0${b.whole}", 2)
+        fun Spoken?.digit() = (this as? SpokenNumber)?.takeIf { it.whole in 1..9 && it.fraction.isEmpty() }?.whole
+        if (a is SpokenNumber) return if (a.whole == 0L && a.fraction.isEmpty() && a.text.length != 2 && b.digit() != null) Longer("0${b.digit()}", 2) else null
+        val word = (a as? SpokenWord)?.plain ?: return null
+        val cents = b as? SpokenNumber
+        return when {
+            word == "i" && (b as? SpokenWord)?.plain == "pol" -> Longer("5", 2)
+            // „44 i 1 dziesiąta litra”, a w skrócie „44 i 1 litra”
+            word == "i" && b.digit() != null && c is SpokenWord && c.plain.startsWith("dziesiat") -> Longer("${b.digit()}", 3)
+            word == "i" && b.digit() != null && c is SpokenWord && isLitre(c.plain) -> Longer("${b.digit()}", 2)
+            cents == null || cents.fraction.isNotEmpty() -> null
+            word in COMMA -> if (cents.whole == 0L && c.digit() != null) Longer("0${c.digit()}", 3) else Longer(cents.digits, 2)
+            isZloty(word) && cents.whole in 1..99 && (c as? SpokenWord)?.plain?.let { it == "gr" || it.startsWith("grosz") } == true -> Longer("${cents.whole}".padStart(2, '0'), 3, a)
             else -> null
         }
-        val word = (a as SpokenWord).plain
-        if (b is SpokenNumber && b.fraction.isEmpty()) {
-            if (word in COMMA) return if (b.whole == 0L && c is SpokenNumber && c.whole in 1..9) with("0${c.whole}", 3) else with(b.digits, 2)
-            if (isZloty(word) && b.whole in 1..99) {
-                if (c is SpokenWord && (c.plain == "gr" || c.plain.startsWith("grosz"))) return with("${b.whole}".padStart(2, '0'), 3, a)
-                // Bez słowa „groszy” tylko wtedy, gdy liczba na tym się kończy i nie ma innej jednostki
-                val goesOn = c is SpokenNumber || c is SpokenWord && (isUnit(c.plain) || c.plain in COMMA || c.plain == "i" && (tokens.getOrNull(at + 3) as? SpokenWord)?.plain == "pol")
-                if (b.whole >= 10 && !goesOn) return with("${b.whole}", 2, a)
-            }
-        }
-        return if (word == "i" && b is SpokenWord && b.plain == "pol") with("5", 2) else null
     }
 
     fun isZloty(plain: String) = plain == "zl" || plain.startsWith("zlot") || plain == "pln"
     fun isLitre(plain: String) = plain == "l" || plain.startsWith("litr")
     fun isKilometre(plain: String) = plain == "km" || plain.startsWith("kilometr")
-    private fun isUnit(plain: String) = isZloty(plain) || isLitre(plain) || isKilometre(plain) || plain == "za"
 
     private const val MAX_DIGITS = 12
-    private val PER_LITRE = Regex("""\s*(zł|zl|złotych)?\s*/\s*(litr|l)\b""", RegexOption.IGNORE_CASE)
+    private const val MAX_VARIANTS = 24
 
-    /** Liczba, ewentualnie z jednostką napisaną razem („46l”), albo słowo; „5W30” to słowo. */
-    private val TOKEN = Regex("""(?<![\p{L}\d])(\d+(?:[.,:]\d+)*)(km|zł|zl|gr|l)?(?![\p{L}\d])|[\p{L}\d][\p{L}\d\-]*""", RegexOption.IGNORE_CASE)
+    /** Zwroty, które zapisane po swojemu tylko by przeszkadzały. Rodzaj benzyny nie jest liczbą do wpisania. */
+    private val PHRASES: List<Pair<Regex, String>> = listOf(
+        """\b(benzyn\p{L}*|bezo[łl]owiow\p{L}*|etylin\p{L}*|pb|e)[\s-]*(95|98|5|10)(?![\d,.])""" to " ",
+        """(zł|zl|złotych|zlotych)?\s*/\s*(litr|l)\b""" to " za litr ",
+        """\bza\s+(jeden|1)\s+litr\p{L}*""" to " za litr ",
+        """\bza\s+litra\b""" to " za litr ",
+        """\bcen(a|ę|e|y)\s+(za\s+)?(jednego\s+|1\s+)?(litra|litr|paliwa|benzyny|ropy|gazu)\b""" to " cena ",
+        """\blitr\s+po\b""" to " po ",
+        """\bdo\s+pe[łl]na\b""" to " ",
+        """\btys\.""" to "tys ",
+        """\b(\d{1,2})\s*w[\s-]*(\d{2})\b""" to "$1W$2",
+        """(zł\p{L}*|zl\p{L}*)\s+i\s+(?=\S+(\s+\S+)?\s+gr)""" to "$1 ",
+    ).map { (pattern, by) -> Regex(pattern, RegexOption.IGNORE_CASE) to by }
+
+    /** Liczba, ewentualnie z jednostką napisaną razem („46l”), słowo albo przecinek; „5W30” to słowo. */
+    private val TOKEN = Regex("""(?<![\p{L}\d])(\d+(?:[.,:]\d+)*)(km|zł|zl|gr|l)?(?![\p{L}\d])|[\p{L}\d][\p{L}\d\-]*|[,;.](?=\s|$)|\n""", RegexOption.IGNORE_CASE)
+
     /** „037” z „26 037”. */
     private val THREE_DIGITS = Regex("""\d{3}(?:[.,]\d+)?""")
+    /** Rodzaj paliwa bez słowa „benzyna”: „na 95 48 litrów”. */
+    private val FUELS = setOf(95L, 98L, 100L)
     private val COMMA = setOf("przecinek", "kropka")
-    private val THOUSAND = setOf("tysiac", "tysiace", "tysiecy", "tys")
+    private val THOUSAND = setOf("tysiac", "tysiaca", "tysiace", "tysiecy", "tys")
     private val NUMERALS: Map<String, Long> = buildMap {
         listOf("zero", "jeden", "dwa", "trzy", "cztery", "piec", "szesc", "siedem", "osiem", "dziewiec", "dziesiec", "jedenascie", "dwanascie", "trzynascie", "czternascie", "pietnascie", "szesnascie", "siedemnascie", "osiemnascie", "dziewietnascie")
             .forEachIndexed { i, name -> put(name, i.toLong()) }

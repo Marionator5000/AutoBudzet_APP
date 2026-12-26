@@ -302,12 +302,21 @@ class ExpenseViewModel(
 
     /** To samo dla faktury z serwisu: znane pozycje dostają kwoty, a nowe się dopisują. */
     fun speak(spoken: SpokenInvoice) = edit { form ->
-        val items = form.items.filterNot { it.isBlank }.toMutableList()
+        val before = form.items.filterNot { it.isBlank }
+        val names = before.map { jobName(it, state.value.categories).orEmpty() }
+        val items = before.toMutableList()
+        val free = before.indices.toMutableSet()
         spoken.items.forEach { said ->
-            val new = said.item(state.value.suggester)
-            val at = items.indexOfFirst { it.isSaid(said, new, state.value.categories) }
-            val gr = said.amountGr?.let(Numbers::money)
-            if (at < 0) items += new.copy(amount = gr.orEmpty()) else items[at] = items[at].copy(amount = gr ?: items[at].amount)
+            val new = said.item(state.value.suggester).copy(amount = said.amountGr?.let(Numbers::money).orEmpty())
+            val at = said.rowOf(new, before, names, free)
+            if (at == null) items += new else {
+                free -= at
+                val row = before[at]
+                items[at] = if (row.amount.isNotBlank()) row.copy(amount = new.amount.ifEmpty { row.amount }) else {
+                    // „Klocki przednie” mówi więcej niż zaznaczone „Klocki”, a „świece” więcej niż sama kategoria „Serwis i naprawy”
+                    row.copy(amount = new.amount, text = new.text.ifEmpty { row.text }, categoryId = if (row.text.isBlank()) new.categoryId else row.categoryId)
+                }
+            }
         }
         val all = (spoken.totalGr ?: spoken.plainGr)?.let(Numbers::money)
         val filled = form.copy(odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place, items = items.ifEmpty { listOf(ItemForm()) }, open = 0, expanded = false)
@@ -418,11 +427,16 @@ private fun title(form: ExpenseForm, categories: List<Category>): String {
     return History.title(Expense(0, 0, LocalDate.parse(form.date), null, items), categories.associateBy { it.id })
 }
 
-private fun SpokenItem.item(suggester: CategorySuggester) = job.let { if (it != null) ItemForm(it.description.orEmpty(), categoryId = it.categoryId) else ItemForm(name, categoryId = jobPlace(name, suggester)) }
+private fun SpokenItem.item(suggester: CategorySuggester): ItemForm {
+    val known = job ?: return ItemForm(name, categoryId = jobPlace(name, suggester))
+    return ItemForm(if (name == known.name) known.description.orEmpty() else name, categoryId = known.categoryId)
+}
 
-/** Ta sama pozycja: z tą samą nazwą albo sama podkategoria, wybrana wcześniej z listy i jeszcze bez kwoty. */
-private fun ItemForm.isSaid(said: SpokenItem, new: ItemForm, categories: List<Category>): Boolean =
-    jobName(this, categories).equals(said.name, ignoreCase = true) || categoryId == new.categoryId && text.isBlank() && amount.isBlank()
+/** Wiersz formularza, o którym mowa; każdy raz. Najpierw ta sama nazwa, potem jedyny z dopiskiem („klocki” to „Klocki przednie”), a na końcu taki bez kwoty. */
+private fun SpokenItem.rowOf(new: ItemForm, rows: List<ItemForm>, names: List<String>, free: Set<Int>): Int? =
+    free.find { names[it].equals(name, ignoreCase = true) }
+        ?: free.filter { names[it].startsWith("$name ", ignoreCase = true) }.singleOrNull()
+        ?: free.find { rows[it].amount.isBlank() && (name.startsWith("${names[it]} ", ignoreCase = true) || rows[it].text.isBlank() && rows[it].categoryId in setOf(new.categoryId, BuiltInCategories.SERVICE)) }
 
 /** Podkategoria własnej pozycji. Czego podpowiedzi nie znają, jest na fakturze z warsztatu serwisem, a nie „Inne”. */
 fun jobPlace(text: String, suggester: CategorySuggester): Long =
