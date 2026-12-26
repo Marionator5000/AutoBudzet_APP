@@ -50,7 +50,7 @@ fun PartingScreen(model: PartingViewModel, today: LocalDate = LocalDate.now(), o
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DateField("Data", LocalDate.parse(form.date), today, { date -> model.change { it.copy(date = date.toString()) } }, Modifier.weight(1f))
-            FieldBox("Przebieg, km", form.km, { v -> model.change { it.copy(km = v) } }, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie", last = true)
+            FieldBox("Przebieg, km", form.km, { v -> model.change { it.copy(km = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
         }
         OdometerNote(math.kmHint, math.kmNotice)
         if (math.asksAboutLoan) LoanChoices(form, math, model::change)

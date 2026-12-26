@@ -101,7 +101,7 @@ class NewCarViewModelTest : FormTest() {
         assertEquals(84320, state.lastKm)
         assertEquals(true, state.odometerNotice?.suspicious)
         refuel.setOdometer("84400")
-        assertEquals("Ostatnio 84 320 km, przejechane 80 km", refuel.state.await { it.form.odometer == "84400" }.odometerHint)
+        assertEquals(84320, refuel.state.await { it.form.odometer == "84400" }.lastKm)
         refuel.close()
         val id = runBlocking { repo.carId() }
         val car = CarViewModel(SavedStateHandle(), repo, id) { today }

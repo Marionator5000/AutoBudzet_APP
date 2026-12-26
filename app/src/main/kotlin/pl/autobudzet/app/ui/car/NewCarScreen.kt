@@ -67,12 +67,12 @@ private fun label(step: Int, paid: List<PaidRow>) = when {
 private fun WhichCar(form: NewCarForm, model: NewCarViewModel) {
     FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Marka", form.make, { v -> model.change { it.copy(make = v) } }, Modifier.weight(1f), placeholder = "opcjonalnie")
-        FieldBox("Model", form.model, { v -> model.change { it.copy(model = v) } }, Modifier.weight(1f), placeholder = "opcjonalnie")
+        FieldBox("Marka", form.make, { v -> model.change { it.copy(make = v) } }, Modifier.weight(1f))
+        FieldBox("Model", form.model, { v -> model.change { it.copy(model = v) } }, Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Rok", form.year, { v -> model.change { it.copy(year = v) } }, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie")
-        FieldBox("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } }, Modifier.weight(1f), placeholder = "opcjonalnie", last = true)
+        FieldBox("Rok", form.year, { v -> model.change { it.copy(year = v) } }, Modifier.weight(1f), KeyboardType.Number)
+        FieldBox("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } }, Modifier.weight(1f), last = true)
     }
     SectionTitle("Paliwo")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -86,7 +86,7 @@ private fun WhichCar(form: NewCarForm, model: NewCarViewModel) {
 @Composable
 private fun Mileage(form: NewCarForm, model: NewCarViewModel) {
     FieldBox("Na początku, przy zakupie, km", form.start, { v -> model.change { it.copy(start = v) } }, keyboard = KeyboardType.Number, big = true)
-    FieldBox("Teraz, km", form.now, { v -> model.change { it.copy(now = v) } }, keyboard = KeyboardType.Number, placeholder = "opcjonalnie", big = true, last = true)
+    FieldBox("Teraz, km", form.now, { v -> model.change { it.copy(now = v) } }, keyboard = KeyboardType.Number, big = true, last = true)
     Note("Od pierwszego liczy się, ile auto przejechało od zakupu, a od drugiego terminy i podpowiedzi. Gdy auto jest nowe, wystarczy pierwszy.")
 }
 

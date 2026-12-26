@@ -56,7 +56,7 @@ fun PillButton(
             Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, fontSize = if (minHeight >= 60.dp) 19.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(text, fontSize = if (minHeight >= 54.dp) 19.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     if (primary) {
         val colors = ButtonDefaults.buttonColors(

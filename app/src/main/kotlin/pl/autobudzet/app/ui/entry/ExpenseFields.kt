@@ -3,6 +3,7 @@ package pl.autobudzet.app.ui.entry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,15 +38,17 @@ import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
+import pl.autobudzet.app.ui.theme.CategoryBand
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.NumberLine
+import pl.autobudzet.app.ui.theme.NumberRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
-import pl.autobudzet.app.ui.theme.TimeField
-import pl.autobudzet.app.ui.theme.ValueBox
+import pl.autobudzet.app.ui.theme.TextLine
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Cover
 import pl.autobudzet.core.Dates
@@ -52,37 +58,65 @@ import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.plural
 
-/** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji. */
+/** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji, a [amount] to pole kwoty, od którego zaczyna się pisanie. */
 @Composable
-fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, onList: () -> Unit) {
+fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester = remember { FocusRequester() }, onList: () -> Unit) {
+    if (state.plan != null || state.form.stored != null) InstallmentFields(state, today, on) else Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) { ItemsFields(state, today, on, amount, onList) }
+}
+
+@Composable
+private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester, onList: () -> Unit) {
     val form = state.form
-    if (state.plan != null || form.stored != null) {
-        InstallmentFields(state, today, on)
-        return
+    val item = form.items.first()
+    val category = state.categories.find { it.id == item.categoryId }
+    DayField(LocalDate.parse(form.date), form.time, today, on::setDate, on::setTime)
+    AmountRow({ CategoryIcon(category) }) { all ->
+        when {
+            form.whole != null -> AmountLine(form.whole, on::setWhole, all, amount, error = form.whole.isNotBlank() && Numbers.parse(form.whole, 2) == null)
+            form.single -> AmountLine(item.amount, on::setAmount, all, amount, error = item.amount.isNotBlank() && item.amountGr == null)
+            else -> Box(all.semantics(mergeDescendants = true) { contentDescription = "Razem, zł"; stateDescription = state.total }, Alignment.CenterEnd) { BigNumber("${state.total} zł", size = 50) }
+        }
     }
-    FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, placeholder = "opcjonalnie", big = true)
-    OdometerNote(state.odometerHint, state.odometerNotice)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
-    }
+    val mileage = @Composable { MileageRow(form.odometer, on::setOdometer, state.odometerNotice) }
     if (form.whole != null) {
+        mileage()
         DividedInstallment(form, state.early, on)
         return
     }
-    if (form.single) FieldBox("Kwota, zł", form.items.single().amount, on::setAmount, keyboard = KeyboardType.Decimal) else ValueBox("Razem, zł", state.total)
     if (state.installment != null) {
+        mileage()
         FieldNote(
             if (state.early) "Gdy zmienisz kwotę albo datę, podział późniejszych rat na kredyt i odsetki policzy się od nowa. Kwoty rat zostaną, także przyszłej." else "Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.",
-            warning = null,
+            warning = null, inset = 10.dp,
         )
         return
     }
-    form.items.forEachIndexed { i, item ->
-        if (i == form.open) OpenItem(item, state, on, onList) else ItemRow(item, state.categories, { on.openItem(i) }) { on.removeItem(i) }
+    if (form.single) {
+        // Podkategoria jest w tytule, a tu jej kategoria główna; bez podkategorii byłaby to dwa razy ta sama nazwa
+        if (category != null) {
+            CategoryBand(state.categories.find { it.id == category.parentId }?.name.orEmpty(), CategoryLook.of(category.parentId ?: category.id), onChange = onList)
+            if (item.isPolicy) Covers(item.covers, on::toggleCover)
+        } else {
+            Unplaced(item, state, on, onList)
+        }
     }
-    PillButton("Dodaj pozycję", on::addItem, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
-    FieldBox("Gdzie", form.place, on::setPlace, placeholder = "opcjonalnie, np. warsztat", last = true)
+    mileage()
+    TextLine("Gdzie", form.place, on::setPlace, last = form.single && category == null)
+    if (!form.single) {
+        form.items.forEachIndexed { i, it -> if (i == form.open) OpenItem(it, state, on, onList) else ItemRow(it, state.categories, { on.openItem(i) }) { on.removeItem(i) } }
+    } else if (category != null) {
+        TextLine("Opis", item.text, on::setText, last = true)
+    }
+    PillButton("Dodaj pozycję", on::addItem, Modifier.padding(horizontal = 10.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+}
+
+/** Pozycja, która nie ma jeszcze kategorii: opis własnymi słowami i propozycje do niego. */
+@Composable
+private fun Unplaced(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
+    TextLine("Co to było?", item.text, on::setText, placeholder = "np. klocki, myjnia")
+    if (state.suggestions.isNotEmpty()) SectionTitle(if (state.suggestions.size > 1) "Które z nich?" else "Pasuje do")
+    state.suggestions.forEach { SuggestionCard(it) { on.pick(it) } }
+    PillButton("Wybierz z listy", onList, primary = false, minHeight = 48.dp)
 }
 
 /** Rata obecnego planu. Kwota jest pierwsza, bo przy zmiennej stopie to ona się zmienia. */
@@ -97,7 +131,7 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number, placeholder = "opcjonalnie")
+        FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number)
     }
     OdometerNote(state.odometerHint, state.odometerNotice)
     if (form.whole == null) return
@@ -140,9 +174,8 @@ const val PAID_OFF_NOTE = "Kredyt jest spłacony, więc raty nie dochodzą. Po u
 @Composable
 private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInput) {
     val (credit, interest) = form.items
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Kwota, zł", form.whole.orEmpty(), on::setWhole, Modifier.weight(1f), KeyboardType.Decimal)
-        FieldBox("W tym odsetki, zł", interest.amount, on::setInterest, Modifier.weight(1f), KeyboardType.Decimal, placeholder = "0,00", last = true)
+    NumberRow("W tym odsetki") {
+        NumberLine("W tym odsetki, zł", interest.amount, on::setInterest, "zł", it, hint = "0,00", error = interest.amount.isNotBlank() && interest.amountGr == null, last = true)
     }
     val creditGr = credit.amountGr
     if (creditGr != null) {
@@ -159,28 +192,20 @@ private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInp
     )
 }
 
+/** Pozycja otwarta do pisania, jedna z kilku. */
 @Composable
 private fun OpenItem(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, onList: () -> Unit) {
     val category = state.categories.find { it.id == item.categoryId }
-    if (category != null) CategoryCard(category, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
-    if (item.isPolicy) Covers(item.covers, on::toggleCover)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (category == null) {
-            FieldBox("Co to było?", item.text, on::setText, Modifier.weight(1.6f), placeholder = "np. klocki, myjnia")
-        } else {
-            FieldBox("Opis", item.text, on::setText, Modifier.weight(1.6f), placeholder = "opcjonalnie")
-        }
-        if (!state.form.single) {
-            FieldBox(
-                "Kwota, zł", item.amount, on::setAmount, Modifier.weight(1f), KeyboardType.Decimal, error = item.amount.isNotBlank() && item.amountGr == null,
-            )
-            IconButton({ on.removeItem(state.form.open) }) { Icon(AppIcons.Close, "Usuń pozycję", tint = App.colors.secondary) }
-        }
+    if (category != null) {
+        CategoryCard(category, state.categories.find { it.id == category.parentId }?.name, "Zmień", picked = true, onClick = onList)
+        if (item.isPolicy) Covers(item.covers, on::toggleCover)
+        TextLine("Opis", item.text, on::setText)
+    } else {
+        Unplaced(item, state, on, onList)
     }
-    if (category != null) return
-    if (state.suggestions.isNotEmpty()) SectionTitle(if (state.suggestions.size > 1) "Które z nich?" else "Pasuje do")
-    state.suggestions.forEach { SuggestionCard(it) { on.pick(it) } }
-    PillButton("Wybierz z listy", onList, primary = false, minHeight = 48.dp)
+    NumberRow("Kwota", trailing = { IconButton({ on.removeItem(state.form.open) }) { Icon(AppIcons.Close, "Usuń pozycję", tint = App.colors.secondary) } }) {
+        NumberLine("Kwota, zł", item.amount, on::setAmount, "zł", it, error = item.amount.isNotBlank() && item.amountGr == null, last = true)
+    }
 }
 
 /** Co obejmuje ubezpieczenie; można zaznaczyć kilka, a cena jest jedna. */

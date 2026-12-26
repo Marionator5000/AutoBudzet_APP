@@ -64,7 +64,7 @@ fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit, onDe
                 Chip(fuel.label, picked, Modifier.semantics { selected = picked }) { model.change { it.copy(fuel = fuel) } }
             }
         }
-        SectionTitle("Opcjonalnie, można uzupełnić później")
+        SectionTitle("Więcej o aucie")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FieldBox("Marka", form.make, { v -> model.change { it.copy(make = v) } }, Modifier.weight(1f))
             FieldBox("Model", form.model, { v -> model.change { it.copy(model = v) } }, Modifier.weight(1f))

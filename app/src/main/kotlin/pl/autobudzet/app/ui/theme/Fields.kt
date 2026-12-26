@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -25,11 +23,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -106,7 +104,7 @@ fun FieldBox(
  * co użytkownik już wpisał, są pomijane; inaczej szybkie pisanie gubiłoby cyfry.
  */
 @Composable
-private fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextFieldState {
+internal fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextFieldState {
     val field = rememberTextFieldState(value)
     val report by rememberUpdatedState(onChange)
     val sent = remember { ArrayDeque<String>() }
@@ -145,7 +143,6 @@ fun PastDateField(label: String, date: LocalDate?, today: LocalDate, onChange: (
 fun FutureDateField(label: String, date: LocalDate?, today: LocalDate, onChange: (LocalDate?) -> Unit, modifier: Modifier = Modifier) =
     DatePick(label, date, date ?: today, { true }, onChange, clearable = date != null, modifier)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DatePick(
     label: String, date: LocalDate?, shown: LocalDate, allowed: (LocalDate) -> Boolean, onChange: (LocalDate?) -> Unit, clearable: Boolean, modifier: Modifier,
@@ -160,56 +157,64 @@ private fun DatePick(
             Text(text ?: "wybierz", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
         }
     }
-    if (open) {
-        val picker = rememberDatePickerState(
-            initialSelectedDateMillis = date?.utcMillis(), initialDisplayedMonthMillis = shown.utcMillis(),
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = allowed(day(utcTimeMillis))
-                override fun isSelectableYear(year: Int) = allowed(LocalDate.of(year, 1, 1))
-            },
-        )
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton({
-                    picker.selectedDateMillis?.let { onChange(day(it)) }
-                    open = false
-                }) { Text("Wybierz", color = App.colors.accentInk) }
-            },
-            dismissButton = {
-                if (clearable) TextButton({ onChange(null); open = false }) { Text("Usuń datę", color = App.colors.ink) }
-                TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) }
-            },
-        ) { DatePicker(picker, showModeToggle = false) }
-    }
+    if (open) DateDialog(date, shown, allowed, if (clearable) DialogButton("Usuń datę") { onChange(null) } else null, onChange) { open = false }
 }
 
-/** Godzina wybierana z tarczy zegara; [time] to GG:MM albo pusty tekst. */
+/** Dodatkowy przycisk kalendarza; dostaje zaznaczony dzień. */
+internal class DialogButton(val label: String, val onClick: (LocalDate?) -> Unit)
+
+/** Kalendarz z przyciskiem [extra] obok „Anuluj”. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimeField(label: String, time: String, onChange: (LocalTime?) -> Unit, modifier: Modifier = Modifier) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val known = time.ifEmpty { null }?.let(LocalTime::parse)
-    val text = known?.let(Dates::time)
-    Box(
-        modifier.clip(AppShape).clickable(onClickLabel = "Zmień godzinę", role = Role.Button) { open = true }
-            .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
+internal fun DateDialog(
+    date: LocalDate?, shown: LocalDate, allowed: (LocalDate) -> Boolean, extra: DialogButton?, onPick: (LocalDate) -> Unit, onClose: () -> Unit,
+) {
+    val picker = rememberDatePickerState(
+        initialSelectedDateMillis = date?.utcMillis(), initialDisplayedMonthMillis = shown.utcMillis(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = allowed(day(utcTimeMillis))
+            override fun isSelectableYear(year: Int) = allowed(LocalDate.of(year, 1, 1))
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton({
+                picker.selectedDateMillis?.let { onPick(day(it)) }
+                onClose()
+            }) { Text("Wybierz", color = App.colors.accentInk) }
+        },
+        dismissButton = {
+            // Bez wiersza okno rysuje oba przyciski w tym samym miejscu
+            Row {
+                if (extra != null) TextButton({ onClose(); extra.onClick(picker.selectedDateMillis?.let(::day)) }) { Text(extra.label, color = App.colors.ink) }
+                TextButton(onClose) { Text("Anuluj", color = App.colors.ink) }
+            }
+        },
+    ) { DatePicker(picker, showModeToggle = false) }
+}
+
+/** Tarcza zegara; [onPick] z pustą wartością usuwa godzinę. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeDialog(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
+    val shown = time ?: LocalTime.now()
+    val picker = rememberTimePickerState(shown.hour, shown.minute, is24Hour = true)
+    TimePickerDialog(
+        onDismissRequest = onClose, title = { Text("Godzina wpisu", color = App.colors.secondary) },
+        confirmButton = { TextButton({ onPick(LocalTime.of(picker.hour, picker.minute)); onClose() }) { Text("Wybierz", color = App.colors.accentInk) } },
+        dismissButton = { TextButton(onClose) { Text("Anuluj", color = App.colors.ink) } },
+        containerColor = App.colors.background,
     ) {
-        FieldFrame(label, big = false, marked = false) {
-            Text(text ?: "opcjonalnie", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
-        }
-    }
-    if (open) {
-        val shown = known ?: LocalTime.now()
-        val picker = rememberTimePickerState(shown.hour, shown.minute, is24Hour = true)
-        TimePickerDialog(
-            onDismissRequest = { open = false }, title = { Text("Godzina wpisu", color = App.colors.secondary) },
-            confirmButton = { TextButton({ onChange(LocalTime.of(picker.hour, picker.minute)); open = false }) { Text("Wybierz", color = App.colors.accentInk) } },
-            dismissButton = {
-                if (known != null) TextButton({ onChange(null); open = false }) { Text("Usuń godzinę", color = App.colors.ink) }
-                TextButton({ open = false }) { Text("Anuluj", color = App.colors.ink) }
-            },
-        ) { TimePicker(picker) }
+        TimePicker(
+            picker,
+            colors = TimePickerDefaults.colors(
+                clockDialColor = App.colors.card, timeSelectorSelectedContainerColor = App.colors.bar, timeSelectorSelectedContentColor = App.colors.ink,
+                timeSelectorContainerColor = App.colors.card, timeSelectorContentColor = App.colors.ink,
+            ),
+        )
+        // Obok „Anuluj” i „Wybierz” już by się nie zmieścił
+        if (time != null) TextButton({ onPick(null); onClose() }) { Text("Usuń godzinę", color = App.colors.ink) }
     }
 }
 
@@ -235,10 +240,7 @@ fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modif
             Text(label, color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
         }
-        val shape = RoundedCornerShape(8.dp)
-        Box(
-            Modifier.size(26.dp).then(if (checked) Modifier.background(App.colors.accent, shape) else Modifier.border(2.dp, App.colors.secondary, shape)), Alignment.Center,
-        ) { if (checked) Icon(AppIcons.Check, contentDescription = null, Modifier.size(20.dp), Color.White) }
+        CheckMark(checked, 26.dp)
     }
 }
 

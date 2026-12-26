@@ -4,13 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -29,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
@@ -39,7 +45,8 @@ import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 
-/** Rama formularza: powrót z pytaniem o niezapisane zmiany, przewijana treść i „Zapisz” zawsze na dole. */
+/** Rama formularza: powrót z pytaniem o niezapisane zmiany, przewijana treść, a aparat i „Zapisz” zawsze na dole. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FormScaffold(
     title: String,
@@ -69,22 +76,27 @@ fun FormScaffold(
             IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
             Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
             if (onDelete != null) TextButton(onDelete, contentPadding = PaddingValues(start = 12.dp)) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-            if (onScan != null) {
-                IconButton(onScan, Modifier.size(52.dp).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Camera, "Odczytaj aparatem", Modifier.size(28.dp), Color.White) }
-            }
         }
         header()
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = MARGIN, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), content = content,
         )
+        // Nad klawiaturą jest ciasno, a w telefonie trzymanym poziomo przycisk aparatu zabrałby całe miejsce na pola
+        val typing = WindowInsets.isImeVisible
+        if (onScan != null && !(typing && LocalConfiguration.current.screenHeightDp < 480)) {
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), Alignment.Center) {
+                val size = if (typing) 56.dp else 64.dp
+                IconButton(onScan, Modifier.size(size).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Camera, "Odczytaj aparatem", Modifier.size(size / 2), Color.White) }
+            }
+        }
         if (problem != null) {
             Text(
                 problem, Modifier.fillMaxWidth().padding(horizontal = MARGIN), color = App.colors.secondary, fontSize = 14.sp,
                 lineHeight = 19.sp, textAlign = TextAlign.Center,
             )
         }
-        PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), enabled = !blocked)
+        PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = MARGIN, top = if (typing) 8.dp else 10.dp, end = MARGIN, bottom = if (typing) 10.dp else 16.dp), enabled = !blocked, minHeight = if (typing) 54.dp else 62.dp)
     }
     if (doubting && doubt != null) {
         Question(doubtTitle, doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }
@@ -99,10 +111,10 @@ fun FormScaffold(
 fun OdometerNote(hint: String?, notice: OdometerNotice?) = FieldNote(hint, notice?.text)
 
 @Composable
-fun FieldNote(hint: String?, warning: String?) {
+fun FieldNote(hint: String?, warning: String?, inset: Dp = 16.dp) {
     val text = warning ?: hint ?: return
     Text(
-        text, Modifier.padding(horizontal = 16.dp), color = if (warning != null) App.colors.accentInk else App.colors.secondary,
+        text, Modifier.padding(horizontal = inset), color = if (warning != null) App.colors.accentInk else App.colors.secondary,
         fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (warning != null) FontWeight.SemiBold else FontWeight.Normal,
     )
 }

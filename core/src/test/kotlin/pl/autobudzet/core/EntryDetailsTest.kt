@@ -14,9 +14,9 @@ class EntryDetailsTest {
 
     @Test
     fun `tankowanie do pełna ma odległość, spalanie, cenę kilometra i część baku`() {
-        assertEquals(RefuelDetails(639, 6901, 42, 74), second.details(listOf(second, first), 60_000))
-        assertEquals("pierwsze nie ma z czym się porównać", RefuelDetails(null, null, null, 71), first.details(listOf(second, first), 60_000))
-        assertEquals("bez pojemności baku nie ma procentu", null, second.details(listOf(first, second), null).tankPercent)
+        assertEquals(RefuelDetails(639, 6901, 42), second.details(listOf(second, first)))
+        assertEquals("pierwsze nie ma z czym się porównać", RefuelDetails(null, null, null), first.details(listOf(second, first)))
+        assertEquals("część baku jest zaokrąglana", 74, tankPercent(second.volumeMl, 60_000))
     }
 
     @Test
@@ -24,16 +24,16 @@ class EntryDetailsTest {
         val part = refuel(3, "12-10", 84000, 12160, 20000, full = false)
         val full = second.copy(amountGr = 14653, volumeMl = 24100)
         val entries = listOf(first, part, full)
-        assertEquals(RefuelDetails(319, null, null, 33), part.details(entries, 60_000))
-        assertEquals("odległość od dolania, a koszt i spalanie z całego odcinka", RefuelDetails(320, 6901, 42, 40), full.details(entries, 60_000))
+        assertEquals(RefuelDetails(319, null, null), part.details(entries))
+        assertEquals("odległość od dolania, a koszt i spalanie z całego odcinka", RefuelDetails(320, 6901, 42), full.details(entries))
     }
 
     @Test
     fun `pominięte tankowanie i cofnięty licznik nie dają odległości`() {
         val missed = second.copy(missedPrevious = true)
-        assertEquals(null to null, missed.details(listOf(first, missed), null).run { km to grPerKm })
+        assertEquals(null to null, missed.details(listOf(first, missed)).run { km to grPerKm })
         val reset = second.copy(odometerKm = 100)
-        assertEquals(null to null, reset.details(listOf(first, reset), null).run { km to grPerKm })
+        assertEquals(null to null, reset.details(listOf(first, reset)).run { km to grPerKm })
     }
 
     private val loan = Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, credit = Credit(6000000, LocalDate.of(2026, 1, 10)))
@@ -58,9 +58,9 @@ class EntryDetailsTest {
         ))
         assertEquals(
             listOf(
-                ItemGroup("Serwis i naprawy", listOf(ItemLine("Olej silnikowy", null, 21430), ItemLine("Serwis i naprawy", null, 6000))),
-                ItemGroup("Eksploatacja i czystość", listOf(ItemLine("Myjnia", "z woskiem", 3500))),
-                ItemGroup("Ubezpieczenie i formalności", listOf(ItemLine("Ubezpieczenie OC, AC", "PZU", 89000))),
+                ItemGroup("Serwis i naprawy", listOf(ItemLine("Olej silnikowy", null, 21430), ItemLine("Serwis i naprawy", null, 6000)), BuiltInCategories.SERVICE),
+                ItemGroup("Eksploatacja i czystość", listOf(ItemLine("Myjnia", "z woskiem", 3500)), BuiltInCategories.UPKEEP),
+                ItemGroup("Ubezpieczenie i formalności", listOf(ItemLine("Ubezpieczenie OC, AC", "PZU", 89000)), BuiltInCategories.INSURANCE),
             ),
             expense.groups(BuiltInCategories.all),
         )

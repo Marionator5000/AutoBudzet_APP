@@ -3,6 +3,8 @@ package pl.autobudzet.app.ui.entry
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,14 +30,14 @@ class RefuelViewModelTest : FormTest() {
 
     private fun RefuelViewModel.now() = state.await { it.ready && it.form == currentForm }
 
-    @Test fun `litry, dystans i spalanie liczą się same`() {
+    @Test fun `litry i część baku liczą się same`() {
+        runBlocking { repo.saveCar(repo.car.first()!!.copy(tankMl = 60_000)) }
         val model = model().apply { fill() }
         val state = model.now()
         assertEquals(Computed(VOLUME, "44,10"), state.computed)
         assertEquals("wyliczona wartość nie udaje wpisanej", "", state.form.volume)
-        assertEquals("Ostatnio 83 790 km, przejechane 530 km", state.odometerHint)
-        // Dystans do spalania liczy się od poprzedniego pełnego baku: 84320 - 83681
-        assertEquals("6,9", state.consumption)
+        assertEquals(44100L to 60_000L, state.volumeMl to state.tankMl)
+        assertNull("zwykły przebieg jest bez uwag", state.odometerNotice)
         assertTrue(state.canSave)
     }
 
@@ -74,7 +76,6 @@ class RefuelViewModelTest : FormTest() {
         val state = model.now()
         assertNull(state.computed)
         assertEquals("Cena razy litry daje 268,13 zł. Zapiszę kwotę, którą wpisano.", state.amountNote)
-        assertEquals("6,9", state.consumption)
         model.save()
         model.state.await { it.save == EntrySaveState.Saved }
         val saved = entries().filterIsInstance<Refuel>().maxBy { it.id }
@@ -89,15 +90,16 @@ class RefuelViewModelTest : FormTest() {
         assertTrue(model.now().canSave)
     }
 
-    @Test fun `niepełny bak nie pokazuje spalania`() {
-        val model = model().apply { fill(); setFull(false) }
-        assertEquals("–", model.now().consumption)
-        assertTrue(model.now().canSave)
-    }
-
-    @Test fun `pominięte tankowanie nie pokazuje spalania`() {
-        val model = model().apply { fill(); setMissedPrevious(true) }
-        assertEquals("–", model.now().consumption)
+    @Test fun `cena z ostatniego tankowania przed tym dniem jest tylko podpowiedzią`() {
+        val model = model().apply { state.await { it.ready }; set(AMOUNT, "268,13") }
+        assertEquals("6,14", model.now().lastPrice)
+        assertFalse("podpowiedź się nie liczy", model.now().canSave)
+        assertNull(model.now().volumeMl)
+        model.setDate(LocalDate.of(2026, 11, 10))
+        assertEquals("6,19", model.now().lastPrice)
+        model.setDate(LocalDate.of(2026, 10, 1))
+        assertNull(model.now().lastPrice)
+        assertNull("zapisany wpis jest bez podpowiedzi", model(id = 5).state.await { it.ready }.lastPrice)
     }
 
     @Test fun `niższy przebieg ostrzega, ale pozwala zapisać`() {
@@ -114,8 +116,6 @@ class RefuelViewModelTest : FormTest() {
     @Test fun `bez kompletu danych nie da się zapisać i widać dlaczego`() {
         val model = model()
         model.state.await { it.ready }
-        assertEquals("Wpisz przebieg", model.now().problem)
-        model.setOdometer("84320")
         assertEquals("Wpisz dwie wartości: cenę, kwotę albo litry", model.now().problem)
         model.set(PRICE, "6,08")
         assertEquals("Wpisz dwie wartości: cenę, kwotę albo litry", model.now().problem)
@@ -124,6 +124,8 @@ class RefuelViewModelTest : FormTest() {
         model.set(AMOUNT, "2,6,8")
         assertEquals("Popraw liczbę w polu „Kwota”", model.now().problem)
         model.set(AMOUNT, "268.13")
+        assertEquals("Wpisz przebieg", model.now().problem)
+        model.setOdometer("84320")
         assertNull(model.now().problem)
         model.setOdometer("84320,5")
         assertEquals("Przebieg wpisz bez miejsc po przecinku", model.now().problem)
@@ -169,11 +171,10 @@ class RefuelViewModelTest : FormTest() {
         val state = model.state.await { it.ready }
         assertEquals("83681", state.form.odometer)
         assertEquals("261,56", state.form.amount)
-        assertEquals("6,8", state.consumption)
-        assertEquals("zapisany wpis jest bez podpowiedzi", listOf(null, null, null), listOf(state.odometerHint, state.odometerNotice, state.amountNote))
+        assertEquals("zapisany wpis jest bez podpowiedzi", listOf(null, null), listOf(state.odometerNotice, state.amountNote))
         assertFalse(state.changed)
         model.setOdometer("83682")
-        assertEquals("a przy poprawianiu wraca sama podpowiedź", true to null, model.now().run { (odometerHint != null) to odometerNotice })
+        assertNull(model.now().odometerNotice)
         model.setOdometer("93681")
         assertEquals(true, model.now().odometerNotice?.suspicious)
         model.setOdometer("83681")

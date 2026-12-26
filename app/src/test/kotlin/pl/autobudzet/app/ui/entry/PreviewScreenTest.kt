@@ -122,7 +122,7 @@ class PreviewScreenTest : FormTest() {
             ), "Auto Serwis", LocalTime.of(9, 15)))
         }
         val model = open(id)
-        shown("3 grudnia 2026, 9:15", "309,30 zł", "83790 km", "Serwis i naprawy", "Olej silnikowy", "214,30", "Filtr oleju", "35,00", "Robocizna", "60,00")
+        shown("3 grudnia 2026, 9:15", "309,30 zł", "83 790 km", "Serwis i naprawy", "Olej silnikowy", "214,30", "Filtr oleju", "35,00", "Robocizna", "60,00")
         rule.photo("podglad-wydatek")
         rule.onNodeWithContentDescription("Starszy wpis").performClick()
         rule.waitUntil(5_000) { model.state.value.preview?.entry?.id != id }
@@ -141,9 +141,11 @@ class PreviewScreenTest : FormTest() {
 
     @Test fun `rata jak na makiecie`() {
         runBlocking { repo.save(Loan(1, 124500, YearMonth.of(2026, 1), 10, 60, credit = Credit(6000000, LocalDate.of(2026, 1, 10))), today) }
-        open(entries().single { it.date == LocalDate.of(2026, 12, 10) && it is Expense }.id)
+        val rate = entries().single { it.date == LocalDate.of(2026, 12, 10) } as Expense
+        runBlocking { repo.save(rate.copy(odometerKm = 84105)) }
+        open(rate.id)
         rule.onNodeWithText("Rata 12 z 60").assertIsDisplayed()
-        shown("10 grudnia 2026", "1245,00 zł", "Zakup i finansowanie", "Z czego się składa", "863,90 zł", "381,10 zł", "50 046,50 zł")
+        shown("10 grudnia 2026", "1245,00 zł", "84 105 km", "Zakup i finansowanie", "Z czego się składa", "863,90 zł", "381,10 zł", "50 046,50 zł")
         rule.photo("podglad-rata")
     }
 

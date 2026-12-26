@@ -92,6 +92,3 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
 }
 
 const val SAVE_FAILED = "Nie udało się zapisać. Sprawdź, czy w telefonie jest wolne miejsce."
-
-/** Numer wersji roboczej nowego wpisu: przy tej samej dacie i przebiegu nowy wpis jest ostatni. */
-const val DRAFT_ID = Long.MAX_VALUE

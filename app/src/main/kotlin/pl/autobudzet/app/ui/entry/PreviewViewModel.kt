@@ -48,7 +48,7 @@ class PreviewViewModel(private val saved: SavedStateHandle, repository: EntryRep
         val preview = Preview(row, name, older = rows.getOrNull(at + 1)?.entry?.id, newer = rows.getOrNull(at - 1)?.entry?.id)
         PreviewUiState(
             when (val entry = row.entry) {
-                is Refuel -> preview.copy(refuel = entry.details(entries, car.tankMl), tankMl = car.tankMl)
+                is Refuel -> preview.copy(refuel = entry.details(entries), tankMl = car.tankMl)
                 is Expense -> if (entry.isLoanPayment) preview.copy(installment = entry.installmentDetails(entries, loan)) else preview.copy(groups = entry.groups(categories))
             },
         )

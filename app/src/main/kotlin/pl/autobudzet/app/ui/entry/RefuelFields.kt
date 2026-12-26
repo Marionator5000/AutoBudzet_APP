@@ -3,49 +3,62 @@ package pl.autobudzet.app.ui.entry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalTime
 import pl.autobudzet.app.ui.theme.App
-import pl.autobudzet.app.ui.theme.CheckRow
-import pl.autobudzet.app.ui.theme.DateField
-import pl.autobudzet.app.ui.theme.FieldBox
-import pl.autobudzet.app.ui.theme.TimeField
+import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.NumberLine
+import pl.autobudzet.app.ui.theme.NumberRow
+import pl.autobudzet.app.ui.theme.TextLine
+import pl.autobudzet.app.ui.theme.Tick
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.RefuelField
 
-/** Pola tankowania. Zmiany zgłasza przez [on]; niczego nie liczy sam. */
+/** Pola tankowania. Zmiany zgłasza przez [on]; niczego nie liczy sam. [amount] to pole kwoty, od którego zaczyna się pisanie. */
 @Composable
-fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput) {
+fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput, amount: FocusRequester = remember { FocusRequester() }) {
     val form = state.form
-    FieldBox("Przebieg, km", form.odometer, on::setOdometer, keyboard = KeyboardType.Number, big = true)
-    OdometerNote(state.odometerHint, state.odometerNotice)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        TimeField("Godzina", form.time, on::setTime, Modifier.weight(1f))
-    }
-    NumberField(state, RefuelField.AMOUNT, "Kwota, zł", on, Modifier)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(state, RefuelField.PRICE, "Cena za litr, zł", on, Modifier.weight(1f))
-        NumberField(state, RefuelField.VOLUME, "Litry", on, Modifier.weight(1f))
-    }
-    FieldNote(state.amountNote, warning = null)
-    FieldBox("Stacja", form.station, on::setStation, placeholder = "opcjonalnie", last = true)
-    Suggestions(state.stations.filter { it != form.station }.take(3), form.station, on::setStation)
-    Column {
-        CheckRow("Do pełna", form.full, on::setFull)
-        CheckRow("Pominąłem poprzednie tankowanie", form.missedPrevious, on::setMissedPrevious)
-    }
-    Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp)) {
-        Text("Spalanie, l/100 km", color = App.colors.secondary, fontSize = 14.sp)
-        Text(state.consumption, color = App.colors.accentInk, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.03).em, fontWeight = FontWeight.Normal)
+    val computed = state.computed?.field
+    val mileage = remember { FocusRequester() }
+    Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
+        DayField(LocalDate.parse(form.date), form.time, today, on::setDate, on::setTime)
+        Column {
+            AmountRow({ CategoryIcon(BuiltInCategories.FUEL, null) }) { Number(state, RefuelField.AMOUNT, "Kwota, zł", "zł", on, it, amount, big = true) }
+            if (computed == RefuelField.AMOUNT) {
+                Text("Kwota policzona z ceny i litrów", Modifier.fillMaxWidth().padding(end = 10.dp), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.End)
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            // Litry liczą się same, więc „Dalej” je omija
+            Labelled(if (computed == RefuelField.PRICE) "Cena za litr (policzona)" else "Cena za litr") {
+                Number(state, RefuelField.PRICE, "Cena za litr, zł", "zł", on, it, hint = state.lastPrice, next = mileage.takeIf { computed == RefuelField.VOLUME })
+            }
+            Labelled(if (computed == RefuelField.VOLUME) "Litry (policzone)" else "Ilość paliwa") { Number(state, RefuelField.VOLUME, "Litry", "l", on, it) }
+        }
+        FieldNote(state.amountNote, warning = null, inset = 10.dp)
+        MileageRow(form.odometer, on::setOdometer, state.odometerNotice, mileage)
+        TankCard(state.volumeMl, state.tankMl, status = { Tick("Do pełna", form.full, on::setFull, strong = true) })
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextLine("Stacja", form.station, on::setStation, last = true)
+            Column(Modifier.padding(horizontal = 10.dp)) {
+                Suggestions(state.stations.filter { it != form.station }.take(3), form.station, on::setStation)
+                Tick("Pominięto poprzednie tankowanie", form.missedPrevious, on::setMissedPrevious)
+            }
+        }
     }
 }
 
@@ -59,12 +72,55 @@ interface RefuelInput {
     fun setMissedPrevious(missed: Boolean)
 }
 
+/** Odstęp między polami wpisu. */
+internal val FIELD_GAP = 13.dp
+
+/** Znak kategorii, a po prawej kwota. */
 @Composable
-private fun NumberField(state: RefuelUiState, field: RefuelField, label: String, on: RefuelInput, modifier: Modifier) {
+internal fun AmountRow(icon: @Composable () -> Unit, amount: @Composable (Modifier) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp, bottom = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        icon()
+        amount(Modifier.weight(1f))
+    }
+}
+
+/** Kwota całego wpisu, największa liczba formularza. */
+@Composable
+internal fun AmountLine(value: String, onChange: (String) -> Unit, modifier: Modifier, focus: FocusRequester, error: Boolean, label: String = "Kwota, zł", computed: String? = null) =
+    NumberLine(label, value, onChange, "zł", modifier, size = 50, minWidth = 200.dp, bigUnit = true, computed = computed, error = error, focus = focus)
+
+/** Przebieg, a pod nim ostrzeżenie, gdy wygląda na pomyłkę. */
+@Composable
+internal fun MileageRow(value: String, onChange: (String) -> Unit, notice: OdometerNotice?, focus: FocusRequester = remember { FocusRequester() }) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        NumberRow("Przebieg") {
+            NumberLine(
+                "Przebieg, km", value, onChange, "km", it, weight = FontWeight.Medium, keyboard = KeyboardType.Number,
+                error = notice?.suspicious == true, focus = focus,
+            )
+        }
+        FieldNote(hint = null, notice?.takeIf { it.suspicious }?.text, inset = 0.dp)
+    }
+}
+
+@Composable
+private fun RowScope.Labelled(label: String, field: @Composable (Modifier) -> Unit) {
+    Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+        field(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Number(
+    state: RefuelUiState, field: RefuelField, label: String, unit: String, on: RefuelInput, modifier: Modifier, focus: FocusRequester = remember { FocusRequester() },
+    big: Boolean = false, hint: String? = null, next: FocusRequester? = null,
+) {
     val text = state.form.text(field)
     val computed = state.computed?.takeIf { it.field == field }?.text
-    FieldBox(
-        if (computed != null) "$label (policzone)" else label, text, { on.set(field, it) }, modifier,
-        keyboard = KeyboardType.Decimal, computed = computed, error = text.isNotBlank() && state.form.value(field) == null,
+    val name = if (computed != null) "$label (policzone)" else label
+    val error = text.isNotBlank() && state.form.value(field) == null
+    if (big) AmountLine(text, { on.set(field, it) }, modifier, focus, error, name, computed) else NumberLine(
+        name, text, { on.set(field, it) }, unit, modifier, size = 34, minWidth = 92.dp, centered = true, computed = computed, hint = hint, error = error, focus = focus, next = next,
     )
 }

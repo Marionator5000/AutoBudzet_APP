@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui.entry
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +44,7 @@ import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
-import pl.autobudzet.app.ui.theme.Canister
+import pl.autobudzet.app.ui.theme.CategoryBand
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.MARGIN
@@ -87,10 +86,10 @@ fun PreviewScreen(state: PreviewUiState, onBack: () -> Unit, onShow: (Long) -> U
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 12.dp, bottom = 20.dp), Arrangement.spacedBy(14.dp),
             ) {
-                DayBar(preview, onShow)
+                DayBar(entry.date, entry.time, DayArrow("Starszy wpis", preview.older?.let { { onShow(it) } }), DayArrow("Nowszy wpis", preview.newer?.let { { onShow(it) } }))
                 Lead(preview)
                 preview.refuel?.let { RefuelFacts(entry as Refuel, it, preview.tankMl, onTank) }
-                preview.installment?.let { InstallmentFacts(entry as Expense, it) }
+                preview.installment?.let { InstallmentFacts(entry as Expense, it, preview.category) }
                 if (preview.groups.isNotEmpty()) ExpenseFacts(entry as Expense, preview.groups)
             }
         }
@@ -100,32 +99,12 @@ fun PreviewScreen(state: PreviewUiState, onBack: () -> Unit, onShow: (Long) -> U
     }
 }
 
-/** Dzień i godzina, a po bokach strzałki do sąsiednich wpisów. */
-@Composable
-private fun DayBar(preview: Preview, onShow: (Long) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(App.colors.card, AppShape), verticalAlignment = Alignment.CenterVertically) {
-        Arrow(AppIcons.Back, "Starszy wpis", preview.older, onShow)
-        val day = Dates.long(preview.entry.date) + preview.entry.time?.let { ", ${Dates.time(it)}" }.orEmpty()
-        Text(day, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Arrow(AppIcons.Forward, "Nowszy wpis", preview.newer, onShow)
-    }
-}
-
-@Composable
-private fun Arrow(icon: ImageVector, label: String, id: Long?, onShow: (Long) -> Unit) {
-    val colors = IconButtonDefaults.iconButtonColors(contentColor = App.colors.ink, disabledContentColor = App.colors.bar)
-    IconButton({ id?.let(onShow) }, enabled = id != null, colors = colors) { Icon(icon, label, Modifier.size(22.dp)) }
-}
-
-/** Kwota, a przy racie pod nią jej kategoria. */
+/** Znak kategorii i kwota. */
 @Composable
 private fun Lead(preview: Preview) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         CategoryIcon(preview.row.categoryId, preview.row.mainId)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.End) {
-            BigNumber("${Numbers.money(preview.entry.amountGr)} zł", size = 50)
-            if (preview.installment != null) Text(preview.category, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp, textAlign = TextAlign.End)
-        }
+        Box(Modifier.weight(1f), Alignment.CenterEnd) { BigNumber("${Numbers.money(preview.entry.amountGr)} zł", size = 50) }
     }
 }
 
@@ -136,7 +115,7 @@ private fun RefuelFacts(refuel: Refuel, details: RefuelDetails, tankMl: Long?, o
         Cell("Ilość paliwa", Numbers.litres(refuel.volumeMl), "l", Modifier.weight(1f), size = 34, centered = true)
     }
     Mileage(refuel.odometerKm)
-    Tank(refuel, details.tankPercent, tankMl, onTank)
+    Tank(refuel, tankMl, onTank)
     Station(refuel)
     Column {
         Row(Modifier.fillMaxWidth()) {
@@ -169,45 +148,24 @@ private fun Station(refuel: Refuel) {
     }
 }
 
-/** Jaką część baku zatankowano; bez pojemności baku zostają same litry i podpowiedź, gdzie ją podać. */
 @Composable
-private fun Tank(refuel: Refuel, percent: Int?, tankMl: Long?, onTank: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
-                Text("Zatankowano", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                val litres = Numbers.litres(refuel.volumeMl)
-                if (percent != null && tankMl != null) {
-                    BigNumber("$percent%", size = 50)
-                    Text("$litres l z ${Numbers.price(tankMl).removeSuffix(",00")} l baku", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
-                } else {
-                    BigNumber("$litres l", size = 40)
-                }
-                val color = if (refuel.full) CategoryLook.of(BuiltInCategories.INSURANCE).ink else App.colors.secondary
-                Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-                    Icon(if (refuel.full) AppIcons.Check else AppIcons.Minus, contentDescription = null, Modifier.size(20.dp), color)
-                    Text(if (refuel.full) "Do pełna" else "Nie do pełna", color = color, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Canister(percent?.let { it / 100f } ?: 0f)
+private fun Tank(refuel: Refuel, tankMl: Long?, onTank: () -> Unit) = TankCard(
+    refuel.volumeMl, tankMl?.takeIf { it > 0 },
+    status = {
+        val color = if (refuel.full) CategoryLook.of(BuiltInCategories.INSURANCE).ink else App.colors.secondary
+        Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+            Icon(if (refuel.full) AppIcons.Check else AppIcons.Minus, contentDescription = null, Modifier.size(20.dp), color)
+            Text(if (refuel.full) "Do pełna" else "Nie do pełna", color = color, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         }
-        if (percent == null) {
-            Text("Podaj pojemność baku, a pokażę, jaką jego część zatankowano.", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
-            PillButton("Uzupełnij dane auta", onTank, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
-        }
-    }
-}
+    },
+) { PillButton("Uzupełnij dane auta", onTank, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp) }
 
 @Composable
 private fun ExpenseFacts(expense: Expense, groups: List<ItemGroup>) {
     Column {
-        expense.odometerKm?.let { Mileage(it) }
-        groups.forEach { group ->
-            Text(
-                group.title, Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp), color = App.colors.ink, fontSize = 24.sp, lineHeight = 30.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            HorizontalDivider(color = App.colors.line)
+        expense.odometerKm?.let { Fact("Przebieg", Numbers.km(it), "km") }
+        groups.forEachIndexed { i, group ->
+            CategoryBand(group.title, CategoryLook.of(group.mainId), Modifier.padding(top = if (i == 0 && expense.odometerKm == null) 0.dp else 14.dp, bottom = 4.dp))
             // Przy jednej pozycji jej nazwa i kwota są już na górze
             if (expense.items.size > 1) group.lines.forEach { Fact(it.name, Numbers.money(it.amountGr), note = it.note) } else group.lines.single().note?.let { Fact(it, "") }
         }
@@ -215,8 +173,12 @@ private fun ExpenseFacts(expense: Expense, groups: List<ItemGroup>) {
 }
 
 @Composable
-private fun InstallmentFacts(entry: Expense, details: InstallmentDetails) {
+private fun InstallmentFacts(entry: Expense, details: InstallmentDetails, category: String) {
     val (credit, interest) = details
+    Column {
+        entry.odometerKm?.let { Fact("Przebieg", Numbers.km(it), "km") }
+        CategoryBand(category, CategoryLook.of(BuiltInCategories.PURCHASE), Modifier.padding(top = if (entry.odometerKm == null) 0.dp else 14.dp))
+    }
     if (credit != null && interest != null) {
         Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
             Text("Z czego się składa", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -227,7 +189,6 @@ private fun InstallmentFacts(entry: Expense, details: InstallmentDetails) {
     }
     Column {
         details.leftGr?.let { Fact(if (entry.isEarly) "Po tej wpłacie zostało" else "Po tej racie zostało", Numbers.money(it), "zł") }
-        entry.odometerKm?.let { Fact("Przebieg", Numbers.km(it), "km") }
         details.km?.let { Fact(details.kmSince?.let { day -> "Od raty z ${Dates.full(day)}" } ?: "Od poprzedniej raty", Numbers.km(it), "km") }
     }
     if (entry.isPayOff) FieldNote(PAID_OFF_NOTE, warning = null)

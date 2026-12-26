@@ -41,8 +41,12 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 33 | Po poprawieniu liczby rat historia nadal pokazuje starą | Historia pokazuje obecną liczbę. „Zmień raty” pyta, czy to poprawiona pomyłka (odsetki w dodanych ratach liczą się od nowa), czy zmiana z banku (zostają) | od razu | ✅ 0.026 |
 | 34 | Zapisany wpis bez aparatu i bez uwagi, że przebieg jest sprzed iluś kilometrów | Uwagi pojawiają się dopiero po zmianie przebiegu albo daty | od razu | ✅ 0.026 |
 | 35 | Dotknięcie wpisu w historii ma pokazać podgląd, edycję i usuwanie, a podgląd ma wyglądać inaczej niż dodawanie, z kanistrem pokazującym, ile było paliwa | Makiety 19–22, poprawione własnoręcznie: dotknięcie wpisu otwiera od razu podgląd z koszem i ołówkiem, bez przycisków w historii i na dole. Kanister pokazuje, jaką część baku zatankowano (litry przez pojemność baku z „Danych auta”) | 7 | ✅ 0.027 |
-| 36 | Wygoda na co dzień: klawiatura od razu, ostatnie kategorie, „Dodaj podobny”, lupa, skróty z ikony | Makiety zatwierdzone; czeka, aż wygląd będzie ustalony | 7 | ⬜ po ustaleniu wyglądu |
+| 36 | Wygoda na co dzień: klawiatura od razu, ostatnie kategorie, „Dodaj podobny”, lupa, skróty z ikony | Klawiatura od razu i ostatnia cena są w 0.028. Zostały ostatnie kategorie, lupa i skróty; „Dodaj podobny” wypadł z makiet | 7 | 🔨 reszta po ustaleniu wyglądu |
 | 37 | Dotknięcie podsumowania miesiąca albo roku w historii ma pokazać statystyki z tego okresu | Także nagłówek z bieżącym miesiącem i „cały rok”. Statystyki doliczają wtedy raty i zakup, żeby suma była taka sama jak w historii | od razu | ✅ 0.027 |
+| 38 | Formularze tankowania i wydatku mają wyglądać tak jak podgląd; aparat na dole pośrodku, więcej miejsca na stację | Makiety 7, 8 i 9: kwota u góry, liczby na kreskach, pasek daty ze strzałkami, kategoria na kolorowym pasku, kursor od razu w kwocie, ostatnia cena na szaro. Bez podpowiedzi „Ostatnio … km” i bez spalania; zostaje ostrzeżenie o podejrzanym przebiegu | 7 | ✅ 0.028 |
+| 39 | Data i godzina w drugiej linijce wszędzie tak samo jak na ekranie 20 | Jeden pasek w podglądach i formularzach. W formularzu strzałki zmieniają dzień, a dotknięcie otwiera kalendarz i godzinę | 7 | ✅ 0.028 |
+| 40 | W tytule wydatku nazwa podkategorii zamiast „Wydatek” | Bez podkategorii jest w nim kategoria główna, a przy kilku pozycjach to samo, co potem w historii | 7 | ✅ 0.028 |
+| 41 | Bez napisów „opcjonalnie” na wszystkich ekranach | Pola nadal można zostawić puste | 7 | ✅ 0.028 |
 
 ## Uwaga 10: kategorie
 

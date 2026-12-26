@@ -65,7 +65,8 @@ fun AppTheme(content: @Composable () -> Unit) {
         colorScheme = lightColorScheme(
             primary = colors.accent, onPrimary = Color.White, background = colors.background, onBackground = colors.ink,
             surface = colors.background, onSurface = colors.ink, onSurfaceVariant = colors.secondary,
-            surfaceContainerHigh = colors.background, outline = colors.secondary, outlineVariant = colors.line,
+            // Bez tego okno zegara byłoby różowe
+            surfaceTint = colors.background, surfaceContainerHigh = colors.background, outline = colors.secondary, outlineVariant = colors.line,
         ),
         typography = Typography().run {
             fun TextStyle.inter() = copy(fontFamily = Inter, letterSpacing = 0.sp)

@@ -128,7 +128,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Zapisz")
         type("Kwota, zł", "380")
         tap("Dodaj pozycję")
-        waitFor("Razem, zł")
+        waitForIcon("Razem, zł")
         type("Co to było?", "wymiana opon")
         waitFor("Pasuje do")
         tap("Wymiana sezonowa")
@@ -274,12 +274,12 @@ class AppFlowTest : FlowTest() {
         waitGone("Wpis usunięty")
     }
 
-    @Test fun `przebieg, data, godzina i kwota są w każdym formularzu w tym samym miejscu`() {
+    @Test fun `data i kwota są w każdym formularzu w tym samym miejscu`() {
         setUpCar()
         add("Tankowanie")
         waitFor("Do pełna")
         assertEquals("tytuł mówi, co się dodaje", 1, rule.countText("Tankowanie"))
-        fun tops() = listOf("Przebieg, km", "Data", "Godzina", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
+        fun tops() = listOf("Data", "Kwota, zł").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.topLeft }
         val refuel = tops()
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitForPlus()
@@ -287,7 +287,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Zmień")
         rule.photo("wydatek")
         assertEquals(refuel, tops())
-        assertEquals(1, rule.countText("Wydatek"))
+        assertEquals("tytuł mówi, za co się płaci", 1, rule.countText("Myjnia"))
     }
 
     private fun odometer(km: String): List<ScannedLine> {

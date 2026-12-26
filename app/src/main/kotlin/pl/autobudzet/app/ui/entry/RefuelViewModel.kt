@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.core.Car
-import pl.autobudzet.core.Consumption
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Receipt
@@ -24,6 +23,7 @@ import pl.autobudzet.core.RefuelField.AMOUNT
 import pl.autobudzet.core.RefuelField.PRICE
 import pl.autobudzet.core.RefuelField.VOLUME
 import pl.autobudzet.core.RefuelValues
+import pl.autobudzet.core.entryOrder
 
 /** Tylko to, co wpisał użytkownik. Wartość policzona przez aplikację nigdy tu nie trafia. */
 @Serializable
@@ -70,12 +70,14 @@ data class Computed(val field: RefuelField, val text: String)
 data class RefuelUiState(
     val form: RefuelForm,
     val ready: Boolean = false,
-    val isNew: Boolean = true,
     val changed: Boolean = false,
-    val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
-    val consumption: String = "–",
     val computed: Computed? = null,
+    /** Cena z ostatniego tankowania, na szaro w pustym polu nowego wpisu. */
+    val lastPrice: String? = null,
+    /** Zatankowane litry, wpisane albo policzone. */
+    val volumeMl: Long? = null,
+    val tankMl: Long? = null,
     /** Gdy kwota z paragonu nie jest iloczynem ceny i litrów. */
     val amountNote: String? = null,
     /** Czego brakuje do zapisania; null, gdy można zapisać. */
@@ -112,8 +114,8 @@ class RefuelViewModel(
     override fun setDate(date: LocalDate) =
         edit { it.copy(date = date.toString(), time = EntryTime.after(date, now().toLocalDate(), it.time, it.suggestedTime)) }
 
-    /** Usunięta godzina ma nie wracać po zmianie daty, więc znika też podpowiedź. */
-    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty(), suggestedTime = if (time == null) "" else it.suggestedTime) }
+    /** Wybrana godzina ma zostać po zmianie daty, a usunięta nie wracać, więc podpowiedź już się nie liczy. */
+    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty(), suggestedTime = "") }
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
@@ -151,19 +153,17 @@ class RefuelViewModel(
         val km = OdometerInput.parse(form.odometer)
         // Zapisany wpis pokazuje się bez podpowiedzi, dopóki nikt go nie poprawia
         val kept = entryId != null && isAsBefore(form) { it.odometer to it.date }
-        val draft = form.toRefuel(entryId ?: DRAFT_ID, car)
-        val consumption = draft?.let { refuel ->
-            Consumption.segments(entries.filter { it.id != entryId } + refuel, refuel.fuel).find { it.endEntryId == refuel.id }
-        }
+        val values = form.completed()
+        val last = if (entryId == null) entries.filterIsInstance<Refuel>().filter { it.fuel == car.fuel && it.date <= date }.maxWithOrNull(entryOrder) else null
         return RefuelUiState(
             form = form,
             ready = true,
-            isNew = entryId == null,
             changed = isChanged(form),
-            odometerHint = if (kept) null else OdometerInput.hint(km, date, entryId, entries, car),
-            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { entryId == null || it.suspicious },
-            consumption = consumption?.let { Numbers.consumption(it.mlPer100Km) } ?: "–",
-            computed = form.completed().run { computed?.let { Computed(it, text(it)) } },
+            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { it.suspicious },
+            lastPrice = last?.let { exact(it.priceMilli) },
+            volumeMl = values.volumeMl?.takeIf { it > 0 },
+            tankMl = car.tankMl?.takeIf { it > 0 },
+            computed = values.run { computed?.let { Computed(it, text(it)) } },
             amountNote = if (entryId != null && !isChanged(form)) null else amountNote(form),
             problem = problem(form),
             stations = stations,
@@ -172,14 +172,14 @@ class RefuelViewModel(
         )
     }
 
+    /** W kolejności pól na ekranie. */
     private fun problem(form: RefuelForm): String? {
-        OdometerInput.problem(form.odometer)?.let { return it }
         val typed = RefuelField.entries.filter { form.text(it).isNotBlank() }
         typed.find { form.value(it) == null }?.let { return "Popraw liczbę w polu „${it.label}”" }
         if (typed.size < 2) return "Wpisz dwie wartości: cenę, kwotę albo litry"
         val (price, amount, volume) = form.completed()
         if (listOf(price, amount, volume).any { it == null || it == 0L }) return "Cena, kwota i litry muszą być większe od zera"
-        return null
+        return OdometerInput.problem(form.odometer)
     }
 
     private fun amountNote(form: RefuelForm): String? {
@@ -221,5 +221,5 @@ val RefuelField.label: String
     get() = when (this) {
         PRICE -> "Cena za litr"
         AMOUNT -> "Kwota"
-        VOLUME -> "Litry"
+        VOLUME -> "Ilość paliwa"
     }

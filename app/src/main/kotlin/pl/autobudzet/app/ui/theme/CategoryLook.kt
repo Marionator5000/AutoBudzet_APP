@@ -1,17 +1,27 @@
 package pl.autobudzet.app.ui.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 
@@ -31,6 +41,19 @@ data class CategoryLook(val back: Color, val ink: Color) {
         )
 
         fun of(mainId: Long?): CategoryLook = byMain[mainId] ?: other
+    }
+}
+
+/** Nazwa kategorii głównej na pasku w jej kolorze; z [onChange] jest też „Zmień”. Pusty [name] zostawia samo „Zmień”. */
+@Composable
+fun CategoryBand(name: String, look: CategoryLook, modifier: Modifier = Modifier, onChange: (() -> Unit)? = null) {
+    Row(
+        modifier.fillMaxWidth().clip(AppShape).background(look.back).then(if (onChange != null) Modifier.clickable(onClickLabel = "Zmień kategorię", onClick = onChange) else Modifier)
+            .heightIn(min = if (onChange != null) 48.dp else 46.dp).padding(horizontal = CARD_PADDING, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f), color = look.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+        if (onChange != null) Text("Zmień", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

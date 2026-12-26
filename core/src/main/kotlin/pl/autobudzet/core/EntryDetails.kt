@@ -4,11 +4,11 @@ import java.time.LocalDate
 
 /**
  * Tankowanie w podglądzie. [km] to odległość od poprzedniego tankowania, a [mlPer100Km] i [grPerKm] dotyczą całego odcinka od pełnego baku do pełnego.
- * Puste, gdy nie ma z czego policzyć. [tankPercent] mówi, jaką część baku zatankowano.
+ * Puste, gdy nie ma z czego policzyć.
  */
-data class RefuelDetails(val km: Int?, val mlPer100Km: Long?, val grPerKm: Long?, val tankPercent: Int?)
+data class RefuelDetails(val km: Int?, val mlPer100Km: Long?, val grPerKm: Long?)
 
-fun Refuel.details(entries: List<Entry>, tankMl: Long?): RefuelDetails {
+fun Refuel.details(entries: List<Entry>): RefuelDetails {
     val refuels = entries.filterIsInstance<Refuel>().filter { it.fuel == fuel }.sortedWith(entryOrder)
     val at = refuels.indexOfFirst { it.id == id }
     val driven = refuels.getOrNull(at - 1)?.let { odometerKm - it.odometerKm }?.takeIf { it > 0 && !missedPrevious }
@@ -17,8 +17,11 @@ fun Refuel.details(entries: List<Entry>, tankMl: Long?): RefuelDetails {
         val start = (at - 1 downTo 0).first { i -> refuels[i].full }
         (refuels.subList(start + 1, at + 1).sumOf { refuel -> refuel.amountGr } + it.km / 2) / it.km
     }
-    return RefuelDetails(driven, segment?.mlPer100Km, grPerKm, tankMl?.takeIf { it > 0 }?.let { ((volumeMl * 100 + it / 2) / it).toInt() })
+    return RefuelDetails(driven, segment?.mlPer100Km, grPerKm)
 }
+
+/** Jaką częścią baku jest [volumeMl]. */
+fun tankPercent(volumeMl: Long, tankMl: Long): Int = ((volumeMl * 100 + tankMl / 2) / tankMl).toInt()
 
 /**
  * Rata w podglądzie. [creditGr] i [interestGr] są puste, gdy raty nie podzielono, [leftGr], gdy nie znamy kwoty kredytu. [km] liczy się od ostatniej
@@ -41,13 +44,13 @@ fun Expense.installmentDetails(entries: List<Entry>, loan: Loan?): InstallmentDe
 /** [note] to opis obok nazwy podkategorii. */
 data class ItemLine(val name: String, val note: String?, val amountGr: Long)
 
-/** Pozycje wydatku z jednej kategorii głównej. */
-data class ItemGroup(val title: String, val lines: List<ItemLine>)
+/** Pozycje wydatku z jednej kategorii głównej [mainId]. */
+data class ItemGroup(val title: String, val lines: List<ItemLine>, val mainId: Long?)
 
 fun Expense.groups(categories: List<Category>): List<ItemGroup> {
     val byId = categories.associateBy { it.id }
     return items.groupBy { item -> byId[item.categoryId]?.let { it.parentId ?: it.id } }.map { (main, items) ->
-        ItemGroup(byId[main]?.name ?: "Wydatek", items.map { line(it, byId[it.categoryId]) })
+        ItemGroup(byId[main]?.name ?: "Wydatek", items.map { line(it, byId[it.categoryId]) }, main)
     }
 }
 

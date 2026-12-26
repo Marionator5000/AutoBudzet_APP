@@ -72,11 +72,27 @@ class ExpenseViewModelTest : FormTest() {
         assertEquals("Parkingi i opłaty drogowe" to "Bilet na most", suggestion.category.name to suggestion.description)
     }
 
-    @Test fun `przy serwisie przypomina o przebiegu`() {
+    @Test fun `tytuł to podkategoria, a przy kilku pozycjach to samo, co potem w historii`() {
+        assertEquals("Wydatek", model().now().title)
         val model = model(category = BuiltInCategories.OIL)
-        assertEquals("Ostatnio 83 790 km. Przy serwisie warto wpisać przebieg", model.now().odometerHint)
+        assertEquals("Wymiana oleju", model.now().title)
+        model.setCategory(BuiltInCategories.SERVICE)
+        model.setText("Klocki")
+        assertEquals("opis nie zmienia tytułu przy każdej literze", "Serwis i naprawy", model.now().title)
+        model.addItem()
+        assertEquals("Klocki", model.now().title)
+        model.setCategory(5003L)
+        assertEquals("Klocki i wymiana sezonowa", model.now().title)
+        assertEquals("Parking", model(id = 4).now().title)
+    }
+
+    @Test fun `zwykły przebieg jest bez uwag, podejrzany ostrzega`() {
+        val model = model(category = BuiltInCategories.OIL)
+        assertEquals(null, model.now().odometerNotice)
         model.setOdometer("84000")
-        assertEquals("Ostatnio 83 790 km, przejechane 210 km", model.now().odometerHint)
+        assertEquals(null, model.now().odometerNotice)
+        model.setOdometer("8400")
+        assertEquals(true, model.now().odometerNotice?.suspicious)
     }
 
     @Test fun `jedna faktura, dwie kategorie`() {

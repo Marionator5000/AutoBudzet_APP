@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import pl.autobudzet.app.ui.scan.Scan
@@ -28,6 +29,9 @@ fun EntryScreen(
     var scan by remember { mutableStateOf<Scan?>(null) }
     // Zostaje także wtedy, gdy formularz ustępuje miejsca liście kategorii
     val scroll = rememberScrollState()
+    // Nowy wpis zaczyna się od kwoty, z klawiaturą; tylko raz, a nie po powrocie z aparatu albo listy kategorii
+    val amount = remember { FocusRequester() }
+    var started by rememberSaveable { mutableStateOf(onDelete != null) }
     val unsaved by model.unsaved.collectAsStateWithLifecycle()
 
     @Composable
@@ -35,7 +39,12 @@ fun EntryScreen(
         LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
         FormScaffold(title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { ready && onDelete == null }, scroll) {
-            if (ready) fields()
+            if (!ready) return@FormScaffold
+            fields()
+            LaunchedEffect(Unit) {
+                if (!started) amount.requestFocus()
+                started = true
+            }
         }
     }
 
@@ -50,7 +59,7 @@ fun EntryScreen(
                     val receipts = ReceiptReader(today, state.stations)
                     scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start) { RefuelFields(state, today, model) }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start) { RefuelFields(state, today, model, amount) }
             }
         }
         is ExpenseViewModel -> {
@@ -68,7 +77,7 @@ fun EntryScreen(
                 val start = {
                     scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null })
                 }
-                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: kind.label) { ExpenseFields(state, today, model) { picking = true } }
+                form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, state.installment ?: state.title) { ExpenseFields(state, today, model, amount) { picking = true } }
             }
         }
     }

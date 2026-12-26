@@ -2,6 +2,17 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.028
+
+- Nowe formularze tankowania i wydatku według Twoich makiet, w tym samym stylu co podgląd: kwota jest największa i u góry, a liczby wpisuje się na kreskach zamiast w ramkach.
+- Przy nowym wpisie kursor jest od razu w kwocie. „Dalej” na klawiaturze prowadzi do następnego pola i omija litry, gdy policzyły się same. W cenie za litr widać na szaro cenę z ostatniego tankowania.
+- Datę zmienisz strzałkami o dzień, a po jej dotknięciu wybierzesz ją z kalendarza. Stamtąd przyciskiem „Godzina” przejdziesz do zegara.
+- Kanister wypełnia się już przy wpisywaniu, a stacja ma duże pole na całą szerokość. Aparat jest na dole pośrodku.
+- W tytule wydatku jest podkategoria, na przykład „Parking”, a jej kategoria główna jest na kolorowym pasku. Taki sam pasek jest w podglądzie wydatku i raty.
+- Pod przebiegiem nie ma już podpowiedzi. Ostrzeżenie pojawia się tylko, gdy liczba wygląda na pomyłkę.
+- Zniknęły napisy „opcjonalnie”. Te pola nadal można zostawić puste.
+- Poprawka: w kalendarzu „Usuń datę” i „Anuluj” nakładały się na siebie.
+
 ## 0.027
 
 - Dotknięcie wpisu w historii otwiera podgląd zamiast formularza. U góry są kosz i ołówek, a strzałkami przejdziesz do sąsiednich wpisów.

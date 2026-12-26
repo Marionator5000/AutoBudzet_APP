@@ -21,6 +21,7 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.Frequent
+import pl.autobudzet.core.History
 import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
@@ -86,10 +87,13 @@ data class ExpenseUiState(
     val form: ExpenseForm,
     val ready: Boolean = false,
     val changed: Boolean = false,
+    /** Podkategoria, a przy kilku pozycjach ich nazwy, tak jak potem w historii; [installment] ma pierwszeństwo. */
+    val title: String = "",
     val categories: List<Category> = emptyList(),
     val suggester: CategorySuggester = CategorySuggester(emptyList(), emptyList()),
     /** Propozycje do otwartej pozycji, dopóki nie ma ona kategorii. */
     val suggestions: List<Suggestion> = emptyList(),
+    /** Tylko przy racie obecnego planu. */
     val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
     val lastKm: Int? = null,
@@ -163,17 +167,15 @@ class ExpenseViewModel(
         if (form == null) return@combine ExpenseUiState(ExpenseForm(now().toLocalDate().toString()))
         val km = OdometerInput.parse(form.odometer)
         val date = LocalDate.parse(form.date)
-        val service = form.items.any { item -> item.categoryId?.let { mainId(it, data.categories) } == BuiltInCategories.SERVICE }
         // Zapisany wpis pokazuje się bez podpowiedzi, dopóki nikt go nie poprawia
         val kept = entryId != null && isAsBefore(form) { it.odometer to it.date }
-        val hint = OdometerInput.hint(km, date, entryId, entries, car)
         val open = form.items[form.open]
         val stored = entries.find { it.id == entryId } as? Expense
         ExpenseUiState(
-            form = form, ready = true, changed = isChanged(form), categories = data.categories, suggester = data.suggester,
+            form = form, ready = true, changed = isChanged(form), title = title(form, data.categories), categories = data.categories, suggester = data.suggester,
             suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
-            odometerHint = if (kept) null else if (service && form.odometer.isBlank()) listOfNotNull(hint, "Przy serwisie warto wpisać przebieg").joinToString(". ") else hint,
-            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { entryId == null || it.suspicious },
+            odometerHint = if (kept) null else OdometerInput.hint(km, date, entryId, entries, car),
+            odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { it.suspicious },
             lastKm = OdometerInput.last(date, entryId, entries, car),
             total = Numbers.money(form.items.sumOf { it.amountGr ?: 0 }), problem = problem(form, data.categories), save = saving,
             installment = stored?.let { data.loan?.withCurrentCount(entries)?.get(it.id) ?: it }?.installment(), early = stored?.isEarly == true,
@@ -202,8 +204,8 @@ class ExpenseViewModel(
     override fun setDate(date: LocalDate) =
         edit { it.copy(date = date.toString(), time = EntryTime.after(date, now().toLocalDate(), it.time, it.suggestedTime)) }
 
-    /** Usunięta godzina ma nie wracać po zmianie daty, więc znika też podpowiedź. */
-    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty(), suggestedTime = if (time == null) "" else it.suggestedTime) }
+    /** Wybrana godzina ma zostać po zmianie daty, a usunięta nie wracać, więc podpowiedź już się nie liczy. */
+    override fun setTime(time: LocalTime?) = edit { it.copy(time = time?.toString().orEmpty(), suggestedTime = "") }
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
@@ -323,6 +325,13 @@ class ExpenseViewModel(
         val zero = items.none { item -> item.categoryId?.let { mainId(it, categories) } == BuiltInCategories.SERVICE } && items.sumOf { it.amountGr ?: 0 } == 0L
         return fromItems ?: "Kwota musi być większa od zera".takeIf { zero } ?: OdometerInput.problem(form.odometer, required = false)
     }
+}
+
+private fun title(form: ExpenseForm, categories: List<Category>): String {
+    val placed = form.items.filter { it.categoryId != null }
+    if (form.single) return categories.find { it.id == placed.firstOrNull()?.categoryId }?.name ?: EntryKind.EXPENSE.label
+    val items = placed.map { ExpenseItem(it.categoryId!!, it.amountGr ?: 0, it.description) }
+    return History.title(Expense(0, 0, LocalDate.parse(form.date), null, items), categories.associateBy { it.id })
 }
 
 /** Nazwa zwiniętej pozycji: podkategoria, a bez niej opis. */
