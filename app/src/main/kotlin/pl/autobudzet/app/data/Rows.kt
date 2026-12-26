@@ -9,6 +9,7 @@ import androidx.room.Relation
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import pl.autobudzet.core.BankBalance
 import pl.autobudzet.core.Bought
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
@@ -120,6 +121,8 @@ data class LoanRow(
     /** RRRR-MM-DD */
     val creditFrom: String? = null,
     val rateNano: Long? = null,
+    /** Kwoty z banku: numer raty, ile zostało i ile do niej wpłacono, na przykład „12:5011990:1494000”, oddzielone średnikami. */
+    val bank: String? = null,
 )
 
 data class EntryWithItems(
@@ -150,10 +153,13 @@ fun ReminderRow.toReminder() =
 fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
 
 fun LoanRow.toLoan() = Loan(
-    carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano) },
+    carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano, balances(bank)) },
 )
 
-fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano)
+private fun balances(text: String?): List<BankBalance> =
+    text?.split(';').orEmpty().map { it.split(':') }.map { (number, left, paid) -> BankBalance(number.toInt(), left.toLong(), paid.toLong()) }
+
+fun Loan.toRow() = LoanRow(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano, credit?.bank?.takeIf { it.isNotEmpty() }?.joinToString(";") { "${it.number}:${it.leftGr}:${it.paidGr}" })
 
 fun EntryWithItems.toEntry(): Entry = with(entry) {
     val day = LocalDate.parse(date)

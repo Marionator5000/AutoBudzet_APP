@@ -16,6 +16,7 @@ import pl.autobudzet.core.Purchase
 import pl.autobudzet.core.Repaid
 import pl.autobudzet.core.ScheduleRow
 import pl.autobudzet.core.forecast
+import pl.autobudzet.core.lastBalance
 import pl.autobudzet.core.plural
 import pl.autobudzet.core.purchase
 import pl.autobudzet.core.repaid
@@ -29,6 +30,8 @@ data class PurchaseUiState(
     /** Co będzie dalej; puste razem z [repaid]. */
     val forecast: Forecast? = null,
     val schedule: List<ScheduleRow> = emptyList(),
+    /** Po ostatniej racie zostało tyle, ile podał bank. */
+    val confirmed: Boolean = false,
 ) {
     /** Ile rat naprawdę zostało, gdy nadpłata skróciła kredyt; inaczej puste. */
     val sooner: Int? get() = loan?.let { forecast?.installments?.takeIf { left -> left < it.count - it.added } }
@@ -41,7 +44,7 @@ class PurchaseViewModel(private val repository: EntryRepository) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<PurchaseUiState?> = combine(repository.current, repository.categories, repository.loan) { current, categories, loan ->
         val (car, entries) = current ?: return@combine null
-        PurchaseUiState(purchase(entries, categories), loan, car.bought, loan?.repaid(entries), car.former?.repaying == false, loan?.forecast(entries), loan?.schedule(entries).orEmpty())
+        PurchaseUiState(purchase(entries, categories), loan, car.bought, loan?.repaid(entries), car.former?.repaying == false, loan?.forecast(entries), loan?.schedule(entries).orEmpty(), loan?.lastBalance(entries) != null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun finish() {

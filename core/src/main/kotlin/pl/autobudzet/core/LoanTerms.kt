@@ -43,6 +43,10 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
     /** Niższa rata zapowiedziana przez nadpłatę. Zaczyna obowiązywać, gdy pojawi się pierwsza taka, bo nadpłatę można wpisać po czasie. */
     private var loweredGr: Long? = null
     private var paidSince = false
+
+    /** Nadpłata skróciła kredyt, więc rat jest mniej, niż mówi [count]. */
+    private var shortened = false
+    private var confirmed = false
     private val expectedGr: Long get() = loweredGr ?: planGr
     var rateNano: Long = fixed ?: 0
         private set
@@ -85,6 +89,8 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
         return when {
             isClosing(leftGr, number, amount, interest) -> leftGr to amount - leftGr
             amount - interest >= leftGr -> leftGr to interest
+            // Co bank policzył inaczej niż aplikacja, trafia do ostatniej raty
+            confirmed && number == last && leftGr + interest <= amount * 3 / 2 -> leftGr to interest
             else -> amount - interest to interest
         }
     }
@@ -122,6 +128,14 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
         shorten(leftGr)
     }
 
+    /** Bank potwierdził, że zostało [leftGr]. Oprocentowanie zostaje, a różnicę wyrówna ostatnia rata; po nadpłacie, która skróciła kredyt, zmienia się też liczba rat. */
+    fun confirmed(leftGr: Long) {
+        confirmed = true
+        if (fixed != null || leftGr <= 0 || !shortened) return
+        last = count
+        shorten(leftGr)
+    }
+
     /** Czy [count] takich rat spłaci dług przy obecnym oprocentowaniu. */
     private fun isEnough(leftGr: Long, amountGr: Long, count: Int): Boolean {
         var left = leftGr
@@ -138,6 +152,7 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
             left -= expectedGr - (left * rateNano + NANO / 2) / NANO
         }
         last = number + needed
+        shortened = true
     }
 
     /** Kwota i liczba rat na przyszłość, jeśli są inne niż dotąd. */
@@ -158,6 +173,7 @@ internal class Terms(private val loan: Loan, payments: List<Expense>, isPlanned:
         rateNano(leftGr, amountGr, left)?.takeIf { it <= HIGHEST }?.let { rateNano = it }
         planGr = amountGr
         loweredGr = null
+        shortened = false
     }
 }
 
@@ -173,18 +189,7 @@ internal fun Loan.termsAfter(entries: List<Entry>): Terms {
     val payments = entries.filterIsInstance<Expense>().filter { it.date >= credit.from }.sortedWith(entryOrder)
     val numbers = matching(entries.filterIsInstance<Expense>(), 1..added, creating = false).entries.associate { (number, entry) -> entry to number }
     val terms = Terms(this, payments) { it in numbers }
-    var left = credit.amountGr
-    payments.forEach { entry ->
-        val after = entry.leftAfter(left)
-        val number = numbers[entry]
-        if (number != null) {
-            terms.interestGr(left, number, entry.installmentGr, entry.label?.second)
-            terms.paidOnce(after, entry.installmentGr)
-        } else if (after != left) {
-            terms.overpaid(after, entry)
-        }
-        left = after
-    }
+    val left = replay(terms, payments.map { numbers[it] to it }, activeBalances(entries).map { it.number }.toSet())
     terms.agree(left)
     return terms
 }
@@ -216,4 +221,21 @@ fun Loan.agreed(amountGr: Long, count: Int, entries: List<Entry>): Loan {
     val remaining = if (count < this.count) minOf(left, count - added) else left + count - this.count
     val next = rateNano(repaid(entries)!!.leftGr, amountGr, remaining)?.takeIf { it <= HIGHEST }
     return changed.copy(credit = credit.copy(rateNano = next ?: rate))
+}
+
+/** Przeprowadza [terms] przez [payments], podzielone już wpłaty z numerami rat, i mówi, ile po nich zostało. [bank] to raty, po których kwotę podał bank. */
+internal fun Loan.replay(terms: Terms, payments: List<Pair<Int?, Expense>>, bank: Set<Int>): Long {
+    var left = credit!!.amountGr
+    payments.forEach { (number, entry) ->
+        val after = entry.leftAfter(left)
+        if (number != null) {
+            terms.interestGr(left, number, entry.installmentGr, entry.label?.second)
+            terms.paidOnce(after, entry.installmentGr)
+            if (number in bank) terms.confirmed(after)
+        } else if (after != left) {
+            terms.overpaid(after, entry)
+        }
+        left = after
+    }
+    return left
 }

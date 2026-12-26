@@ -151,7 +151,7 @@ private fun Loan.lowered(old: Expense?, new: Expense?, entries: List<Entry>): Lo
     return if (amountGr == from) copy(amountGr = to) else this
 }
 
-private fun List<Entry>.replaced(by: List<Expense>): List<Entry> = by.associateBy { it.id }.let { changed -> map { changed[it.id] ?: it } }
+internal fun List<Entry>.replaced(by: List<Expense>): List<Entry> = by.associateBy { it.id }.let { changed -> map { changed[it.id] ?: it } }
 
 /** Wiersz harmonogramu. [number] jest puste przy nadpłacie i spłacie całości; [paid] pochodzi z historii. */
 data class ScheduleRow(val number: Int?, val title: String, val date: LocalDate, val creditGr: Long, val interestGr: Long, val leftGr: Long, val paid: Boolean)
@@ -208,11 +208,19 @@ fun Loan.changeInstallment(changed: Expense, lasting: Boolean, typedInterest: Bo
     val moved = listOf(edited) + if (lasting) following.map { it.withInstallment(amount) } else emptyList()
     val numbered = numbered(entries.replaced(moved.map { it.withInstallment(before) })).map { entry -> moved.find { it.id == entry.id }?.let { entry.withInstallment(amount) } ?: entry }
     val replaced = entries.replaced(moved).replaced(numbered)
-    val divided = if (keep) emptyList() else loan.due(dateOf(added), replaced, divide = Divide.ALL, after = if (typedInterest) changed.date else changed.date.minusDays(1)).divided
+    // Od późniejszych rat zależy, czy wcześniejsza zmiana była na stałe, więc liczą się od nowa także wcześniejsze. Zostają te z odsetkami wpisanymi ręcznie,
+    // a przy oprocentowaniu ze starszej wersji wszystkie
+    val byHand = if (credit?.rateNano != null) planned.values.map { it.id } else due(dateOf(added), entries, divide = Divide.ALL).divided.map { it.id }
+    val untouched = byHand.toSet().intersect(planned.headMap(number).values.map { it.id }.toSet()) + if (typedInterest) setOf(changed.id) else emptySet()
+    val corrected = if (lasting) (listOf(old) + following).fold(loan) { l, entry -> l.withPaid(planned.entries.first { it.value.id == entry.id }.key, amount - before) } else loan.withPaid(number, amount - before)
+    fun divided(plan: Loan) = if (keep) emptyList() else plan.due(dateOf(added), replaced, divide = Divide.ALL, keep = untouched, typed = changed.id.takeIf { typedInterest }).divided
+    // Po dużej poprawce kwoty z banku nie da się pogodzić z wpłatami
+    val now = corrected.withoutBroken(replaced.replaced(divided(corrected)))
+    val divided = divided(now)
     val after = replaced.replaced(divided)
     val stored = entries.associateBy { it.id }
     val different = after.filterIsInstance<Expense>().filter { it != stored[it.id] }
-    return InstallmentChange(loan, different.first { it.id == changed.id }, different.filter { it.id != changed.id }, following.size, later.isEmpty())
+    return InstallmentChange(now, different.first { it.id == changed.id }, different.filter { it.id != changed.id }, following.size, later.isEmpty())
 }
 
 /** Ta sama rata z inną kwotą: odsetki zostają, a zmienia się spłata kredytu. */

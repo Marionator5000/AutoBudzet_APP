@@ -57,10 +57,10 @@ import pl.autobudzet.core.Payment
 import pl.autobudzet.core.Repaid
 import pl.autobudzet.core.plural
 
-/** [onDetails] otwiera cenę, wkład i kredyt, a [onLoan] same raty. [onEarly] dostaje, czy to spłata całości. [onOpen] dostaje numer wpisu. */
+/** [onBank] otwiera to, ile zostało według banku, [onDetails] cenę, wkład i kredyt, a [onLoan] same raty. [onEarly] dostaje, czy to spłata całości. [onOpen] dostaje numer wpisu. */
 @Composable
 fun PurchaseScreen(
-    state: PurchaseUiState?, onBack: () -> Unit, onDetails: () -> Unit, onLoan: () -> Unit, onFinish: () -> Unit, onEarly: (payOff: Boolean) -> Unit, onSchedule: () -> Unit,
+    state: PurchaseUiState?, onBack: () -> Unit, onDetails: () -> Unit, onLoan: () -> Unit, onFinish: () -> Unit, onEarly: (payOff: Boolean) -> Unit, onSchedule: () -> Unit, onBank: () -> Unit,
     onAdd: () -> Unit, onOpen: (Long) -> Unit,
 ) {
     var finishing by rememberSaveable { mutableStateOf(false) }
@@ -74,7 +74,7 @@ fun PurchaseScreen(
             if (loan != null) {
                 NotificationsOff(Modifier.padding(top = 12.dp))
                 // Bez kwoty kredytu nie wiadomo, ile zostało, więc najpierw trzeba ją podać
-                LoanCard(state, loan, repaid, onLoan, { finishing = true }, if (repaid == null) { _ -> onDetails() } else onEarly, onSchedule)
+                LoanCard(state, loan, repaid, onLoan, { finishing = true }, if (repaid == null) { _ -> onDetails() } else onEarly, onSchedule, onBank)
                 if (repaid == null) {
                     Hint("Podaj cenę auta i kwotę kredytu, a aplikacja podzieli raty na kredyt i odsetki. Wtedy zapiszesz też nadpłatę.")
                     PillButton("Uzupełnij zakup", onDetails, Modifier.fillMaxWidth(), minHeight = 52.dp)
@@ -113,7 +113,7 @@ private fun ownShare(payment: Payment, bought: Bought?): String? = bought
 private fun Hint(text: String) = Text(text, Modifier.padding(vertical = 12.dp), color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp)
 
 @Composable
-private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChange: () -> Unit, onFinish: () -> Unit, onEarly: (Boolean) -> Unit, onSchedule: () -> Unit) {
+private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChange: () -> Unit, onFinish: () -> Unit, onEarly: (Boolean) -> Unit, onSchedule: () -> Unit, onBank: () -> Unit) {
     val stopped = state.stopped
     // Po nadpłacie kredyt może się skończyć przed ostatnią zaplanowaną ratą
     val next = loan.nextDate.takeIf { repaid?.leftGr != 0L && !stopped }
@@ -139,7 +139,7 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
             Box(Modifier.padding(vertical = 2.dp)) { SplitBar(repaid.creditGr, repaid.interestGr) }
             SplitRow("Spłacony kredyt", repaid.creditGr, creditColor)
             SplitRow("Zapłacone odsetki", repaid.interestGr, App.colors.accent)
-            if (repaid.leftGr > 0) Text("Do spłaty zostało ${Numbers.money(repaid.leftGr)} zł kredytu", Modifier.padding(top = 4.dp), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+            if (repaid.leftGr > 0) LeftRow(repaid.leftGr, state.confirmed, onBank.takeIf { !stopped && loan.added > 0 })
         }
         state.forecast?.unpaidGr?.takeIf { next != null && it > loan.amountGr / 10 }?.let {
             Text("Przy tej racie na koniec zostanie jeszcze ${Numbers.money(it)} zł. Popraw kwotę w „Zmień raty”.", color = App.colors.accentInk, fontSize = 15.sp, lineHeight = 20.sp)
@@ -165,6 +165,28 @@ private fun LoanCard(state: PurchaseUiState, loan: Loan, repaid: Repaid?, onChan
             PillButton("Zmień raty", onChange, Modifier.weight(1.2f), primary = false, minHeight = 48.dp)
             PillButton("Zakończ", onFinish, Modifier.weight(1f), primary = false, minHeight = 48.dp)
         }
+    }
+}
+
+/** Ile zostało do spłaty; z [onBank] można to poprawić według banku. [confirmed] znaczy, że tę kwotę już podał bank. */
+@Composable
+private fun LeftRow(leftGr: Long, confirmed: Boolean, onBank: (() -> Unit)?) {
+    Column(Modifier.padding(top = 2.dp)) {
+        HorizontalDivider(color = App.colors.line)
+        Row(
+            Modifier.fillMaxWidth().then(if (onBank != null) Modifier.clickable(onClickLabel = "Popraw według banku", onClick = onBank) else Modifier).heightIn(min = 56.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(if (confirmed) "Zostało według banku" else "Do spłaty zostało", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                Text("${Numbers.money(leftGr)} zł", color = App.colors.ink, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em, fontWeight = FontWeight.Medium)
+            }
+            if (onBank != null) {
+                Icon(AppIcons.Pen, contentDescription = null, Modifier.size(20.dp), App.colors.ink)
+                Text(if (confirmed) "Popraw" else "Według banku", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        HorizontalDivider(color = App.colors.line)
     }
 }
 

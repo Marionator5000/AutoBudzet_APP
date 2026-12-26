@@ -115,14 +115,14 @@ class PurchaseFlowTest : FlowTest() {
         val credit = Credit(6000000, YearMonth.from(today).minusMonths(12).atDay(1), rateNano(6000000, 124500, 60)!!)
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
         openPurchase()
-        waitFor("Do spłaty zostało 49 176,13 zł kredytu")
+        waitFor("49 176,13 zł")
         tap("Nadpłać")
         waitFor("Wpisz kwotę nadpłaty")
         type("Kwota nadpłaty, zł", "10000")
         waitFor("Krótszy kredyt")
         waitFor("Po nadpłacie zostanie 39 176,13 zł kredytu.")
         tap("Zapisz")
-        waitFor("Do spłaty zostało 39 176,13 zł kredytu")
+        waitFor("39 176,13 zł")
         assertEquals("Nadpłata kredytu", (entries().maxBy { it.id } as Expense).installment())
 
         tap("Harmonogram rat")

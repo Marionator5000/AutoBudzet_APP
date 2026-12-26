@@ -24,9 +24,10 @@ data class DueInstallments(val entries: List<Expense>, val added: Int, val divid
  * ta sama data albo ten sam miesiąc i kwota, bo zaległe raty mogły być wpisane ręcznie, a formularz mówi wtedy, ile ich pominie.
  * Z [after] podział zmienia się tylko w ratach późniejszych niż ten dzień. O ratach z [reviewed] zdecydował już właściciel, a późniejsze liczą się jak zwykle.
  * [corrected] znaczy, że liczba rat była pomylona: raty z historii dostają obecną razem z nowym podziałem.
+ * Podziału rat o numerach wpisów z [keep] nie zmienia, chyba że wymaga tego kwota z banku; odsetki w racie [typed] zostają także wtedy.
  * Po spłacie całego kredytu następne raty nie dochodzą, ale wrócą, gdyby nadpłata okazała się pomyłką.
  */
-fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, reviewed: Reviewed? = null, corrected: Boolean = false): DueInstallments {
+fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, divide: Divide = Divide.NONE, after: LocalDate? = null, reviewed: Reviewed? = null, corrected: Boolean = false, keep: Set<Long> = emptySet(), typed: Long? = null): DueInstallments {
     val numbers = (added + 1..count).takeWhile { dateOf(it) <= today }
     val recounted = if (corrected) recounted(entries).associateBy { it.id } else emptyMap()
     val expenses = entries.filterIsInstance<Expense>().map { recounted[it.id] ?: it }
@@ -34,9 +35,10 @@ fun Loan.due(today: LocalDate, entries: List<Entry>, creating: Boolean = false, 
     val paid = reviewed?.paid.orEmpty()
     val missing = numbers.filter { n -> n !in present && n !in reviewed?.known.orEmpty() && (n !in paid || paid[n] != null) && (creating || expenses.none { it.date == dateOf(n) && it.installmentGr == amountGr && !it.isEarly }) }
     val new = missing.associateWith { Expense(0, carId, dateOf(it), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, paid[it] ?: amountGr, "$it z $count"))) }
-    val settled = settle(expenses, new, if (corrected) Divide.ALL else divide, after, today, creating, reviewed)
+    val settled = settle(expenses, new, if (corrected) Divide.ALL else divide, after, today, creating, reviewed, keep, typed)
     val last = settled.firstSkipped?.let { it - 1 } ?: numbers.lastOrNull() ?: added
-    return DueInstallments(settled.new, maxOf(last, added), (recounted + settled.divided.associateBy { it.id }).values.toList())
+    val stored = entries.associateBy { it.id }
+    return DueInstallments(settled.new, maxOf(last, added), (recounted + settled.divided.associateBy { it.id }).values.filter { it != stored[it.id] })
 }
 
 private val NUMBER = Regex("""\d+ z \d+""")

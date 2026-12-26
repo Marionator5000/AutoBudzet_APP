@@ -46,7 +46,7 @@ class PurchaseScreenTest : FormTest() {
 
     private fun open(loan: Loan = this.loan, fontScale: Float = 1f, bought: Bought? = null) = rule.show(fontScale) {
         val entries = loan.copy(added = 0).due(today, emptyList()).entries + expense(90, LocalDate.of(2025, 12, 3), 2500000, 2002)
-        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan, bought, loan.repaid(entries), forecast = loan.forecast(entries)), {}, {}, {}, {}, {}, {}, {}, {})
+        PurchaseScreen(PurchaseUiState(purchase(entries, categories), loan, bought, loan.repaid(entries), forecast = loan.forecast(entries)), {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test fun `ekran jak na makiecie`() {
@@ -58,7 +58,7 @@ class PurchaseScreenTest : FormTest() {
 
     @Test fun `kredyt i odsetki jak na makiecie`() {
         open(divided, bought = bought)
-        listOf("39940,00 zł", "12 z 60 zapłaconych, następna 10.01.2027", "9 953,50 zł", "4 986,50 zł", "Do spłaty zostało 50 046,50 zł kredytu", "Nadpłać", "Spłać całość", "Harmonogram rat", "Zmień raty", "Zakończ")
+        listOf("39940,00 zł", "12 z 60 zapłaconych, następna 10.01.2027", "9 953,50 zł", "4 986,50 zł", "Do spłaty zostało", "50 046,50 zł", "Według banku", "Nadpłać", "Spłać całość", "Harmonogram rat", "Zmień raty", "Zakończ")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.onNodeWithText("3.12.2025, 29,4% ceny").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Zapłacono do tej pory").performScrollTo()
@@ -69,7 +69,7 @@ class PurchaseScreenTest : FormTest() {
         rule.show {
             val overpayment = expense(91, LocalDate.of(2026, 12, 20), 5004650, BuiltInCategories.INSTALLMENT)
             val entries = divided.copy(added = 0).due(today, emptyList()).entries + overpayment
-            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries)), {}, {}, {}, {}, {}, {}, {}, {})
+            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries)), {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
         rule.onNodeWithText("Raty spłacone").assertIsDisplayed()
         rule.onNodeWithText("Kredyt spłacony w całości, raty już nie dochodzą").assertIsDisplayed()
@@ -83,8 +83,8 @@ class PurchaseScreenTest : FormTest() {
         val wrong = divided.copy(amountGr = 123007)
         rule.show {
             Column {
-                Box(Modifier.weight(1f)) { PurchaseScreen(PurchaseUiState(purchase(shorter, categories), divided, bought, divided.repaid(shorter), forecast = divided.forecast(shorter)), {}, {}, {}, {}, {}, {}, {}, {}) }
-                Box(Modifier.weight(1f)) { PurchaseScreen(PurchaseUiState(purchase(history, categories), wrong, bought, wrong.repaid(history), forecast = wrong.forecast(history)), {}, {}, {}, {}, {}, {}, {}, {}) }
+                Box(Modifier.weight(1f)) { PurchaseScreen(PurchaseUiState(purchase(shorter, categories), divided, bought, divided.repaid(shorter), forecast = divided.forecast(shorter)), {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+                Box(Modifier.weight(1f)) { PurchaseScreen(PurchaseUiState(purchase(history, categories), wrong, bought, wrong.repaid(history), forecast = wrong.forecast(history)), {}, {}, {}, {}, {}, {}, {}, {}, {}) }
             }
         }
         rule.onNodeWithText("12 zapłaconych, zostało 37, następna 10.01.2027").assertExists()
@@ -94,9 +94,10 @@ class PurchaseScreenTest : FormTest() {
     @Test fun `raty dawnego auta są zatrzymane, a to, co spłacono, zostaje`() {
         rule.show {
             val entries = divided.copy(added = 0).due(today, emptyList()).entries
-            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries), stopped = true), {}, {}, {}, {}, {}, {}, {}, {})
+            PurchaseScreen(PurchaseUiState(purchase(entries, categories), divided, bought, divided.repaid(entries), stopped = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
-        listOf("Raty zatrzymane", "To dawne auto, więc nowe raty nie dochodzą", "Do spłaty zostało 50 046,50 zł kredytu", "Spłać całość").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Raty zatrzymane", "To dawne auto, więc nowe raty nie dochodzą", "Do spłaty zostało", "50 046,50 zł", "Spłać całość").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        assertEquals("nie ma już czego dopasowywać", 0, rule.countText("Według banku"))
         assertEquals("za dawne auto nikt nie płaci rat", 0, rule.countText("Nadpłać"))
     }
 

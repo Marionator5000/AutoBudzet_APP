@@ -86,7 +86,7 @@ fun PreviewScreen(state: PreviewUiState, onBack: () -> Unit, onShow: (Long) -> U
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 12.dp, bottom = 20.dp), Arrangement.spacedBy(14.dp),
             ) {
-                DayBar(entry.date, entry.time, DayArrow("Starszy wpis", preview.older?.let { { onShow(it) } }), DayArrow("Nowszy wpis", preview.newer?.let { { onShow(it) } }))
+                DayBar(dayText(entry.date, entry.time), DayArrow("Starszy wpis", preview.older?.let { { onShow(it) } }), DayArrow("Nowszy wpis", preview.newer?.let { { onShow(it) } }))
                 Lead(preview)
                 preview.refuel?.let { RefuelFacts(entry as Refuel, it, preview.tankMl, onTank) }
                 preview.installment?.let { InstallmentFacts(entry as Expense, it, preview.category) }

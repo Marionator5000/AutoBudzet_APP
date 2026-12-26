@@ -35,6 +35,7 @@ import pl.autobudzet.core.isEarly
 import pl.autobudzet.core.isPayOff
 import pl.autobudzet.core.mainId
 import pl.autobudzet.core.numberOf
+import pl.autobudzet.core.retyped
 import pl.autobudzet.core.schedule
 import pl.autobudzet.core.withCurrentCount
 
@@ -288,7 +289,8 @@ class ExpenseViewModel(
         val items = if (interest == null) listOf(stored.items[0].copy(amountGr = gr)) else listOf(stored.items[0].copy(amountGr = gr - interest), stored.items[1].copy(amountGr = interest))
         val edited = stored.copy(date = LocalDate.parse(form.date), odometerKm = OdometerInput.parse(form.odometer), items = items)
         val change = loan.changeInstallment(edited, form.lasting, form.typedInterest, entries)
-        val changed = (change?.others.orEmpty() + (change?.entry ?: edited)).associateBy { it.id }
+        val others = change?.others ?: if (edited.items == stored.items) emptyList() else loan.retyped(edited.id, entries.map { if (it.id == edited.id) edited else it })?.second.orEmpty()
+        val changed = (others + (change?.entry ?: edited)).associateBy { it.id }
         val now = change?.loan ?: loan
         val rows = now.schedule(entries.map { changed[it.id] ?: it })
         val at = rows.indexOfFirst { it.number == number }

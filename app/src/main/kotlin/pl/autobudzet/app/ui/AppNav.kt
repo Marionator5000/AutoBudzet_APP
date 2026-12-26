@@ -63,6 +63,8 @@ import pl.autobudzet.app.ui.more.RestoreScreen
 import pl.autobudzet.app.ui.more.RestoreViewModel
 import pl.autobudzet.app.ui.more.UpdateBanner
 import pl.autobudzet.app.ui.more.writeCsv
+import pl.autobudzet.app.ui.purchase.BankScreen
+import pl.autobudzet.app.ui.purchase.BankViewModel
 import pl.autobudzet.app.ui.purchase.EarlyScreen
 import pl.autobudzet.app.ui.purchase.EarlyViewModel
 import pl.autobudzet.app.ui.purchase.LoanScreen
@@ -135,6 +137,9 @@ import pl.autobudzet.core.Refuel
 
 @Serializable internal object ScheduleRoute
 
+/** Ile kredytu zostało według banku. */
+@Serializable internal object BankRoute
+
 @Serializable internal object RemindersRoute
 
 /** [id] równe 0 to nowy termin; [finish] od razu go załatwia. */
@@ -153,7 +158,7 @@ fun AppNav(app: AutoBudzetApp) {
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
             app.crashes.screen = entry.destination.route.orEmpty().substringBefore('/').substringBefore('?').substringAfterLast('.')
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() || hasRoute<PartingRoute>() }
+            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() || hasRoute<BankRoute>() || hasRoute<PartingRoute>() }
             if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
         }
     }
@@ -330,6 +335,7 @@ fun AppNav(app: AutoBudzetApp) {
             PurchaseScreen(
                 state, onBack = { nav.popBackStack() }, onDetails = { nav.navigate(PurchaseFormRoute) { launchSingleTop = true } }, onLoan = { nav.navigate(LoanRoute) { launchSingleTop = true } }, onFinish = model::finish,
                 onEarly = { nav.navigate(EarlyRoute(it)) { launchSingleTop = true } }, onSchedule = { nav.navigate(ScheduleRoute) { launchSingleTop = true } },
+                onBank = { nav.navigate(BankRoute) { launchSingleTop = true } },
                 onAdd = { nav.navigate(CategoryRoute(BuiltInCategories.PURCHASE)) { launchSingleTop = true } },
                 onOpen = { nav.navigate(EntryRoute(EntryKind.EXPENSE, it)) { launchSingleTop = true } },
             )
@@ -343,6 +349,9 @@ fun AppNav(app: AutoBudzetApp) {
         composable<EarlyRoute> { entry ->
             val payOff = entry.toRoute<EarlyRoute>().payOff
             EarlyScreen(viewModel { EarlyViewModel(createSavedStateHandle(), app.repository, payOff) }) { nav.popBackStack() }
+        }
+        composable<BankRoute> {
+            BankScreen(viewModel { BankViewModel(createSavedStateHandle(), app.repository) }) { nav.popBackStack() }
         }
         composable<ScheduleRoute> {
             val state by viewModel { PurchaseViewModel(app.repository) }.state.collectAsStateWithLifecycle()

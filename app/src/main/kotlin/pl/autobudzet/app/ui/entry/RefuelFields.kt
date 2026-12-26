@@ -86,8 +86,8 @@ internal fun AmountRow(icon: @Composable () -> Unit, amount: @Composable (Modifi
 
 /** Kwota całego wpisu, największa liczba formularza. */
 @Composable
-internal fun AmountLine(value: String, onChange: (String) -> Unit, modifier: Modifier, focus: FocusRequester, error: Boolean, label: String = "Kwota, zł", computed: String? = null) =
-    NumberLine(label, value, onChange, "zł", modifier, size = 50, minWidth = 200.dp, bigUnit = true, computed = computed, error = error, focus = focus)
+internal fun AmountLine(value: String, onChange: (String) -> Unit, modifier: Modifier, focus: FocusRequester, error: Boolean, label: String = "Kwota, zł", computed: String? = null, last: Boolean = false) =
+    NumberLine(label, value, onChange, "zł", modifier, size = 50, minWidth = 200.dp, bigUnit = true, computed = computed, error = error, last = last, focus = focus)
 
 /** Przebieg, a pod nim ostrzeżenie, gdy wygląda na pomyłkę. */
 @Composable

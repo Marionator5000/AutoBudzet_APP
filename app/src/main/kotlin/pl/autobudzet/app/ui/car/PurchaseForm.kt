@@ -155,7 +155,7 @@ class PurchaseMath(private val form: PurchaseForm, private val known: KnownPurch
         val rate = ownRate ?: if (derived) null else rateNano(credit!!, amount!!, count!!)
         val plan = before ?: plan(nextGr)
         val start = (before ?: plan(amount!!)).creditStart(known.entries, known.today, creating = before == null)
-        return plan.copy(credit = Credit(credit!!, minOf(start, before?.credit?.from ?: start), rate))
+        return plan.copy(credit = Credit(credit!!, minOf(start, before?.credit?.from ?: start), rate, before?.credit?.bank.orEmpty()))
     }
 
     private fun plan(gr: Long) = LocalDate.parse(form.first).let { Loan(0, gr, YearMonth.from(it), it.dayOfMonth, count!!) }
