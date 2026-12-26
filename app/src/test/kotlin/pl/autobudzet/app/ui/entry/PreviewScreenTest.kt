@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -50,7 +51,8 @@ class PreviewScreenTest : FormTest() {
             val state = model.state.collectAsStateWithLifecycle().value
             PreviewScreen(state, onBack = { back++ }, onShow = model::show, onEdit = {}, onDelete = { runBlocking { repo.delete(it) } }, onTank = {})
         }
-        rule.waitUntil(5_000) { model.state.value.preview != null }
+        // Sam stan nie wystarczy: na wolnym komputerze ekran rysuje się chwilę później
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Popraw").fetchSemanticsNodes().isNotEmpty() }
         return model
     }
 
