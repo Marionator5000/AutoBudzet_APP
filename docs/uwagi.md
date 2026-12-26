@@ -50,6 +50,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 42 | Kwota kredytu do spłaty jest trochę inna niż w banku | Aplikacja zgaduje oprocentowanie z kwot rat i liczy każdy miesiąc tak samo, a bank liczy po swojemu. Makiety 23 i 24: wpisanie kwoty z banku, różnica trafia do odsetek w zapłaconych ratach. Osobny błąd: podział tych samych rat zależał od kolejności, w jakiej je poprawiano. Samo oprocentowanie z początku kredytu nie wystarcza, bo później się zmienia | od razu | ✅ 0.029 |
 | 43 | Wpis z serwisu z wieloma rzeczami naraz: filtry, klocki, akumulator, robocizna | Makiety 25 i 26: zaznaczenie wszystkiego z faktury, potem same kwoty; jedna pusta kwota liczy się z sumy | 7 | ✅ 0.029 |
 | 44 | Mikrofon obok aparatu: powiedziane liczby same trafiają do pól | Makiety 27–30. Rozpoznawanie mowy z telefonu; tankowanie, zwykły wydatek i cała faktura z serwisu. Ostrzeżenie, gdy liczby się nie zgadzają | 7 | ✅ 0.030 |
+| 45 | Skille Google (R8, CameraX, zgody) i mniejszy plik aktualizacji | Skille w `.claude/skills`, zasady projektu w `CLAUDE.md`. Plik 15,7 zamiast 25,8 MB: znika nieużywany kod, a „Opis błędów” dalej pokazuje dokładne miejsce | 7 | ✅ 0.031 |
 
 ## Uwaga 10: kategorie
 

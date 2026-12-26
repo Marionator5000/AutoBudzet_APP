@@ -45,7 +45,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Bez nieużywanego kodu i zasobów, bo telefon pobiera cały plik przy każdej aktualizacji
+            optimization { enable = true }
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
