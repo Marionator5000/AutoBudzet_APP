@@ -30,6 +30,10 @@ class OdometerReaderTest {
         }
         assertEquals("skasowany kilometry temu, a pasuje do przebiegu", 9140, both("trip 9412 km", 9033))
         assertEquals("kropka i cyfra jako litera", 9140, both("59140A km", null))
+        assertEquals("z literą A albo B", 9140, both("TRIP A 9412 km", 9033))
+        assertEquals("w jednym wierszu z odstępem w przebiegu", 9140, OdometerReader(9033).read(listOf(line("trip 412.6 9 140 km"))))
+        assertEquals("zasięg dziesięć razy mniejszy od przebiegu", 12000, OdometerReader(11800).read(listOf(line("1200 km"), line("12000 km"))))
+        assertEquals("inna litera zamiast „km”", 9140, OdometerReader(9033).read(listOf(line("9140Rm"))))
         assertEquals("sam licznik dzienny", null, OdometerReader(null).read(listOf(line("trip 91406 km"))))
         assertEquals("w jednym wierszu", 9140, OdometerReader(null).read(listOf(line("trip 91406 km 9140 km"))))
     }

@@ -196,13 +196,43 @@ class ReceiptReaderTest {
         assertEquals("Orlen, Mickiewicza 76, Łódź", chainStation("U. M ICKIEWICZA 76, 90-200 LODZ"))
         assertEquals("Orlen, Łukasiewicza 15, Rzeszów", chainStation("U. UKASIEWICZA 15, 35 400 RZESZOW"))
         assertEquals("Orlen, Słowackiego 3, Radomsko", chainStation("UL. SEOWACKIEGO 3, 97-500 RADONSKO"))
+        assertEquals("Orlen, Mickiewicza 3, Radomsko", chainStation("UL. MICKIEWICZA 3, 97-5O0 RADOMSKO"))
         assertEquals("Orlen, Polna 8, Ciechanów", chainStation("UI. POLNA 8, 06-400 CECHANOW"))
         assertEquals("nieznane nazwy zostają", "Orlen, Zmyślna 8, Nibylandia", chainStation("UL. ZMYŚLNA 8, 06-400 NIBYLANDIA"))
         assertEquals("podobne miasto z drugiego końca kraju to nie literówka", "Orlen, Polna 8, Radonsko", chainStation("UL. POLNA 8, 06-400 RADONSKO"))
     }
 
     @Test
+    fun `prawdziwa nazwa nie zamienia się w podobną`() {
+        for (street in listOf("Rolna", "Polna", "Lisowa", "Lipowa", "Płaska", "Śląska", "Włocławska", "Wrocławska", "Dolna", "Górna", "Miejska", "Wiejska"))
+            assertEquals("Orlen, $street 5, Kutno", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. ${street.uppercase()} 5, 99-300 KUTNO", known = listOf("Orlen, Polna 5, Kutno", "Orlen, Górna 5, Kutno", "Orlen, Wiejska 5, Kutno")))
+        for ((town, code) in listOf("Dubin" to "63-930", "Jankowo" to "88-170", "Lubiń" to "64-010", "Stawno" to "76-004", "Iława" to "14-200", "Mława" to "06-500"))
+            assertEquals("Orlen, Polna 5, $town", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. POLNA 5, $code ${town.uppercase()}", known = listOf("Orlen, Polna 5, Gubin")))
+        val before = listOf("Orlen Iława", "Orlen, Warszawska 7, Iława", "Orlen, Polna 72, Kutno", "Moya, Polna 5, Kutno", "Wioska")
+        assertEquals("Orlen, Warszawska 7, Mława", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. WARSZAWSKA 7, 06-500 MŁAWA", known = before))
+        assertEquals("MOL, Polna 5, Kutno", station("MOL POLSKA", "STACJA PALIW MOL", "UL. POLNA 5, 99-300 KUTNO", known = before))
+    }
+
+    @Test
+    fun `nazwa miasta kończy się przed następnym słowem`() {
+        assertEquals("Orlen, Krótka 3, Wioska", station("ORLEN S.A.", "STACJA PALIW NR 1", "00-301 WIOSKA UL. KRÓTKA 3"))
+        assertEquals("Orlen, Kwiatowa 76, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "00-200 MIASTECZKO. UL. KWIATOWA 76"))
+        assertEquals("Orlen, Polna 5, Wioska", station("ORLEN S.A.", "STACJA PALIW NR 1", "ul. Polna 5, 00-302 WIOSKA NIP 000-000 TEL. 24 000"))
+        assertEquals("Polna 5, Wioska", station("STACJA PALIW UL. POLNA 5, 00-302 WIOSKA", "Kapitał 50 000 PLN"))
+        assertEquals("Polna 5/7A, Wioska", station("ADRES: UL. POLNA 5/7A, 00-302 WIOSKA"))
+        assertEquals("inicjał zostaje osobno", "J Zmyślonego 5, Wioska", station("UL. J ZMYŚLONEGO 5, 00-302 WIOSKA"))
+        assertEquals("numer kasy to nie kod", null, station("KASA 12345 KASJER JAN"))
+        assertEquals("sama wieś bez sieci to nie nazwa stacji", null, station("PALIWA", "00-302 WIOSKA"))
+    }
+
+    @Test
     fun `siedziby sieci nie podaje jako stacji`() {
+        assertEquals("nie miasto z siedziby", "Shell, Długa 7, Nowe Miasto", station("SHELL POLSKA", "UL. CENTRALNA 1", "00-100 STOLICA", "STACJA PALIW", "UL. DŁUGA 7", "O0-3OO NOWE MIASTO"))
+        assertEquals("Shell, Długa 7", station("SHELL POLSKA", "UL. CENTRALNA 1", "00-100 STOLICA", "STACJA PALIW", "UL. DŁUGA 7", "?? NOWE MIASTO"))
+        assertEquals("nazwa firmy to nie nazwa stacji", "Długa 7, Wioska", station("STACJE PALIW KOWALSCY SP. Z O.O.", "UL. CENTRALNA 1, 00-100 STOLICA", "UL. DŁUGA 7, 00-302 WIOSKA"))
+        assertEquals("źle odczytana sieć", null, station("0RLEN S.A.", "00-411 STOLICA, UL.FABRYCZNA 7"))
+        assertEquals("nieznana duża firma", null, station("WIELKA SIEĆ S.A.", "00-411 STOLICA, UL.FABRYCZNA 7"))
+        assertEquals("siedziba w kilku wierszach", null, station("SHELL POLSKA", "UL. CENTRALNA 1", "LOK. 5", "00-100 STOLICA"))
         assertEquals(null, station("ORLEN S.A.", "00-411 STOLICA, UL.FABRYCZNA 7"))
         assertEquals("adres stacji nieczytelny", null, station("ORLEN S.A.", "00-411 STOLICA, UL.FABRYCZNA 7", "STACJA PALIW NR 1234 W MIASTECZKU", "U? KW?AT? 76"))
         assertEquals(null, station("ORLEN", "BDO 000000000"))
@@ -220,8 +250,28 @@ class ReceiptReaderTest {
     @Test
     fun `adres to ten, który powtarza się najczęściej`() {
         val reader = ReceiptReader(today, emptyList())
-        repeat(2) { reader.add(printed(chain)) }
+        assertEquals(null, reader.add(printed(chain.replace("KWIATOWA 76", "KWIATOWA 16"))))
+        assertEquals("dwa różne odczyty niczego nie rozstrzygają", null, reader.add(printed(chain))!!.station)
+        reader.add(printed(chain))
         assertEquals("Orlen, Kwiatowa 76, Miasteczko", reader.add(printed(chain.replace("KWIATOWA", "KWIATQWA")))!!.station)
+    }
+
+    @Test
+    fun `sama sieć z historii nie wygrywa z adresem`() {
+        val reader = ReceiptReader(today, listOf("Orlen"))
+        val blurred = printed(chain.replace("UL. KWIATOWA 76, 00-200 MIASTECZKO", "U? K?IA??WA"))
+        repeat(3) { reader.add(blurred) }
+        assertEquals("Orlen", reader.add(blurred)!!.station)
+        reader.add(printed(chain))
+        assertEquals("Orlen, Kwiatowa 76, Miasteczko", reader.add(printed(chain))!!.station)
+    }
+
+    @Test
+    fun `inne rzeczy z litrami albo z „95” w nazwie to nie paliwo`() {
+        assertEquals(null, read("ADBLUE PLYN KATALITYCZNY\nDO SILNIKOW DIESEL 10,00 L x4,50 | 45,00A\nSUMA PLN | 45,00"))
+        val unreadable = chain.replace("EFECTA 95 CN27101245 (B)D(1) 19*6.04 114.76B", "EF?C?A 9? C?2??01245 1?*6.0? 114.76B\n        BATON 95 G 4*3.99 | 15.96B").replace("PLN 114.76", "PLN 130.72")
+        assertEquals(null, read(unreadable))
+        assertEquals(null, read(unreadable.replace("BATON 95 G", "DODATEK DO DIESEL")))
     }
 
     @Test

@@ -44,6 +44,8 @@ data class RefuelForm(
     val fromReceipt: Boolean = false,
     /** Liczby powiedziano, więc niezgodność może znaczyć, że telefon źle usłyszał. */
     val fromVoice: Boolean = false,
+    /** Stację wpisano albo wybrano ręcznie, więc paragon jej nie zmienia. */
+    val ownStation: Boolean = false,
 ) {
     fun text(field: RefuelField) = when (field) {
         PRICE -> price
@@ -124,7 +126,7 @@ class RefuelViewModel(
 
     override fun setOdometer(text: String) = edit { it.copy(odometer = text) }
 
-    override fun setStation(text: String) = edit { it.copy(station = text) }
+    override fun setStation(text: String) = edit { it.copy(station = text, ownStation = text.isNotBlank()) }
 
     override fun setFull(full: Boolean) = edit { it.copy(full = full) }
 
@@ -150,7 +152,7 @@ class RefuelViewModel(
         withKm.copy(
             price = exact(receipt.priceMilli), amount = Numbers.money(receipt.amountGr), volume = exact(receipt.volumeMl), fromReceipt = true, fromVoice = false,
             date = date.toString(), time = receipt.time?.toString() ?: EntryTime.after(date, now().toLocalDate(), form.time, form.suggestedTime),
-            station = receipt.station ?: form.station,
+            station = if (form.ownStation) form.station else receipt.station ?: form.station,
         )
     }
 

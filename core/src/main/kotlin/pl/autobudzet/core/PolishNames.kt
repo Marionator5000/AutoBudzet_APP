@@ -7,34 +7,46 @@ import pl.autobudzet.core.PrintedText.plain
  * Nazwa, której tu nie ma i która do niczego nie jest podobna, zostaje taka, jaką przeczytał aparat.
  */
 internal object PolishNames {
-    /** [postcode] zawęża poprawki do miast z tej samej części kraju, żeby wieś nie zamieniła się w podobnie nazwane miasto. */
-    fun city(text: String, postcode: String): String? =
-        find(text, cities) { read, name -> postcode.first() in regions.getValue(name) && (isSlip(read, squash(name)) || lost(read, squash(name))) }
+    /**
+     * [postcode] zawęża poprawki do miast z tej samej części kraju. Miasta mają kody z „00” na końcu, a wsie zwykle nie,
+     * więc bez nich wieś zostaje wsią, nawet gdy nazywa się podobnie do miasta.
+     */
+    fun city(text: String, postcode: String): String? {
+        val near = cities.filterValues { postcode.first() in regions.getValue(it) }
+        return find(text, near) { read, name -> postcode.endsWith("00") && (isSlip(read, name, SHORTEST) || lost(read, name)) }
+    }
 
-    fun street(text: String): String? = find(text, streets) { read, name -> isSlip(read, squash(name)) }
+    fun street(text: String): String? = find(text, streets) { read, name -> isSlip(read, name, SHORTEST_STREET) }
+
+    /** Czy to dokładnie znana nazwa, a nie coś, co mogło powstać z pomyłki. */
+    fun isKnown(text: String): Boolean = squash(text).let { it in cities || it in streets }
 
     private fun find(text: String, names: Map<String, String>, near: (String, String) -> Boolean): String? {
         val read = squash(text)
         names[read]?.let { return it }
-        return names.values.filter { near(read, it) }.distinct().singleOrNull()
+        return names.filterKeys { near(read, it) }.values.distinct().singleOrNull()
     }
 
     /** Aparat widzi czasem odstęp w środku słowa. */
     fun squash(text: String): String = plain(text).replace(" ", "")
 
     /** Czy [read] to źle odczytane [name]: pomylone litery o podobnym kształcie albo Ł, które zlało się z „UL.”. */
-    private fun isSlip(read: String, name: String): Boolean {
+    private fun isSlip(read: String, name: String, shortest: Int): Boolean {
         if (name.length < SHORTEST) return false
         if (name[0] == 'l' && read == name.drop(1)) return true
+        if (name.length < shortest) return false
         if (read.length != name.length) return false
         val wrong = read.indices.filter { read[it] != name[it] }
         return wrong.size <= (if (name.length < LONG) 1 else 2) && wrong.all { i -> SHAPES.any { read[i] in it && name[i] in it } }
     }
 
     /** „CECHANÓW”: jedna litera zniknęła. */
-    private fun lost(read: String, name: String): Boolean = name.length > SHORTEST && read.length == name.length - 1 && name.indices.any { name.removeRange(it, it + 1) == read }
+    private fun lost(read: String, name: String): Boolean = name.length >= SHORTEST && read.length == name.length - 1 && name.indices.any { name.removeRange(it, it + 1) == read }
 
-    private const val SHORTEST = 5
+    private const val SHORTEST = 6
+
+    /** Krótkie ulice są do siebie zbyt podobne: Rolna i Polna, Lisowa i Lipowa. */
+    private const val SHORTEST_STREET = 8
     private const val LONG = 9
 
     /** Litery, które na wydruku z kasy łatwo pomylić; „ł” jest tu jako „l”. */
@@ -73,7 +85,7 @@ internal object PolishNames {
             "Krasickiego,Krasińskiego,Tuwima,Staffa,Tetmajera,Wyspiańskiego,Witosa,Sikorskiego,Andersa,Maczka,Hallera,Kilińskiego,Dąbrowskiego,Pułaskiego,Poniatowskiego,Sobieskiego,Jagiellońska,Jagiełły,Batorego,Chrobrego,Łokietka," +
             "Traugutta,Mireckiego,Okrzei,Narutowicza,Korfantego,Paderewskiego,Curie-Skłodowskiej,Skłodowskiej-Curie,Kołłątaja,Staszica,Bema,Czarnieckiego,Żółkiewskiego,Chodkiewicza,Zamoyskiego,Popiełuszki,Wyszyńskiego,Jana Pawła II," +
             "Armii Krajowej,Wojska Polskiego,Powstańców,Powstańców Warszawy,Powstańców Śląskich,Bohaterów,Solidarności,Niepodległości,Wolności,Zwycięstwa,Pokoju,Jedności,3 Maja,1 Maja,11 Listopada,Grunwaldzka,Piastowska,Królewska,Zamkowa," +
-            "Warszawska,Krakowska,Gdańska,Poznańska,Wrocławska,Łódzka,Lubelska,Toruńska,Bydgoska,Olsztyńska,Białostocka,Katowicka,Szczecińska,Kielecka,Radomska,Rzeszowska,Wileńska,Lwowska,Mazowiecka,Śląska,Wielkopolska," +
+            "Rolna,Lisowa,Płaska,Włocławska,Światowa,Warszawska,Krakowska,Gdańska,Poznańska,Wrocławska,Łódzka,Lubelska,Toruńska,Bydgoska,Olsztyńska,Białostocka,Katowicka,Szczecińska,Kielecka,Radomska,Rzeszowska,Wileńska,Lwowska,Mazowiecka,Śląska,Wielkopolska," +
             "Główna,Rynek,Rynkowa,Targowa,Kościelna,Szkolna,Sportowa,Parkowa,Ogrodowa,Kwiatowa,Różana,Słoneczna,Leśna,Polna,Łąkowa,Zielona,Lipowa,Brzozowa,Dębowa,Sosnowa,Świerkowa,Klonowa,Akacjowa,Topolowa,Wierzbowa,Jesionowa,Kasztanowa," +
             "Długa,Krótka,Szeroka,Wąska,Prosta,Nowa,Stara,Górna,Dolna,Boczna,Cicha,Spokojna,Wesoła,Jasna,Piękna,Wiejska,Miejska,Podmiejska,Osiedlowa,Graniczna,Kolejowa,Dworcowa,Lotnicza,Portowa,Rzeczna,Nadrzeczna,Mostowa,Młyńska,Wodna," +
             "Morska,Nadmorska,Jeziorna,Górska,Przemysłowa,Fabryczna,Składowa,Robotnicza,Rzemieślnicza,Budowlanych,Hutnicza,Górnicza,Chemików,Metalowców,Strażacka,Pocztowa,Handlowa,Krucza,Sokola,Łabędzia,Zachodnia,Wschodnia,Północna,Południowa," +

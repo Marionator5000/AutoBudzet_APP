@@ -27,11 +27,16 @@ class ReceiptReader(private val today: LocalDate, stations: List<String>) {
         }
         receipt.station?.let { places.merge(it, 1, Int::plus) }
         if (receipt.date != null) moments.merge(receipt.date to receipt.time, 1, Int::plus)
-        // Adres bywa w jednej klatce źle odczytany, więc liczy się ten najczęstszy
-        seen = receipt.copy(station = places.maxByOrNull { it.value }?.key)
+        seen = receipt.copy(station = place())
         if (before == null) return null
         val moment = moments.filterValues { it >= 2 }.maxByOrNull { it.value }?.key
         return seen!!.copy(date = moment?.first, time = moment?.second)
+    }
+
+    /** Adres bywa w jednej klatce źle odczytany, więc liczy się najczęstszy i co najmniej dwa razy taki sam. Samo „Orlen” tylko wtedy, gdy adresu nie widać. */
+    private fun place(): String? {
+        val repeated = places.filterValues { it >= 2 }
+        return (repeated.filterKeys { ", " in it }.ifEmpty { repeated }).maxByOrNull { it.value }?.key
     }
 
     fun read(lines: List<ScannedLine>): Receipt? {
@@ -47,13 +52,13 @@ class ReceiptReader(private val today: LocalDate, stations: List<String>) {
     /** Trójka „litry, cena, wartość”, która się mnoży. Litry i cena muszą stać obok siebie, bo przypadkowe liczby też czasem pasują. */
     private fun fuel(rows: List<String>): Fuel? {
         // „19*6,04” i „16 21*5 89” to też litry razy cena, ale tylko przy nazwie paliwa: „3*8,50” to raczej kawa
-        val numbers = rows.map { row -> (decimals(row) + if (isFuel(row)) faint(row) else emptyList()).sortedBy { it.at } }
+        val numbers = rows.map { row -> (decimals(row) + if (isSurelyFuel(row)) faint(row) else emptyList()).sortedBy { it.at } }
         val found = mutableListOf<Fuel>()
         rows.indices.forEach { i ->
             // Dwie kawy po 8,50 też się mnożą, więc sama zgodność nie wystarczy: obok musi stać nazwa paliwa albo litry
             val named = isFuel(rows[i]) || i > 0 && isFuel(rows[i - 1])
-            // Liczby płynu bywają w wierszu pod nim, ale może tam już być paliwo
-            if (OTHER_LIQUIDS.containsMatchIn(plain(rows[i])) || i > 0 && !isFuel(rows[i]) && OTHER_LIQUIDS.containsMatchIn(plain(rows[i - 1]))) return@forEach
+            // Liczby płynu bywają w wierszu pod nim; gdy stoją przy nim, w następnym może być już paliwo
+            if (OTHER_LIQUIDS.containsMatchIn(plain(rows[i])) || i > 0 && OTHER_LIQUIDS.containsMatchIn(plain(rows[i - 1])) && (!isFuel(rows[i]) || numbers[i - 1].isEmpty())) return@forEach
             val here = numbers[i]
             for (v in here.indices) for (p in here.indices) {
                 val volume = here[v].value
@@ -69,6 +74,9 @@ class ReceiptReader(private val today: LocalDate, stations: List<String>) {
         }
         return found.maxWithOrNull(compareBy({ it.score }, { it.amountGr }))
     }
+
+    /** Samo „95” to za mało, żeby poprawiać liczby: „BATON 95 G” też je ma. */
+    private fun isSurelyFuel(row: String) = plain(row).let { SURE_FUEL.containsMatchIn(it) && !ADDITIVE.containsMatchIn(it) }
 
     /** Ostatnia cyfra kwoty bywa źle odczytana, a grosz różnicy mieści się w zaokrągleniu. Ta sama kwota stoi na paragonie kilka razy, więc liczy się najczęstsza. */
     private fun repeated(rows: List<String>, fuel: Fuel): Long {
@@ -119,6 +127,9 @@ class ReceiptReader(private val today: LocalDate, stations: List<String>) {
         val PRICES = 2_000L..<10_000L
 
         val FUEL = Regex("""\b(pb ?9[58]|e ?(5|10)|95|98|benzyna|on|diesel|lpg|olej nap\w*|verva|efecta|ultimate|paliwo|etylina|b7)\b""")
+        /** CN27… to kod paliw, który na paragonie zostaje czytelny częściej niż nazwa. */
+        val SURE_FUEL = Regex("""\b(cn ?27\d*|pb ?9[58]|benzyna|on|diesel|lpg|olej nap\w*|verva|efecta|ultimate|etylina)\b""")
+        val ADDITIVE = Regex("""\b(dodatek|do|uszlachetniacz)\b""")
         val OTHER_LIQUIDS = Regex("""\b(ad ?blue|plyn)\b""")
         val DISCOUNT = Regex("""\b(opust|rabat|upust|obnizka|znizka)""")
         val TOTAL = Regex("""\bsuma\b(?! ptu)""")

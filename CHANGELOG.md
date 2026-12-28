@@ -5,7 +5,7 @@ Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wyd
 ## 0.035
 
 - Paragon za paliwo wypełnia też stację: sieć, ulicę i miasto, na przykład „Orlen, Kwiatowa 76, Miasto”. Z dwóch adresów na wydruku bierze adres stacji, a nie siedziby firmy. Zanim zatwierdzisz, widać go pod kwotą.
-- Raz poprawiona nazwa stacji zostaje: przy następnym paragonie z tego adresu aplikacja wpisze ją tak, jak jest w historii.
+- Poprawiona literówka w adresie stacji zostaje: przy następnym paragonie aplikacja wpisze ją tak, jak jest w historii. Stacji wpisanej ręcznie przed skanowaniem paragon nie zmienia.
 - Paragony odczytują się częściej: także gdy litry są bez przecinka („19*6.04”), wydruk jest blady albo nad paliwem jest płyn do spryskiwaczy.
 - Licznik: aparat od razu dwukrotnie przybliża obraz, bo cyfry przebiegu bywają małe, a kierownica nie pozwala podejść bliżej. Przybliżenie zmienisz dwoma palcami.
 - Licznik dzienny („trip”) nie zostanie wzięty za przebieg, nawet gdy aparat nie zauważy w nim kropki.

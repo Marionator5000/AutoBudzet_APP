@@ -177,6 +177,14 @@ class TicketReaderTest {
     }
 
     @Test
+    fun `daty z kreskami i odstępami liczą się raz`() {
+        for (sign in listOf("-", " ", ".", "/")) {
+            val (first, second) = listOf("21", "22").map { listOf(it, "12", "2026").joinToString(sign) }
+            assertEquals(sign, listOf(day, at(14, 20), day.plusDays(1), at(16, 20)), read("PARKING\nOD $first 14:20 DO $second 16:20\nOPŁATA 12,00 zł")!!.run { listOf(date, start, endDate, end) })
+        }
+    }
+
+    @Test
     fun `postój przez północ i na kilka dni`() {
         val night = read("PARKOWANIE\n21.12.2026\nOd 22:30\nWażny do 1:00\nOpłata 9,00 zł")!!
         assertEquals(ParkingTicket(900, day, at(22, 30), day.plusDays(1), at(1, 0)), night)

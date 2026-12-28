@@ -20,8 +20,10 @@ class OdometerReader(private val last: Int?) {
 
     private fun biggest(lines: List<ScannedLine>, fits: (Int) -> Boolean): Int? {
         val found = lines.flatMap { line -> numbers(line.text.replace(TRIP, " ")).map { it to line.height } }
-        // Licznik dzienny, którego nikt nie kasował: „9140.6” ze zgubioną kropką to 91406, dziesięć razy więcej niż przebieg obok
-        return found.filter { (km, _) -> fits(km) && found.none { it.first >= SMALLEST && it.first == km / 10 } }.maxWithOrNull(compareBy({ it.second }, { -it.first }))?.first
+        // Licznik dzienny, którego nikt nie kasował: „9140.6” ze zgubioną kropką to 91406, dziesięć razy więcej niż przebieg obok.
+        // Gdy jest ostatni przebieg, taka liczba i tak do niego nie pasuje
+        fun lostPoint(km: Int) = last == null && found.any { it.first >= SMALLEST && it.first == km / 10 }
+        return found.filter { (km, _) -> fits(km) && !lostPoint(km) }.maxWithOrNull(compareBy({ it.second }, { -it.first }))?.first
     }
 
     private fun numbers(text: String): List<Int> = NUMBER.findAll(digits(text)).map { it.value.filter(Char::isDigit).toInt() }.toList()
@@ -49,10 +51,10 @@ class OdometerReader(private val last: Int?) {
         const val LONGEST_TRIP = 5000
 
         /** Licznik dzienny z podpisem; mała kropka w „trip 941.2” często ginie i zostaje liczba podobna do przebiegu. */
-        val TRIP = Regex("""\bt(?:r[i1l]|n)p\b\W*\d[\d.,]*(?: ?\d\b)?""", RegexOption.IGNORE_CASE)
+        val TRIP = Regex("""\bt(?:r[i1l]|n)p\b\W*(?:[ab12]\b\W+)?(?:\d+[.,]\d+|\d+(?: \d\b(?! ?\d{3}))?)""", RegexOption.IGNORE_CASE)
 
         /** Cała liczba, także zapisana „84 320” albo „84.320”; nie fragment godziny, daty ani liczby z przecinkiem, także zlanym z następną cyfrą w „A”. */
-        val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-A-JL-Z]|\.\d)""")
+        val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-A]|\.\d)""")
         val LOOKALIKE = mapOf('O' to '0', 'o' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'l' to '1', '|' to '1', 'S' to '5', 'B' to '8', 'Z' to '2')
     }
 }

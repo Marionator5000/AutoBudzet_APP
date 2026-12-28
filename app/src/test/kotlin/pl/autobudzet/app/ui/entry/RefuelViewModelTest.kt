@@ -222,6 +222,18 @@ class RefuelViewModelTest : FormTest() {
         assertEquals("bieżąca godzina nie pasuje do dawnej daty", "", dated.now().form.time)
     }
 
+    @Test fun `stacja wpisana ręcznie zostaje, a z poprzedniego paragonu nie`() {
+        val model = model().apply { state.await { it.ready }; fill(null, receipt.copy(station = "Orlen, Kwiatowa 76, Miasteczko")) }
+        model.fill(null, receipt.copy(station = "Orlen, Polna 5, Wioska"))
+        assertEquals("drugi paragon poprawia pierwszy", "Orlen, Polna 5, Wioska", model.now().form.station)
+        model.setStation("Orlen przy pracy")
+        model.fill(null, receipt)
+        assertEquals("Orlen przy pracy", model.now().form.station)
+        model.setStation("")
+        model.fill(null, receipt)
+        assertEquals("wyczyszczone pole znowu wypełnia paragon", "Przy obwodnicy", model.now().form.station)
+    }
+
     @Test fun `rabat zostaje jako zapłacona kwota, z uwagą`() {
         val model = model().apply { state.await { it.ready }; fill(84320, receipt.copy(amountGr = 25049)) }
         assertEquals("Cena razy litry daje 268,13 zł. Zapiszę kwotę, którą wpisano.", model.now().amountNote)

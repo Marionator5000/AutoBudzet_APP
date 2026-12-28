@@ -12,7 +12,7 @@ internal object PrintedText {
         Regex("""(?<!\d)(20\d\d)([-./ ])(\d\d)\2(\d\d)(?!\d)""") to listOf(1, 3, 4),
         Regex("""(?<!\d)(\d\d)([-./ ])(\d\d)\2(20\d\d)(?!\d)""") to listOf(4, 3, 1),
         // Jedna z dwóch kresek była zbyt blada
-        Regex("""(?<!\d)(\d\d)([- ])(\d\d)[- ](20\d\d)(?!\d)""") to listOf(4, 3, 1),
+        Regex("""(?<!\d)(\d\d)([- ])(\d\d)(?!\2)[- ](20\d\d)(?!\d)""") to listOf(4, 3, 1),
     )
     private val SHORT_DATE = Regex("""(?<![\d\-./])(\d\d)[-./](\d\d)[-./](\d\d)(?![\d\-./])""")
     private val TIME = Regex("""(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)""")
