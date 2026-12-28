@@ -29,6 +29,7 @@ class OdometerReaderTest {
             assertEquals("$trip, pierwszy wpis", 9140, both(trip, null))
         }
         assertEquals("skasowany kilometry temu, a pasuje do przebiegu", 9140, both("trip 9412 km", 9033))
+        assertEquals("kropka i cyfra jako litera", 9140, both("59140A km", null))
         assertEquals("sam licznik dzienny", null, OdometerReader(null).read(listOf(line("trip 91406 km"))))
         assertEquals("w jednym wierszu", 9140, OdometerReader(null).read(listOf(line("trip 91406 km 9140 km"))))
     }

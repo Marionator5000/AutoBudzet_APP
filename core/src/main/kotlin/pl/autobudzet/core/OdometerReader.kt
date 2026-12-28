@@ -51,8 +51,8 @@ class OdometerReader(private val last: Int?) {
         /** Licznik dzienny z podpisem; mała kropka w „trip 941.2” często ginie i zostaje liczba podobna do przebiegu. */
         val TRIP = Regex("""\bt(?:r[i1l]|n)p\b\W*\d[\d.,]*(?: ?\d\b)?""", RegexOption.IGNORE_CASE)
 
-        /** Cała liczba, także zapisana „84 320” albo „84.320”; nie fragment godziny, daty ani liczby z przecinkiem. */
-        val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-]|\.\d)""")
+        /** Cała liczba, także zapisana „84 320” albo „84.320”; nie fragment godziny, daty ani liczby z przecinkiem, także zlanym z następną cyfrą w „A”. */
+        val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-A-JL-Z]|\.\d)""")
         val LOOKALIKE = mapOf('O' to '0', 'o' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'l' to '1', '|' to '1', 'S' to '5', 'B' to '8', 'Z' to '2')
     }
 }
