@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -31,8 +33,9 @@ import pl.autobudzet.core.ScannedLine
 
 /** Podgląd z aparatu, który z każdej klatki oddaje odczytane wiersze, w pikselach podglądu. W testach zastępują go gotowe wiersze. */
 interface TextCamera {
+    /** [zoom] to przybliżenie na początek; palcami można je zmienić. */
     @Composable
-    fun Preview(torch: Boolean, onText: (List<ScannedLine>) -> Unit, modifier: Modifier)
+    fun Preview(torch: Boolean, zoom: Float, onText: (List<ScannedLine>) -> Unit, modifier: Modifier)
 }
 
 /** Obraz nie opuszcza telefonu i nigdzie się nie zapisuje; model do odczytu jest w aplikacji. */
@@ -42,7 +45,7 @@ object PhoneCamera : TextCamera {
         .setResolutionStrategy(ResolutionStrategy(Size(1600, 1200), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
 
     @Composable
-    override fun Preview(torch: Boolean, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
+    override fun Preview(torch: Boolean, zoom: Float, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val report by rememberUpdatedState(onText)
@@ -71,6 +74,12 @@ object PhoneCamera : TextCamera {
             }
         }
         LaunchedEffect(torch) { controller.enableTorch(torch) }
+        fun zoomIn() {
+            controller.setZoomRatio(minOf(zoom, controller.zoomState.value?.maxZoomRatio ?: zoom))
+        }
+        LaunchedEffect(zoom) { zoomIn() }
+        // Aparat wyłączony w tle wraca bez przybliżenia
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { zoomIn() }
         AndroidView(
             factory = {
                 PreviewView(it).apply {

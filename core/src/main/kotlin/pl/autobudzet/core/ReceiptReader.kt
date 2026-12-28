@@ -10,8 +10,10 @@ data class Receipt(val volumeMl: Long, val priceMilli: Long, val amountGr: Long,
     val discounted: Boolean get() = RefuelCalculator.differentAmount(priceMilli, amountGr, volumeMl) != null
 }
 
-/** Woli nie odczytać nic, niż podać złą kwotę. [stations] to nazwy wpisane już wcześniej; innych nie zgaduje. */
-class ReceiptReader(private val today: LocalDate, private val stations: List<String>) {
+/** Woli nie odczytać nic, niż podać złą kwotę. [stations] to nazwy wpisane już wcześniej, patrz [StationReader]. */
+class ReceiptReader(private val today: LocalDate, stations: List<String>) {
+    private val station = StationReader(stations)
+    private val places = mutableMapOf<String, Int>()
     private var seen: Receipt? = null
     private val moments = mutableMapOf<Pair<LocalDate, LocalTime?>, Int>()
 
@@ -19,9 +21,14 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
     fun add(lines: List<ScannedLine>): Receipt? {
         val receipt = read(lines) ?: return null
         val before = seen?.takeIf { it.volumeMl == receipt.volumeMl && it.priceMilli == receipt.priceMilli && it.amountGr == receipt.amountGr }
-        if (before == null) moments.clear()
+        if (before == null) {
+            moments.clear()
+            places.clear()
+        }
+        receipt.station?.let { places.merge(it, 1, Int::plus) }
         if (receipt.date != null) moments.merge(receipt.date to receipt.time, 1, Int::plus)
-        seen = receipt.copy(station = receipt.station ?: before?.station)
+        // Adres bywa w jednej klatce źle odczytany, więc liczy się ten najczęstszy
+        seen = receipt.copy(station = places.maxByOrNull { it.value }?.key)
         if (before == null) return null
         val moment = moments.filterValues { it >= 2 }.maxByOrNull { it.value }?.key
         return seen!!.copy(date = moment?.first, time = moment?.second)
@@ -30,27 +37,29 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
     fun read(lines: List<ScannedLine>): Receipt? {
         val rows = rows(lines)
         val fuel = fuel(rows) ?: return null
-        val paid = paid(rows, fuel.amountGr) ?: return null
+        val paid = paid(rows, repeated(rows, fuel)) ?: return null
         val (date, time) = moment(rows)
-        return Receipt(fuel.volumeMl, fuel.priceMilli, paid, date, time, station(rows))
+        return Receipt(fuel.volumeMl, fuel.priceMilli, paid, date, time, station.read(rows))
     }
 
     private class Fuel(val volumeMl: Long, val priceMilli: Long, val amountGr: Long, val score: Int)
 
     /** Trójka „litry, cena, wartość”, która się mnoży. Litry i cena muszą stać obok siebie, bo przypadkowe liczby też czasem pasują. */
     private fun fuel(rows: List<String>): Fuel? {
-        val numbers = rows.map(::decimals)
+        // „19*6,04” i „16 21*5 89” to też litry razy cena, ale tylko przy nazwie paliwa: „3*8,50” to raczej kawa
+        val numbers = rows.map { row -> (decimals(row) + if (isFuel(row)) faint(row) else emptyList()).sortedBy { it.at } }
         val found = mutableListOf<Fuel>()
         rows.indices.forEach { i ->
             // Dwie kawy po 8,50 też się mnożą, więc sama zgodność nie wystarczy: obok musi stać nazwa paliwa albo litry
             val named = isFuel(rows[i]) || i > 0 && isFuel(rows[i - 1])
-            if (OTHER_LIQUIDS.containsMatchIn(plain(rows[i])) || i > 0 && OTHER_LIQUIDS.containsMatchIn(plain(rows[i - 1]))) return@forEach
+            // Liczby płynu bywają w wierszu pod nim, ale może tam już być paliwo
+            if (OTHER_LIQUIDS.containsMatchIn(plain(rows[i])) || i > 0 && !isFuel(rows[i]) && OTHER_LIQUIDS.containsMatchIn(plain(rows[i - 1]))) return@forEach
             val here = numbers[i]
             for (v in here.indices) for (p in here.indices) {
                 val volume = here[v].value
                 val price = here[p].value
                 if (p == v || volume !in LITRES || price !in PRICES || !named && !here[v].litres) continue
-                for (near in i..minOf(i + 1, rows.lastIndex)) for (amount in numbers[near].map { it.value }) {
+                for (near in i..minOf(i + 1, rows.lastIndex)) for (amount in numbers[near].flatMap { listOfNotNull(it.value, withoutLetter(it.value)) }) {
                     if (near == i && (amount == volume || amount == price) || amount % 10 != 0L) continue
                     val amountGr = amount / 10
                     if (abs(volume * price - amountGr * 10_000) > TOLERANCE_GR * 10_000) continue
@@ -59,6 +68,13 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
             }
         }
         return found.maxWithOrNull(compareBy({ it.score }, { it.amountGr }))
+    }
+
+    /** Ostatnia cyfra kwoty bywa źle odczytana, a grosz różnicy mieści się w zaokrągleniu. Ta sama kwota stoi na paragonie kilka razy, więc liczy się najczęstsza. */
+    private fun repeated(rows: List<String>, fuel: Fuel): Long {
+        val exact = fuel.volumeMl * fuel.priceMilli
+        val close = rows.flatMap(::decimals).filter { it.value % 10 == 0L }.map { it.value / 10 }.filter { abs(exact - it * 10_000) <= TOLERANCE_GR * 10_000 } + fuel.amountGr
+        return close.groupingBy { it }.eachCount().maxWith(compareBy({ it.value }, { -abs(exact - it.key * 10_000) })).key
     }
 
     /** Bez liczb, bo „12,95” to nie benzyna 95. */
@@ -92,13 +108,8 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
 
     private fun date(row: String): LocalDate? = PrintedText.date(row) { it <= today && it >= today.minusYears(1) }
 
-    private fun station(rows: List<String>): String? {
-        val text = " " + rows.joinToString(" ", transform = ::plain) + " "
-        return stations.filter { plain(it).length >= 2 && " ${plain(it)} " in text }.maxByOrNull { it.length }
-    }
-
-    /** W tysięcznych. [litres] oznacza literę „l” tuż za liczbą. */
-    private class Decimal(val value: Long, val litres: Boolean)
+    /** W tysięcznych. [at] to miejsce w wierszu, a [litres] oznacza literę „l” tuż za liczbą. */
+    private class Decimal(val value: Long, val at: Int, val litres: Boolean)
 
     private companion object {
         const val TOLERANCE_GR = 2L
@@ -114,14 +125,24 @@ class ReceiptReader(private val today: LocalDate, private val stations: List<Str
 
         /** Liczba z dwoma albo trzema miejscami po przecinku; aparat czasem dokłada przy nim odstęp. */
         val DECIMAL = Regex("""(?<![\d,.\-])(\d{1,4}) ?[,.] ?(\d{2,3})(?![\d\-]|[,.]\d)""")
+        /** Litry bez grosza po przecinku, a potem litry i cena, z których zniknął przecinek. */
+        val WHOLE_LITRES = Regex("""(?<![\d,.\-*])(\d{1,3}) ?[*xX×] ?(?=\d{1,2} ?[,. ] ?\d{2})""")
+        val FAINT_LITRES = Regex("""(?<![\d,.\-*])(\d{1,3}) (\d{2,3}) ?[*xX×]""")
+        val FAINT_PRICE = Regex("""[*xX×] ?(\d) (\d{2})(?!\d)""")
         val AFTER_LITRES = Regex("""^ ?[lL](?![a-zA-Z])""")
 
         /** Kwota rabatu, także z minusem z przodu albo z tyłu. */
         val AMOUNT = Regex("""(?<![\d,.])(\d{1,4}) ?[,.] ?(\d{2})(?!\d)""")
 
         fun decimals(row: String): List<Decimal> = DECIMAL.findAll(row).map {
-            Decimal(it.groupValues[1].toLong() * 1000 + it.groupValues[2].padEnd(3, '0').toLong(), AFTER_LITRES.containsMatchIn(row.substring(it.range.last + 1)))
+            Decimal(it.groupValues[1].toLong() * 1000 + it.groupValues[2].padEnd(3, '0').toLong(), it.range.first, AFTER_LITRES.containsMatchIn(row.substring(it.range.last + 1)))
         }.toList()
+
+        fun faint(row: String): List<Decimal> = WHOLE_LITRES.findAll(row).map { Decimal(it.groupValues[1].toLong() * 1000, it.range.first, litres = false) }.toList() +
+            (FAINT_LITRES.findAll(row) + FAINT_PRICE.findAll(row)).map { Decimal(it.groupValues[1].toLong() * 1000 + it.groupValues[2].padEnd(3, '0').toLong(), it.range.first, litres = false) }
+
+        /** „95.48B” bywa odczytane jako „95.488”, a „95.48A” jako „95.484”. */
+        fun withoutLetter(value: Long): Long? = (value - value % 10).takeIf { value % 10 == 8L || value % 10 == 4L }
 
         fun amounts(row: String): List<Long> = AMOUNT.findAll(row).map { it.groupValues[1].toLong() * 100 + it.groupValues[2].toLong() }.toList()
     }

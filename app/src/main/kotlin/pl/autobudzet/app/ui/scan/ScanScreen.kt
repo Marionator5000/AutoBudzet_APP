@@ -126,6 +126,7 @@ private fun View(scan: Scan, camera: TextCamera, torch: Boolean) {
     val odometer = scan.step == ScanStep.ODOMETER
     camera.Preview(
         torch,
+        if (odometer) ODOMETER_ZOOM else 1f,
         { lines -> scan.onText(if (scan.step == ScanStep.ODOMETER) lines.inside(odometerFrame(size, density)) else lines) },
         Modifier.fillMaxSize().onSizeChanged { size = it },
     )
@@ -134,6 +135,9 @@ private fun View(scan: Scan, camera: TextCamera, torch: Boolean) {
         corners(frame)
     }
 }
+
+/** Kierownica nie pozwala podejść bliżej, a cyfry przebiegu bywają kilka razy mniejsze niż reszta wskaźników. */
+private const val ODOMETER_ZOOM = 2f
 
 /** Ramka na środku podglądu; liczy się tylko tekst, którego środek w niej leży. */
 private fun odometerFrame(size: IntSize, density: Density): Rect = with(density) {
@@ -198,7 +202,7 @@ private fun details(ticket: ParkingTicket): String = when {
 
 private fun details(receipt: Receipt): String {
     val product = "${Numbers.price(receipt.volumeMl)} l × ${Numbers.price(receipt.priceMilli)} zł"
-    return if (receipt.discounted) "$product, po rabacie" else "$product, zgadza się"
+    return listOfNotNull(if (receipt.discounted) "$product, po rabacie" else "$product, zgadza się", receipt.station).joinToString("\n")
 }
 
 @Composable

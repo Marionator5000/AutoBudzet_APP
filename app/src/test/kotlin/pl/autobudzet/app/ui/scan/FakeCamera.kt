@@ -16,12 +16,15 @@ class FakeCamera : TextCamera {
     var torch = false
         private set
 
+    var zoom = 0f
+        private set
+
     /** Tyle klatek, ile trzeba, żeby odczyt się ustalił. */
     fun see(lines: List<ScannedLine>, frames: Int = 3) = repeat(frames) { report!!(lines) }
 
     @Composable
-    override fun Preview(torch: Boolean, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
-        SideEffect { report = onText; this.torch = torch }
+    override fun Preview(torch: Boolean, zoom: Float, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
+        SideEffect { report = onText; this.torch = torch; this.zoom = zoom }
         Box(modifier.background(Color.DarkGray).semantics { contentDescription = "Podgląd" })
     }
 }

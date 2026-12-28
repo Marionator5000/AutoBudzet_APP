@@ -129,11 +129,99 @@ class ReceiptReaderTest {
     }
 
     @Test
-    fun `stacja tylko z wcześniej wpisanych, najdokładniejsza`() {
-        assertEquals(null, read(simple.replace("PRZY OBWODNICY", "NOWA"))!!.station)
-        assertEquals("krótka nazwa", "BP", ReceiptReader(today, listOf("BP")).read(printed(simple.replace("STACJA PRZY", "BP PRZY")))!!.station)
-        assertEquals("część słowa to za mało", null, ReceiptReader(today, listOf("Obwod")).read(printed(simple))!!.station)
+    fun `własna nazwa stacji z historii wygrywa z adresem`() {
+        assertEquals("Przykładowa 1, Miasto", read(simple.replace("PRZY OBWODNICY", "NOWA"))!!.station)
+        assertEquals("sama sieć, gdy adresu nie widać", "BP", ReceiptReader(today, listOf("BP")).read(printed(simple.replace("STACJA PRZY OBWODNICY", "BP 24H").replace("ul. Przykładowa 1, 00-000 Miasto", "")))!!.station)
+        assertEquals("część słowa to za mało", "Przykładowa 1, Miasto", ReceiptReader(today, listOf("Obwod")).read(printed(simple))!!.station)
         assertEquals("Przy obwodnicy", ReceiptReader(today, listOf("obwodnicy", "Przy obwodnicy")).read(printed(simple))!!.station)
+    }
+
+    /** Dwa adresy u góry, litry bez przecinka i inne zakupy, jak na paragonach z dużych sieci. */
+    private val chain = """
+        ORLEN
+        ORLEN S.A.
+        00-411 STOLICA, UL.FABRYCZNA 7
+        STACJA PALIW NR 1234 W MIASTECZKU
+        UL. KWIATOWA 76, 00-200 MIASTECZKO
+        BDO 000000000
+        NIP: 000-00-00-000 | W000000
+        PARAGON F ISKALNY
+        EFECTA 95 CN27101245 (B)D(1) 19*6.04 114.76B
+        Sprzedaż opodatkowana B: | 114.76
+        Kwota PTU B 8% | 8.50
+        SUMA PTU | 8.50
+        SUMA: | PLN 114.76
+        DO ZAPŁATY: | 114.76
+        Karta: | 114.76
+        F000000 #  14\K3 Kasjer:58  10-11-2026 15:30
+        Suma punktów: | 18 318
+    """
+
+    @Test
+    fun `duża sieć - adres stacji, a nie siedziby, i litry bez przecinka`() {
+        assertEquals(Receipt(19000, 6040, 11476, LocalDate.of(2026, 11, 10), LocalTime.of(15, 30), "Orlen, Kwiatowa 76, Miasteczko"), read(chain))
+        val washer = chain.replace("EFECTA 95 CN27101245 (B)D(1) 19*6.04 114.76B", "PŁYN ZIMOWY 3L (A) 1*41.99 | 41.99A\n        EFECTA 95 CN27101245 (B)D(3) 17.86*5.99\n        | 106.98B")
+            .replace("PLN 114.76", "PLN 148.97").replace("| 114.76", "| 148.97")
+        assertEquals("płyn do spryskiwaczy nie wchodzi do paliwa", Triple(17860L, 5990L, 10698L), read(washer)!!.run { Triple(volumeMl, priceMilli, amountGr) })
+        assertEquals("trzy kawy pod paliwem to nie paliwo", 11476L, read(chain.replace("114.76B", "114.76B\n        KAWA 3*8.50 25.50B").replace("PLN 114.76", "PLN 140.26"))!!.amountGr)
+    }
+
+    private fun station(vararg rows: String, known: List<String> = emptyList()) = StationReader(known).read(rows.toList() + "PARAGON FISKALNY" + "ul. Reklamowa 5, 00-999 Inne")
+
+    @Test
+    fun `adres stacji w różnych układach`() {
+        assertEquals("ulica i miasto osobno", "Shell, al. Długa 7A, Nowe Miasto", station("SHELL POLSKA SP. Z O.O.", "UL. CENTRALNA 1, 00-100 STOLICA", "STACJA PALIW SHELL 01", "AL. DŁUGA 7A", "00-300 NOWE MIASTO"))
+        assertEquals("miasto przed ulicą", "BP, Krótka 3, Wioska", station("BP EUROPA SE", "00-100 STOLICA UL. CENTRALNA 1", "BP WIOSKA", "00-301 WIOSKA", "UL. KRÓTKA 3"))
+        assertEquals("mała stacja z jednym adresem", "Polna 12, Wioska-Kolonia", station("PALIWA KOWALSCY SP. J.", "ul. Polna 12, 00-302 WIOSKA-KOLONIA"))
+        assertEquals("wieś bez ulic", "Moya, Wioska 5", station("MOYA", "00-100 STOLICA, UL. CENTRALNA 1", "STACJA PALIW", "WIOSKA 5, 00-302 WIOSKA"))
+        assertEquals("liczba w nazwie ulicy i rzymska", "Orlen, Jana Pawła II 14, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. JANA PAWŁA II 14, 00-200 MIASTECZKO"))
+        assertEquals("Orlen, 3 Maja 14/2, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. 3 MAJA 14/2, 00-200 MIASTECZKO"))
+        assertEquals("blade kreski i kropki", "Orlen, Kwiatowa 76, Miasteczko", station("ORLEN S.A.", "00 411 STOLICA, UL .FABRYCZNA 7", "STACJA PALIW NR 1", "UL . KWIATOWA 76, 00 200 MIASTECZKO"))
+    }
+
+    @Test
+    fun `blady wydruk - prawdziwe pomyłki aparatu`() {
+        val faint = chain.replace("19*6.04 114.76B", "16. 21 *5 89\n        | 95.488").replace("EFECTA", "IFECIA").replace("114.76", "95.48").replace("10-11-2026", "10-11 2026")
+        assertEquals(Receipt(16210, 5890, 9548, LocalDate.of(2026, 11, 10), LocalTime.of(15, 30), "Orlen, Kwiatowa 76, Miasteczko"), read(faint))
+        assertEquals(16210L, read(faint.replace("16. 21 *5 89", "16 21*5.89"))!!.volumeMl)
+        assertEquals("ostatnia cyfra źle odczytana w jednym miejscu", 11476L, read(chain.replace("114.76B", "114.78B"))!!.amountGr)
+        val little = faint.replace("16. 21 *5 89", "8.39*5 58").replace("95.488", "46.82B").replace("95.48", "46.82")
+        assertEquals("mało litrów: pierwsze na wydruku są litry, a nie cena", 8390L to 5580L, read(little)!!.run { volumeMl to priceMilli })
+        assertEquals("a gdy się nie zgadza, to nic", null, read(faint.replace("16. 21 *5 89", "16. 21 *5 69")))
+    }
+
+    @Test
+    fun `nazwy miast i ulic odzyskują polskie litery i zgubione kawałki`() {
+        fun chainStation(address: String) = station("ORLEN S.A.", "09 411 P OCK, M .CHHMIKOW 7", "SIACJA PAL IW NR 1 W", address)
+        assertEquals("Orlen, Mickiewicza 76, Łódź", chainStation("U. M ICKIEWICZA 76, 90-200 LODZ"))
+        assertEquals("Orlen, Łukasiewicza 15, Rzeszów", chainStation("U. UKASIEWICZA 15, 35 400 RZESZOW"))
+        assertEquals("Orlen, Słowackiego 3, Radomsko", chainStation("UL. SEOWACKIEGO 3, 97-500 RADONSKO"))
+        assertEquals("Orlen, Polna 8, Ciechanów", chainStation("UI. POLNA 8, 06-400 CECHANOW"))
+        assertEquals("nieznane nazwy zostają", "Orlen, Zmyślna 8, Nibylandia", chainStation("UL. ZMYŚLNA 8, 06-400 NIBYLANDIA"))
+        assertEquals("podobne miasto z drugiego końca kraju to nie literówka", "Orlen, Polna 8, Radonsko", chainStation("UL. POLNA 8, 06-400 RADONSKO"))
+    }
+
+    @Test
+    fun `siedziby sieci nie podaje jako stacji`() {
+        assertEquals(null, station("ORLEN S.A.", "00-411 STOLICA, UL.FABRYCZNA 7"))
+        assertEquals("adres stacji nieczytelny", null, station("ORLEN S.A.", "00-411 STOLICA, UL.FABRYCZNA 7", "STACJA PALIW NR 1234 W MIASTECZKU", "U? KW?AT? 76"))
+        assertEquals(null, station("ORLEN", "BDO 000000000"))
+    }
+
+    @Test
+    fun `drobna pomyłka w odczycie nie tworzy drugiej stacji`() {
+        val known = listOf("Orlen", "Orlen, Kwiatowa 76, Miasteczko", "Orlen, Kwiatowa 7, Miasteczko")
+        assertEquals("Orlen, Kwiatowa 76, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. KWIAIOWA 76, 00-200 MIASTECZK0", known = known))
+        assertEquals("siódemka jak dwójka", "Orlen, Kwiatowa 76, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. KWIATOWA 26, 00-200 MIASTECZKO", known = known))
+        assertEquals("inny numer to inna stacja", "Orlen, Kwiatowa 78, Miasteczko", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. KWIATOWA 78, 00-200 MIASTECZKO", known = known))
+        assertEquals("poprawiona ręcznie nazwa zostaje", "Orlen, Łąkowa 5, Płonne", station("ORLEN S.A.", "STACJA PALIW NR 1", "UL. LAKOWA 5, 00-200 PLONNE", known = listOf("Orlen, Łąkowa 5, Płonne")))
+    }
+
+    @Test
+    fun `adres to ten, który powtarza się najczęściej`() {
+        val reader = ReceiptReader(today, emptyList())
+        repeat(2) { reader.add(printed(chain)) }
+        assertEquals("Orlen, Kwiatowa 76, Miasteczko", reader.add(printed(chain.replace("KWIATOWA", "KWIATQWA")))!!.station)
     }
 
     @Test

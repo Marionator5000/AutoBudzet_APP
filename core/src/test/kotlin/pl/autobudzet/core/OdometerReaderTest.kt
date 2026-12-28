@@ -22,6 +22,18 @@ class OdometerReaderTest {
     }
 
     @Test
+    fun `licznik dzienny ze zgubioną kropką to nie przebieg`() {
+        fun both(trip: String, last: Int?) = OdometerReader(last).read(listOf(line(trip, 17), line("9140 km", 15)))
+        for (trip in listOf("trip 9140.6 km", "trip 91406 km", "trip 9140 6 km", "Trlp 91406 km", "91406 km")) {
+            assertEquals(trip, 9140, both(trip, 9033))
+            assertEquals("$trip, pierwszy wpis", 9140, both(trip, null))
+        }
+        assertEquals("skasowany kilometry temu, a pasuje do przebiegu", 9140, both("trip 9412 km", 9033))
+        assertEquals("sam licznik dzienny", null, OdometerReader(null).read(listOf(line("trip 91406 km"))))
+        assertEquals("w jednym wierszu", 9140, OdometerReader(null).read(listOf(line("trip 91406 km 9140 km"))))
+    }
+
+    @Test
     fun `liczba musi pasować do ostatniego przebiegu`() {
         assertEquals("bez zmiany od ostatniego wpisu", 84000, read("84000"))
         assertEquals("mniej niż ostatnio", null, read("83999"))

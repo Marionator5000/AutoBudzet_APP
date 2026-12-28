@@ -72,6 +72,7 @@ class ScanScreenTest {
         open()
         rule.onNodeWithText("Krok 1 z 2. Nakieruj ramkę na przebieg.").assertIsDisplayed()
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        assertEquals("cyfry przebiegu są małe", 2f, camera.zoom)
         rule.photo("skan-start")
         camera.see(listOf(at(0.1f, "14:18"), at(0.2f, "zasięg 540 km"), at(0.5f, "84320 km")))
         rule.onNodeWithText("84320 km").assertIsDisplayed()
@@ -85,7 +86,8 @@ class ScanScreenTest {
         camera.see(receipt)
         rule.onNodeWithText("Odczytano 21.12.2026, 17:42").assertIsDisplayed()
         rule.onNodeWithText("268,13 zł").assertIsDisplayed()
-        rule.onNodeWithText("44,10 l × 6,08 zł, zgadza się").assertIsDisplayed()
+        rule.onNodeWithText("44,10 l × 6,08 zł, zgadza się\nPrzy obwodnicy").assertIsDisplayed()
+        assertEquals("cały paragon ma się zmieścić", 1f, camera.zoom)
         rule.photo("skan-paragon")
         assertEquals("bez zatwierdzenia nic się nie dzieje", null to 0, read to ended)
         rule.onNodeWithText("Zatwierdź").performClick()
@@ -145,7 +147,7 @@ class ScanScreenTest {
         rule.onNodeWithText("Pomiń").performClick()
         camera.see(receipt.dropLast(1) + ScannedLine("OPUST -17,64", 50, 240, 40) + ScannedLine("SUMA PLN 250,49", 50, 300, 40))
         rule.onNodeWithText("250,49 zł").assertIsDisplayed()
-        rule.onNodeWithText("44,10 l × 6,08 zł, po rabacie").assertIsDisplayed()
+        rule.onNodeWithText("44,10 l × 6,08 zł, po rabacie\nPrzy obwodnicy").assertIsDisplayed()
     }
 
     @Test fun `przy wydatku jest tylko licznik`() {
