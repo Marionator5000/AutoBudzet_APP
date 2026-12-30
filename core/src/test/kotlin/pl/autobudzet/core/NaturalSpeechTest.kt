@@ -92,4 +92,78 @@ class NaturalSpeechTest {
             assertEquals("ziarno $seed: $text", SpokenRefuel(km, price * 10, volume * 10, amount.takeIf { paid }), VoiceReader.refuel(text))
         }
     }
+
+    @Test fun `przejechana trasa to nie stan licznika`() {
+        val fuel = SpokenRefuel(84320, 6080, 40000)
+        listOf(
+            "przebieg 84320 przejechane 540 km zatankowałem 40 litrów po 6,08", "40 litrów po 6,08 przebieg 84320 przejechane 540 km", "licznik 84320 przejechane 612 km 40 litrów po 6,08",
+            "przebieg 84320 przejechane 1200 km zatankowałem 40 litrów po 6,08", "przebieg 84320 przejechane 540 zatankowałem 40 litrów po 6,08", "przebieg 84320 540 km przejechane 40 litrów po 6,08",
+        ).forEach { assertEquals(it, fuel, refuel(it)) }
+        assertEquals(SpokenRefuel(volumeMl = 40000), refuel("przejechane 540 km od ostatniego tankowania 40 litrów"))
+        assertEquals("a to jest stan licznika", fuel, refuel("przejechane 84320 km 40 litrów po 6,08"))
+    }
+
+    @Test fun `„miałem” to też przebieg, o ile nie padł drugi`() {
+        val fuel = SpokenRefuel(84320, 6080, 40000)
+        listOf(
+            "wczoraj zatankowałem 40 litrów po 6,08 miałem 84320", "miałam 84320 zatankowałam 40 litrów po 6,08", "zatankowałem 40 litrów po 6,08 jak miałem 84320", "ostatnio 84320 zatankowałem 40 litrów po 6,08",
+            "przebieg 84320 zatankowałem 40 litrów po 6,08 zostało mi 200 zł", "przebieg 84320 zatankowałem 40 litrów po 6,08 zostały 2 litry", "wcześniej miałem 83700 a teraz 84320, 40 litrów po 6,08", "mam 84320 a miałem 83700, 40 litrów po 6,08",
+        ).forEach { assertEquals(it, fuel, refuel(it)) }
+    }
+
+    @Test fun `rodzaj benzyny ze spacją nie dokleja się do litrów`() {
+        listOf("E 10 45 litrów", "E10 45 litrów", "E 5 45 litrów", "benzyna 95 E 10 45 litrów", "pb 95 45 litrów").forEach { assertEquals(it, SpokenRefuel(volumeMl = 45000), refuel(it)) }
+    }
+
+    @Test fun `liczba z innego słowa nie staje się ceną`() {
+        listOf(
+            "przebieg 84320 zatankowałem 40 litrów średnie spalanie 7,20", "przebieg 84320 40 litrów parking 8,50", "przebieg 84320 40 litrów zużycie 7,20", "przebieg 84320 40 litrów i jeszcze coś tam 8,50",
+        ).forEach { assertEquals(it, SpokenRefuel(84320, null, 40000), refuel(it)) }
+        listOf("przebieg 84320 40 litrów 6,08", "przebieg 84320 40 litrów benzyny 6,08", "przebieg 84320 40 litrów i 6,08").forEach { assertEquals(it, SpokenRefuel(84320, 6080, 40000), refuel(it)) }
+    }
+
+    @Test fun `„do pełna” liczy się ostatnie i nie myli z niepełnym bakiem`() {
+        listOf("nie pełny bak 40 litrów", "niepełny bak 40 litrów", "nie był pełny bak 40 litrów", "prawie pełny bak 40 litrów", "prawie do pełna 40 litrów", "do pełna 40 litrów poprawka nie do pełna").forEach { assertEquals(it, SpokenRefuel(volumeMl = 40000, full = false), refuel(it)) }
+        listOf("nie do pełna 40 litrów poprawka do pełna", "nie do pełna 40 litrów nie jednak do pełna", "pełny bak 40 litrów").forEach { assertEquals(it, SpokenRefuel(volumeMl = 40000, full = true), refuel(it)) }
+    }
+
+    @Test fun `nazwa ulicy i termin ważności to nie dzień wpisu`() {
+        val today = LocalDate.of(2026, 12, 30)
+        fun day(text: String) = SpokenDay.read(text, today)
+        listOf(
+            "parking na ulicy 3 Maja 12 zł", "myjnia plac 1 maja 20 zł", "Orlen 11 listopada 40 litrów", "polisa od 15 stycznia 900 zł", "przegląd ważny do 30 listopada 98 zł", "winieta na 20 grudnia 40 zł", "ważne do dnia 30 listopada 98 zł",
+        ).forEach { assertEquals(it, null, day(it)) }
+        assertEquals(LocalDate.of(2026, 12, 26), day("26 grudnia zapłaciłem 900 zł za polisę od 15 stycznia"))
+        assertEquals("z rokiem to na pewno dzień", LocalDate.of(2026, 5, 3), day("3 maja 2026 zapłaciłem 12 zł"))
+        assertEquals("a tydzień po święcie też", LocalDate.of(2026, 11, 11), SpokenDay.read("11 listopada zapłaciłem 12 zł", LocalDate.of(2026, 11, 18)))
+        assertEquals(SpokenExpense(amountGr = 1200, place = "ul. 3 Maja"), VoiceReader.expense("parking na ulicy 3 Maja 12 zł"))
+    }
+
+    @Test fun `dzień też poprawia się, mówiąc jeszcze raz`() {
+        val today = LocalDate.of(2026, 12, 30)
+        fun day(text: String) = SpokenDay.read(text, today)
+        assertEquals(LocalDate.of(2026, 12, 27), day("26 grudnia 40 litrów poprawka 27 grudnia"))
+        assertEquals(LocalDate.of(2026, 12, 27), day("w sobotę 40 litrów nie w niedzielę"))
+        assertEquals(LocalDate.of(2026, 12, 27), day("w niedzielę a nie w sobotę 40 litrów"))
+        assertEquals(LocalDate.of(2026, 12, 26), day("wczoraj 40 litrów nie w sobotę"))
+        assertEquals(null, day("wczoraj 40 litrów nie dzisiaj"))
+        assertEquals("„dzisiaj” obok innego dnia niczego nie poprawia", LocalDate.of(2026, 12, 29), day("wczoraj 40 litrów a dzisiaj mam przebieg 84320"))
+    }
+
+    @Test fun `miejsce to tylko miejsce`() {
+        fun place(text: String) = VoiceReader.expense(text).place
+        listOf("koło zapasowe 200 zł", "kupiłem koło dojazdowe za 200 zł", "przy wymianie oleju 200 zł", "przy przeglądzie 98 zł", "przy tankowaniu kupiłem płyn za 20 zł").forEach { assertEquals(it, null, place(it)) }
+        assertEquals("Przy szpitalu", place("parking przy szpitalu w piątek 12 zł"))
+        assertEquals("Przy szpitalu", place("parking przy szpitalu wczoraj 12 zł"))
+        assertEquals("Koło dworca", place("parking koło dworca 12 zł"))
+        assertEquals("Koło dworca", place("koło dworca parking 12 zł"))
+        assertEquals("Przy hotelu w Krakowie", place("parking przy hotelu w Krakowie 12 zł"))
+    }
+
+    @Test fun `numer domu to nie pieniądze`() {
+        assertEquals(SpokenExpense(amountGr = 2500, place = "ul. Długiej 5"), VoiceReader.expense("myjnia na ulicy Długiej 5 25 zł"))
+        assertEquals(SpokenExpense(amountGr = 16000, place = "ul. Lipowej 12"), VoiceReader.expense("warsztat przy ulicy Lipowej 12 160 zł").copy(description = null, place = "ul. Lipowej 12"))
+        assertEquals("jedyna liczba to kwota", SpokenExpense(amountGr = 2500, place = "ul. Długiej"), VoiceReader.expense("myjnia na ulicy Długiej 25"))
+        assertEquals(SpokenExpense(amountGr = 120000, place = "ul. Długiej"), VoiceReader.expense("naprawa na ulicy Długiej 1 200 zł"))
+    }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,8 +78,12 @@ open class AutoBudzetApp : Application() {
     protected open fun scheduleWork() {
         BackupWorker.schedule(this)
         DailyWorker.schedule(this)
-        // Nowy, poprawiony, usunięty albo odtworzony termin od razu przestawia budzik
-        background.launch { repository.allReminders.distinctUntilChanged().collect { checkReminders() } }
+        watchReminders()
+    }
+
+    /** Nowy, poprawiony, usunięty albo odtworzony termin od razu przestawia budzik, tak samo jak auto, które staje się dawne albo wraca. */
+    internal fun watchReminders() {
+        background.launch { combine(repository.allReminders, repository.cars) { reminders, cars -> reminders to cars }.distinctUntilChanged().collect { checkReminders() } }
     }
 
     protected open fun wakeAt(at: LocalDateTime?) = ReminderAlarm(this).set(at)

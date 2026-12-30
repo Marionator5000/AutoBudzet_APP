@@ -35,15 +35,16 @@ object VoiceReader {
     fun best(versions: List<String>, score: (String) -> Int): String = versions.maxBy(score)
 
     fun refuel(text: String, stations: List<String> = emptyList()): SpokenRefuel {
-        val full = if (NOT_FULL.containsMatchIn(text)) false else if (FULL.containsMatchIn(text)) true else null
-        val tokens = SpokenNumbers.read(text.replace(NOT_FULL, " ").replace(FULL, " "))
+        val full = FULL.findAll(text).lastOrNull()?.let { it.groups[1] == null }
+        val tokens = SpokenNumbers.read(text.replace(FULL, " "))
         return values(REFUEL.read(tokens)).copy(station = station(tokens, stations), full = full)
     }
 
     fun expense(text: String): SpokenExpense {
         val named = named(SpokenNumbers.read(text))
-        val meant = EXPENSE.read(SpokenNumbers.multiplied(named.rest))
-        return SpokenExpense(meant.last(Kind.KM)?.let(::km), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 }, named.place ?: beside(named.rest), named.description)
+        val beside = if (named.place == null) beside(named.rest) else null
+        val meant = EXPENSE.read(SpokenNumbers.multiplied(named.rest.filterIndexed { i, _ -> i != beside?.house }))
+        return SpokenExpense(meant.last(Kind.KM)?.let(::km), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 }, named.place ?: beside?.name, named.description)
     }
 
     /** [known] to nazwy pozycji, które już są w formularzu. */
@@ -80,7 +81,7 @@ object VoiceReader {
         val unnamed = meant.filter { !it.named && it.kind != Kind.NONE }
         fun fits(it: Meant) = when (it.kind) {
             Kind.KM -> it.number.whole >= 1000 && it.number.fraction.isEmpty()
-            Kind.PRICE -> agrees || amount == null && volume != null && volume >= 5_000 && it.number.fraction.length == 2 && it.number.milli in 4_000..9_990
+            Kind.PRICE -> agrees || amount == null && volume != null && volume >= 5_000 && it.afterLitres && it.number.fraction.length == 2 && it.number.milli in 4_000..9_990
             else -> agrees
         }
         if (unnamed.any { !fits(it) }) return null
@@ -117,29 +118,45 @@ object VoiceReader {
 
     private fun volume(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 500..20_000) it / 100 else it }.takeIf { it in 100..<500_000 }
 
-    /** Miejsce z samego zdania: „parking przy dworcu”, „myjnia na ulicy Długiej 5”. „Przy przebiegu 8450” i „przy okazji” to nie miejsca. */
-    private fun beside(tokens: List<Spoken>): String? {
+    /** [house]: gdzie w wypowiedzi stoi numer domu, żeby nie liczył się jako pieniądze. */
+    private class Beside(val name: String, val house: Int?)
+
+    /** Miejsce z samego zdania: „parking przy dworcu”, „myjnia na ulicy Długiej 5”. „Przy przebiegu 8450”, „przy okazji” i „koło zapasowe” to nie miejsca. */
+    private fun beside(tokens: List<Spoken>): Beside? {
         for (at in tokens.indices) {
             val word = tokens[at] as? SpokenWord ?: continue
-            val street = word.plain == "ul" || word.plain == "ulicy" || word.plain == "alei" || word.plain == "placu"
-            if (!street && word.plain !in BESIDE) continue
-            val name = tokens.drop(at + 1).takeWhile { it is SpokenWord }.map { it as SpokenWord }.takeWhile { it.plain !in AFTER_PLACE && !isKeyword(it.plain) && !isUnit(it.plain) && NOT_PLACE.none(it.plain::startsWith) }.take(MAX_PLACE_WORDS)
-            if (name.isEmpty()) continue
-            // „Długa 5”: numer domu, o ile nie stoi za nim jednostka
-            val number = (tokens.getOrNull(at + 1 + name.size) as? SpokenNumber)?.takeIf { street && it.fraction.isEmpty() && it.whole <= 300 && (tokens.getOrNull(at + 2 + name.size) as? SpokenWord)?.let { next -> isUnit(next.plain) } != true }
+            val street = word.plain in STREET
+            if (!street && (word.plain !in BESIDE || (tokens.getOrNull(at + 1) as? SpokenWord)?.plain in STREET)) continue
+            val name = tokens.drop(at + 1).takeWhile { it is SpokenWord }.map { it as SpokenWord }.takeWhile { it.plain !in AFTER_PLACE && !isKeyword(it.plain) && !isUnit(it.plain) && NOT_PLACE.none(it.plain::startsWith) }
+                .take(MAX_PLACE_WORDS).dropLastWhile { it.plain in EDGES }
+            if (name.isEmpty() || name[0].plain in EDGES) continue
+            val house = (at + 1 + name.size).takeIf { street && isHouse(tokens, it) }
             val first = if (word.plain.startsWith("ul")) "ul." else word.text.replaceFirstChar { it.titlecase(Locale.ROOT) }
-            return (listOf(first) + name.map { it.text } + listOfNotNull(number?.whole)).joinToString(" ")
+            return Beside(streetNames((listOf(first) + name.map { it.text } + listOfNotNull(house?.let { (tokens[it] as SpokenNumber).whole })).joinToString(" ")), house)
         }
         return null
     }
 
+    /** „Długa 5 25 zł” i „Długa 5 za 25 zł”: numer domu, o ile kwota padła osobno. „Długa 1 200 zł” to jednak tysiąc dwieście. */
+    private fun isHouse(tokens: List<Spoken>, at: Int): Boolean {
+        val run = tokens.drop(at).takeWhile { it is SpokenNumber }.map { it as SpokenNumber }
+        val number = run.firstOrNull() ?: return false
+        if (number.fraction.isNotEmpty() || number.whole > 300) return false
+        if (run.size > 1) return number.whole >= 10 || run[1].whole !in 100..999
+        return (tokens.getOrNull(at + 1) as? SpokenWord)?.let { isUnit(it.plain) } != true && tokens.indices.any { i -> i != at && tokens[i] is SpokenNumber && isMoney(tokens, i) }
+    }
+
+    private val STREET = setOf("ul", "ulicy", "alei", "placu")
     private val BESIDE = setOf("przy", "kolo", "obok", "naprzeciwko")
-    private val AFTER_PLACE = setOf("za", "i", "a", "oraz", "na", "mam", "bo", "ale", "z", "to", "zl")
-    private val NOT_PLACE = listOf("okazj", "tym", "kasie", "zaplac", "koszt", "wydal", "dalem", "dalam", "godzin", "moim", "mojej", "stanie", "opis")
+    private val AFTER_PLACE = setOf("za", "i", "a", "oraz", "na", "mam", "bo", "ale", "z", "to", "zl", "wczoraj", "przedwczoraj", "dzisiaj", "dzis", "rano", "wieczorem", "parking", "myjnia") + SpokenDay.WEEKDAYS.keys
+    private val NOT_PLACE = listOf("okazj", "tym", "kasie", "zaplac", "koszt", "wydal", "dalem", "dalam", "godzin", "moim", "mojej", "stanie", "opis", "wymian", "przeglad", "odbior", "tankow", "zakup", "kupn", "napraw", "zapas", "dojazd", "felg")
     private const val MAX_PLACE_WORDS = 4
 
-    private val NOT_FULL = Regex("""(?<!\p{L})nie(\s+\p{L}+){0,2}\s+(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek)""", RegexOption.IGNORE_CASE)
-    private val FULL = Regex("""(?<!\p{L})(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek|pe[łl]ny\s+(bak|zbiornik))""", RegexOption.IGNORE_CASE)
+    /** Pierwsza grupa zaprzecza: „nie do pełna”, „nie był pełny bak”, „prawie do pełna”. „Nie, jednak do pełna” już nie. */
+    private val FULL = Regex(
+        """(?<!\p{L})((?:nie|prawie)(?:\s+(?!(?:jednak|tylko|ale|poprawka)(?!\p{L}))\p{L}+){0,2}\s+|nie)?(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek|pe[łl]ny\s+(?:bak|zbiornik))""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private class Named(val rest: List<Spoken>, val place: String?, val description: String?)
 
@@ -216,7 +233,7 @@ object VoiceReader {
 internal val EDGES = setOf("i", "a", "oraz", "to", "jest", "wynosi", "wyniosla", "teraz", "dzisiaj", "mam", "bylo", "byl", "byla", "byly", "na", "w", "no", "okolo", "rowne", "potem", "jeszcze", "plus", "z", "ze", "po", "za", "do", "od", "dnia", "tym", "stan", "nie", "przepraszam", "znaczy", "raczej", "jednak", "tylko", "sorry", "poprawka", "pomylka")
 
 /** Pierwsza litera wielka, reszta tak, jak usłyszał telefon. */
-internal fun sentence(words: List<SpokenWord>) = words.dropWhile { it.plain in EDGES }.dropLastWhile { it.plain in EDGES }.joinToString(" ") { it.text }.replaceFirstChar { it.titlecase(Locale.ROOT) }
+internal fun sentence(words: List<SpokenWord>) = words.dropWhile { it.plain in EDGES }.dropLastWhile { it.plain in EDGES }.joinToString(" ") { it.text }.let(::streetNames).replaceFirstChar { it.titlecase(Locale.ROOT) }
 
 /** Początki słów nazwy, bo „łożyska” to też łożysko, a „na Orlenie” to Orlen. Krótkie słowo musi się zgadzać w całości. */
 internal fun stems(name: String): List<String> =
@@ -226,3 +243,6 @@ private const val WHOLE = '|'
 
 internal fun startsWith(words: List<SpokenWord>, at: Int, stems: List<String>): Boolean =
     at + stems.size <= words.size && stems.indices.all { "${words[at + it].plain}$WHOLE".startsWith(stems[it]) }
+
+/** „3Maja” z powrotem jako „3 Maja”; pisane razem nie wygląda ani na liczbę, ani na dzień. */
+private fun streetNames(text: String) = text.replace(SpokenNumbers.JOINED_DATE, "$1 $2")

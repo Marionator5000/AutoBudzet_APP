@@ -255,12 +255,19 @@ internal object SpokenNumbers {
     /** Granica słowa. Zwykłe „\b” nie wszędzie uważa „ł” za literę, a wtedy „weszło 14.10” wygląda jak „o 14:10”. */
     private const val EDGE = """(?:(?<![\p{L}\d])(?=[\p{L}\d])|(?<=[\p{L}\d])(?![\p{L}\d]))"""
 
+    private const val MONTHS = "stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia"
+    val JOINED_DATE = Regex("""(\d{1,2})($MONTHS)""", RegexOption.IGNORE_CASE)
+
     /** Zwroty, które zapisane po swojemu tylko by przeszkadzały. Rodzaj benzyny nie jest liczbą do wpisania. */
     private val PHRASES: List<Pair<Regex, String>> = listOf(
-        """\b(benzyn\p{L}*|bezo[łl]owiow\p{L}*|etylin\p{L}*|pb|e)[\s-]*(95|98|(?:5|10)(?!\s+(?:przecinek|zł|zl|za\s|litr|\d{2}\b)))(?![\d,.:])""" to " ",
+        """\b(benzyn\p{L}*|bezo[łl]owiow\p{L}*|etylin\p{L}*)[\s-]*(95|98|(?:5|10)(?!\s+(?:przecinek|zł|zl|za\s|litr|\d{2}\b)))(?![\d,.:])""" to " ",
+        """\b(pb|e)[\s-]*(95|98|5|10)(?![\d,.:])""" to " ",
         """(zł|zl|złotych|zlotych)?\s*/\s*(litr|l)\b""" to " za litr ",
+        """\bul\.""" to "ul ",
+        // „Ulica 3 Maja” to nazwa, a nie dzień
+        """\b(ulic[aeyę]|ul|plac|placu|alei|aleja|aleje|rondo|rondzie|osiedle|osiedlu)\s+(\d{1,2})\s+($MONTHS)\b""" to "$1 $2$3",
         // Dzień i godzina nie są liczbami do wpisania
-        """\b\d{1,2}\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(\s+20\d\d)?(\s+roku)?\b""" to " , ",
+        """\b\d{1,2}\s+($MONTHS)(\s+20\d\d)?(\s+roku)?\b""" to " , ",
         """\b(o\s+(?:[01]?\d|2[0-3])[:.][0-5]\d|godz(ina|inie|\.)\s+\d{1,2}([:.]\d{2})?)(?![\d,])""" to " , ",
         // „Dystrybutor 4”
         """\b(dystrybutor\p{L}*|stanowisk\p{L}*|numer|nr)\s+(numer\s+|nr\s+)?\d{1,2}\b(?![.,]\d)""" to " , ",
