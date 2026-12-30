@@ -65,6 +65,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 57 | Aparat nadal nie odczytuje przebiegu, a zoom jest za mały; przycisk „zrób zdjęcie”, które program sam przeanalizuje | Makiety 54–56: zoom do 8 razy, zdjęcie z zaznaczoną liczbą, a gdy program nie jest pewien, dotknięcie liczby na zdjęciu albo wpisanie jej obok | 11 | ✅ 0.039, czeka na próbę w aucie |
 | 58 | Statystyki z innych aplikacji, których u nas jeszcze nie ma (zrzuty ekranu) | Makiety 57–60: podział kosztów na kole i koszt kategorii na dzień, paliwo w miesiącach z prognozą, ostatni bak na tle roku, tankowania do pełna, stan licznika z kropkami prac i każdy wykres na cały ekran | 11 | ✅ 0.040 |
 | 59 | Raport PDF do sprzedaży auta: cała historia, co i kiedy było robione, trochę statystyk, wykresów i tabel z kosztami | Makiety 61–64: „Więcej” → „Raport do sprzedaży”, wybór zawartości, plik do obejrzenia i wysłania. Zakup, kredyt i raty nigdy nie trafiają do raportu, a rejestracja, VIN, miejsca i notatki tylko po włączeniu | 11 | ✅ 0.040 |
+| 60 | „Wydane od zakupu” wlicza cały kredyt, który nie jest jeszcze spłacony | Liczą się tylko wydane pieniądze: wkład, opłaty i zapłacone raty, a pod wykresem jest dług do spłaty. Tak samo w sumie kilku aut. Koszt kilometra nadal ma całą cenę auta | 11 | 🔨 zrobione, czeka na wydanie |
 
 ## Uwaga 10: kategorie
 

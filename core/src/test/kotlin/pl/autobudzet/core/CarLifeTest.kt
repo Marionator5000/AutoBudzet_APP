@@ -175,7 +175,8 @@ class CarLifeTest {
         val life = life(twoYears + payments, loan = loan)!!
         // Cena 40 000 zł, wkład 10 000 zł i kredyt 33 000 zł: 3000 zł doliczył bank
         assertEquals(4000000L + 300000 + 23 * 6000, life.now.carGr)
-        assertEquals("od początku, bo bank doliczył to od razu", 4300000L, life.spent.first().carGr)
+        assertEquals("w dniu zakupu poszedł tylko wkład", 1000000L, life.spent.first().carGr)
+        assertEquals("wszystko spłacone, więc wydane tyle, ile kosztowało", life.now to 0L, life.spent.last() to life.owedGr)
         val sold = car.copy(former = Former(today, saleGr = 3000000))
         val soldLife = life(twoYears + payments, sold, loan)!!
         val summary = carCost(sold, twoYears + payments, BuiltInCategories.all, loan)!!
@@ -191,7 +192,27 @@ class CarLifeTest {
         val life = life(twoYears + payments, loan = loan)!!
         // 48 rat po 1000 zł za auto za 40 000 zł to 8000 zł odsetek; zapłacono 23 raty
         assertEquals(4000000L + 800000 * 23 / 48, life.now.carGr)
-        assertEquals(4000000L, life.spent.first().carGr)
+        // Bez kwoty kredytu wydane to po prostu zapłacone raty, a do spłaty jest 25 następnych
+        assertEquals(listOf(0L, 2300000L), listOf(life.spent.first().carGr, life.spent.last().carGr))
+        assertEquals(2500000L, life.owedGr)
+    }
+
+    @Test fun `wydane od zakupu to wkład, opłaty i zapłacone raty, bez kredytu, który został do spłaty`() {
+        val loan = Loan(1, 100000, YearMonth.of(2025, 2), 10, 48, added = 23, credit = Credit(3000000, LocalDate.of(2025, 1, 1), 5_000_000))
+        fun installments(count: Int) = (0..<count).map { Expense(300L + it, 1, LocalDate.of(2025, 2, 10).plusMonths(it.toLong()), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 60000, null), ExpenseItem(BuiltInCategories.INTEREST, 20000, null))) }
+        val start = listOf(cost(201, bought, BuiltInCategories.OWN_PAYMENT, 1000000), cost(202, bought, BuiltInCategories.PCC, 80000))
+        val life = life(twoYears + start + installments(23), loan = loan)!!
+        assertEquals(Spent(bought, 1080000, 0), life.spent.first())
+        assertEquals("po pierwszej racie", 1080000L + 80000, life.spent.first { it.date == LocalDate.of(2025, 2, 28) }.carGr)
+        // 10 000 zł wkładu, 800 zł podatku i 23 raty po 800 zł
+        assertEquals(Spent(today, 1080000L + 23 * 80000, 1680000), life.spent.last())
+        assertEquals("tyle samo, co na ekranie rat", loan.repaid(twoYears + start + installments(23))!!.leftGr, life.owedGr)
+        assertEquals("koszt auta to nadal cała cena", 4000000L + 80000 + 23 * 20000, life.now.carGr)
+        assertEquals(life.now.totalGr, life.spent.last().totalGr + life.owedGr)
+
+        assertEquals("wkładu nie wpisano, więc to cena bez kredytu", 1000000L, life(twoYears + installments(23), loan = loan)!!.spent.first().carGr)
+        val early = Expense(400, 1, LocalDate.of(2026, 6, 1), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 500000, null)))
+        assertEquals("nadpłata to też wydane pieniądze", life.spent.last().carGr + 500000, life(twoYears + start + installments(23) + early, loan = loan)!!.spent.last().carGr)
     }
 
     @Test fun `strata na miesiąc liczy się do dnia wyceny, a polisa odnowiona wcześniej tylko raz`() {

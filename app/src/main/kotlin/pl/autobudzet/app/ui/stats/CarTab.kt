@@ -91,7 +91,7 @@ internal fun CarTab(state: StatsUiState, model: StatsViewModel) {
     if (life.perKm.size > 1) KmCosts(state, life)
     if (life.later.isNotEmpty()) Later(life.later, life.wholeYear)
     if (life.years.size > 1) Years(life.years, life.priceKnown)
-    if (life.spent.size > 1 && life.now.totalGr > 0) SpentSoFar(life)
+    if (life.spent.size > 1 && life.spentNow.totalGr > 0) SpentSoFar(life)
     val loss = life.loss
     if (loss != null) Lost(loss, model) else if (life.priceKnown && !state.former) Section("Ile auto straciło") {
         WorthRow(null, model)
@@ -172,12 +172,13 @@ private fun YearRow(cells: List<String>, heading: Boolean, modifier: Modifier = 
 
 @Composable
 private fun SpentSoFar(life: CarLife) {
-    val now = life.now
+    val now = life.spentNow
     val blue = CategoryLook.of(BuiltInCategories.PURCHASE).ink
     val red = App.colors.accent
     val parts = "auto ${Numbers.zloty(now.carGr)} zł" to "jazda ${Numbers.zloty(now.runningGr)} zł"
     ChartSection(
         "Wydane od ${if (life.priceKnown) "zakupu" else "początku"}", { Side("razem ${Numbers.zloty(now.totalGr)} zł") }, legend = if (!life.priceKnown) null else ({ Legend(blue to parts.first, red to parts.second) }),
+        below = { if (life.owedGr > 0) Note("Tylko to, co już zapłacone. Do spłaty zostało jeszcze ${Numbers.zloty(life.owedGr)} zł.") },
     ) {
         val last = listOf(life.spent.lastIndex)
         val total = PlotLine(red, life.spent.map { ChartPoint(it.date, it.totalGr) }, last, labels = false, fill = red.copy(alpha = 0.14f))
@@ -240,10 +241,10 @@ private fun WorthWindow(beforeGr: Long?, onSave: (Long?, failed: () -> Unit) -> 
 @Composable
 private fun CarsLife(state: StatsUiState) {
     val lives = state.cars.mapNotNull { it.life }
-    Hero(Numbers.zloty(lives.sumOf { it.now.totalGr }), "zł") { Note("Wszystko od zakupu, ${together(state)}") }
+    Hero(Numbers.zloty(lives.sumOf { it.spentNow.totalGr }), "zł") { Note("Wydane od zakupu, ${together(state)}") }
     CarRows(state) { car, _ ->
         val life = car.life
-        val detail = listOfNotNull(life?.km?.let { "${Numbers.km(it)} km" }, life?.let { "${Numbers.zloty(it.now.totalGr)} zł" }, "bez ceny zakupu".takeIf { life?.priceKnown == false })
+        val detail = listOfNotNull(life?.km?.let { "${Numbers.km(it)} km" }, life?.let { "${Numbers.zloty(it.spentNow.totalGr)} zł" }, "bez ceny zakupu".takeIf { life?.priceKnown == false })
         detail to (life?.nowPerKm?.let { "${Numbers.money(it.totalGr)} zł/km" } ?: "–")
     }
     Note("Wykresy i prognoza są po zaznaczeniu jednego auta.")

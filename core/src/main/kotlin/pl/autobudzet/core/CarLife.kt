@@ -11,7 +11,7 @@ data class KmCost(val date: LocalDate, val totalGr: Long, val runningGr: Long) {
     val carGr: Long get() = totalGr - runningGr
 }
 
-/** Ile wydano od zakupu do tego dnia. [carGr] to cena auta, prowizja, podatek i zapłacone odsetki. */
+/** Ile auto kosztowało albo ile na nie wydano od zakupu do tego dnia: [carGr] na samo auto, a [runningGr] na jazdę. */
 data class Spent(val date: LocalDate, val carGr: Long, val runningGr: Long) {
     val totalGr: Long get() = carGr + runningGr
 }
@@ -31,12 +31,14 @@ data class Loss(val worth: Worth, val sold: Boolean, val lossGr: Long, val perMo
  * [runningFrom] jest wtedy, gdy koszty jazdy zapisywano dopiero długo po zakupie: jazda liczy się od tego dnia, a samo auto od zakupu.
  * [startDoubt]: od [startKm] z dnia zakupu przez długi czas nic nie przybyło, więc to pewnie przebieg z innego dnia.
  * [wholeYear]: prognoza [later] opiera się na całym ostatnim roku, a nie na krótszej historii.
+ * [now] to koszt z całą ceną auta, prowizją, podatkiem i zapłaconymi odsetkami, a [spent] tylko pieniądze, które już wyszły: bez [owedGr], czyli długu do spłaty.
  */
 data class CarLife(
     val from: LocalDate, val to: LocalDate, val km: Int?, val priceKnown: Boolean, val now: Spent, val perKm: List<KmCost>, val shortened: Boolean,
     val later: List<LaterCost>, val wholeYear: Boolean, val years: List<YearCost>, val spent: List<Spent>, val loss: Loss?,
-    val runningFrom: LocalDate? = null, val startKm: Int = 0, val startDoubt: Boolean = false,
+    val owedGr: Long = 0, val runningFrom: LocalDate? = null, val startKm: Int = 0, val startDoubt: Boolean = false,
 ) {
+    val spentNow: Spent get() = spent.last()
     val nowPerKm: KmCost? get() = perKm.lastOrNull()
 
     /** Oba puste przed upływem miesiąca. */
@@ -86,8 +88,9 @@ fun carLife(car: Car, entries: List<Entry>, categories: List<Category>, loan: Lo
     val price = car.bought?.priceGr
     val (purchase, running) = costs.partition { it.mainId == BuiltInCategories.PURCHASE }
     val bank = Bank(price, purchase, loan, entries)
-    fun spent(date: LocalDate, until: LocalDate = date) = Spent(date, if (price == null) 0 else price + bank.extra(until), running.until(until))
-    val now = spent(to, today)
+    fun cost(date: LocalDate, until: LocalDate = date) = Spent(date, if (price == null) 0 else price + bank.extra(until), running.until(until))
+    fun spent(date: LocalDate, until: LocalDate = date) = Spent(date, if (price == null) 0 else bank.paid(until), running.until(until))
+    val now = cost(to, today)
 
     // Z datą zakupu pierwszy odczyt to przebieg początkowy, a bez niej nie wiadomo, z którego jest dnia i co wtedy wydano. Spadek to nowy licznik.
     val odometer = listOfNotNull(car.bought?.let { Reading(car.startOdometerKm, from) }) + readings(car, entries) + listOfNotNull(car.former?.km?.let { Reading(it, to) })
@@ -108,7 +111,7 @@ fun carLife(car: Car, entries: List<Entry>, categories: List<Category>, loan: Lo
     }
     val last = perKm(now, driven.last())
     val points = if (last == null) emptyList() else odometer.indices.drop(1).groupBy { YearMonth.from(odometer[it].date) }.filterKeys { it < YearMonth.from(to) }.values
-        .map { it.last() }.mapNotNull { perKm(spent(odometer[it].date), driven[it]) }.sortedBy { it.date } + last
+        .map { it.last() }.mapNotNull { perKm(cost(odometer[it].date), driven[it]) }.sortedBy { it.date } + last
     val shown = points.dropWhile { it.totalGr > points.last().totalGr * TIMES_NOW }
 
     val worth = car.former?.let { former -> former.saleGr?.let { Worth(it, former.since) } } ?: car.worth.takeIf { car.former == null }
@@ -127,7 +130,7 @@ fun carLife(car: Car, entries: List<Entry>, categories: List<Category>, loan: Lo
             val inYear = Statistics.driven(entries, Period.year(year))
             YearCost(year, inYear, gr, inYear?.let { (gr + it / 2) / it })
         }.filter { it.km != null || it.runningGr > 0 },
-        spent = (listOf(from) + generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { it < YearMonth.from(to) }.map { it.atEndOfMonth() }).distinct().filter { it < to }.map { spent(it) } + now,
+        spent = (listOf(from) + generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { it < YearMonth.from(to) }.map { it.atEndOfMonth() }).distinct().filter { it < to }.map { spent(it) } + spent(to, today),
         loss = if (worth == null || price == null) null else {
             val lossGr = price - worth.priceGr
             Loss(
@@ -137,7 +140,7 @@ fun carLife(car: Car, entries: List<Entry>, categories: List<Category>, loan: Lo
                 else last?.let { ((now.carGr - worth.priceGr).toDouble() / km!! + now.runningGr.toDouble() / recorded(km, driven[first])).roundToLong() },
             )
         },
-        runningFrom = runningFrom, startKm = car.startOdometerKm,
+        owedGr = if (price == null) 0 else bank.leftGr, runningFrom = runningFrom, startKm = car.startOdometerKm,
         startDoubt = car.bought != null && odometer.size > 1 && daysTo(from, odometer[1].date).let { it >= DOUBT_DAYS && driven[1] < it },
     )
 }
@@ -148,10 +151,17 @@ private val IN_PRICE = setOf(BuiltInCategories.PURCHASE, BuiltInCategories.CAR_P
 /** Co trzeba dodać do ceny auta: prowizja, podatek, zapłacone odsetki i to, co z kredytem wychodzi ponad cenę. */
 private class Bank(price: Long?, purchase: List<Statistics.Cost>, private val loan: Loan?, private val entries: List<Entry>) {
     private val fees = purchase.filter { it.categoryId !in IN_PRICE }
+    private val payments = purchase.filter { it.categoryId in IN_PRICE }
     private val installments = purchase.filter { it.categoryId == BuiltInCategories.INSTALLMENT }
 
+    /** Ile jeszcze jest do spłaty, tak samo jak na ekranie rat. */
+    val leftGr = loan?.repaid(entries)?.leftGr ?: loan?.leftGr ?: 0
+
+    /** Wpłaty z historii i dług; brakujące do ceny musiało być zapłacone przy zakupie. */
+    private val whole = maxOf(price ?: 0, payments.sumOf { it.amountGr } + leftGr)
+
     /** Kredyt większy niż cena bez wkładu, na przykład z doliczonym ubezpieczeniem. */
-    private val over = if (price == null) 0 else (purchase.sumOf { it.amountGr } - fees.sumOf { it.amountGr } + (loan?.repaid(entries)?.leftGr ?: loan?.leftGr ?: 0) - price).coerceAtLeast(0)
+    private val over = if (price == null) 0 else whole - price
 
     /** Raty bez podziału mają w sobie odsetki, więc nadwyżka przybywa z każdą ratą. */
     private val inInstallments = if (loan == null || loan.credit != null) 0 else installments.sumOf { it.amountGr } + loan.leftGr
@@ -159,6 +169,9 @@ private class Bank(price: Long?, purchase: List<Statistics.Cost>, private val lo
     private fun share(paidGr: Long) = if (inInstallments > 0) (over.toDouble() * paidGr / inInstallments).roundToLong() else over
 
     fun extra(until: LocalDate) = fees.until(until) + share(installments.until(until))
+
+    /** Pieniądze, które wyszły do dnia [until]: bez długu i bez wpłat, które były dopiero później. */
+    fun paid(until: LocalDate) = whole - leftGr - payments.filter { it.date > until }.sumOf { it.amountGr } + fees.until(until)
 
     /** Odsetki, które dojdą do dnia [until]. */
     fun future(until: LocalDate): Long {

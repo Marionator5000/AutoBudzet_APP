@@ -51,15 +51,18 @@ import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
 import pl.autobudzet.core.History
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Worth
+import pl.autobudzet.core.installment
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -520,6 +523,31 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithContentDescription("2026: przejechane", substring = true).assertExists()
         rule.onNodeWithText("Wartość dziś").performScrollTo()
         rule.photo("statystyki-auto-dol")
+    }
+
+    @Test fun `wydane od zakupu nie wlicza kredytu, który został do spłaty`() {
+        val model = model()
+        twoYears()
+        buy(priceGr = 5500000)
+        runBlocking { repo.save(Loan(1, 70000, YearMonth.of(2025, 2), 10, 60, credit = Credit(3500000, LocalDate.of(2025, 1, 2))), today) }
+        val life = model.await { it.life?.priceKnown == true && it.life!!.owedGr in 1..<3500000 }.life!!
+        assertEquals("na początku sam wkład", 2000000L, life.spent.first().carGr)
+        val installments = runBlocking { entries() }.filterIsInstance<Expense>().filter { it.installment() != null }
+        assertEquals("wkład i zapłacone raty", 2000000L + installments.sumOf { it.amountGr }, life.spentNow.carGr)
+        open(model)
+        tab("Auto")
+        rule.onNodeWithText("Tylko to, co już zapłacone. Do spłaty zostało jeszcze ${Numbers.zloty(life.owedGr)} zł.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("razem ${Numbers.zloty(life.spentNow.totalGr)} zł").assertExists()
+        rule.onNodeWithText("auto ${Numbers.zloty(life.spentNow.carGr)} zł").assertExists()
+        rule.onNodeWithText("Wartość dziś").performScrollTo()
+        rule.photo("statystyki-auto-kredyt")
+        val second = addSecond()
+        model.await { it.cars.size == 2 }
+        model.toggleCar(second)
+        val both = model.await { it.several && it.cars.all { car -> car.life != null } }
+        val sum = "${Numbers.zloty(both.cars.sumOf { it.life!!.spentNow.totalGr })} zł"
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(sum).fetchSemanticsNodes().isNotEmpty() }
+        rule.photo("statystyki-auto-kredyt-dwa")
     }
 
     @Test fun `wartość auta wpisana w okienku daje stratę, a puste pole ją usuwa`() {
