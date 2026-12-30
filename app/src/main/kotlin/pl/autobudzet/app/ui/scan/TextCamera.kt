@@ -99,6 +99,9 @@ object PhoneCamera : TextCamera {
     private const val FOCUS_MS = 1_500L
     private const val START_MS = 5_000L
 
+    /** Gdy aparat zawiesi się w trakcie, zdjęcie się nie udało i można spróbować jeszcze raz. */
+    private const val PHOTO_MS = 10_000L
+
     /** Dwanaście milionów punktów wystarcza na najmniejsze cyfry; pełne 48 nie zmieściłoby się w pamięci. */
     private val photoSize = ResolutionSelector.Builder()
         .setResolutionStrategy(ResolutionStrategy(Size(4000, 3000), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
@@ -223,7 +226,7 @@ object PhoneCamera : TextCamera {
             // Dotknąć można, zanim aparat się włączy
             withTimeoutOrNull(START_MS) { controller.initializationFuture.finished(main) }
             controller.focus(view, aim)?.let { withTimeoutOrNull(FOCUS_MS) { it.finished(main) } }
-            controller.picture(main)?.use { shot ->
+            withTimeoutOrNull(PHOTO_MS) { controller.picture(main) }?.use { shot ->
                 withContext(Dispatchers.Default) { readPhoto(shot.upright(), aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines } } }
             }
         } catch (e: CancellationException) {
