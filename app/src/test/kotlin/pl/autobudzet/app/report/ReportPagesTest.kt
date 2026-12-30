@@ -111,6 +111,16 @@ class ReportPagesTest {
         repeat(pages.count) { assertMargins(pages.image(it), "długa notatka, strona ${it + 1}") }
     }
 
+    @Test fun `cały raport używa najwyżej trzech krojów, bo każdy zwiększa plik`() {
+        val used = mutableSetOf<android.graphics.Typeface?>()
+        val image = Bitmap.createBitmap(PAGE_WIDTH, PAGE_HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = object : Canvas(image) {
+            override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) { used += paint.typeface }
+        }
+        pages(sampleReport(everything)).let { pages -> repeat(pages.count) { pages.draw(it, canvas) } }
+        assertTrue("kroje: ${used.size}", used.size in 1..3)
+    }
+
     @Test fun `prawie puste auto daje jedną stronę`() {
         val empty = pages(saleReport(soldCar.copy(make = null, model = null, bought = null), emptyList(), BuiltInCategories.all, emptyList(), everything, reportDay))
         assertEquals(1, empty.count)

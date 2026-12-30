@@ -333,6 +333,19 @@ class AppFlowTest : FlowTest() {
         return listOf(ScannedLine("$km km", view.width / 3, view.height * 35 / 100 - 20, 40))
     }
 
+    @Test fun `z „Więcej” do raportu dla kupującego i z powrotem`() {
+        setUpCar()
+        tap("Więcej")
+        waitFor("Raport do sprzedaży")
+        rule.onNodeWithText("Raport do sprzedaży").performScrollTo().performClick()
+        waitFor("W raporcie")
+        rule.onNodeWithText("Moje auto").assertIsDisplayed()
+        rule.onNodeWithText("Wyślij PDF").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        waitFor("Kopia na Dysku")
+        rule.photo("wiecej-z-raportem")
+    }
+
     @Test fun `tankowanie z aparatu - licznik, paragon, wypełnione pola i zapis`() {
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         setUpCar()

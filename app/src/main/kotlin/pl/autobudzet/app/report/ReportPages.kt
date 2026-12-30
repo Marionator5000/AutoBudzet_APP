@@ -58,6 +58,9 @@ private const val ZLOTY = 100L
 class ReportPages(private val report: SaleReport, private val inter: Typeface?) {
     private val pages = mutableListOf<MutableList<(Canvas) -> Unit>>()
 
+    /** Jeden krój na grubość: każdy nowy trafia do pliku osobno, a napisów są setki. */
+    private val faces = mutableMapOf<Int, Typeface>()
+
     /** Miejsce, w którym zaczyna się następna część. */
     private var y = TOP
     val count: Int get() = pages.size
@@ -104,12 +107,16 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
     }
 
     private fun text(size: Int, color: Int = INK, weight: Int = 400, align: Paint.Align = Paint.Align.LEFT) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).also {
-        it.typeface = inter
-        it.fontVariationSettings = "'wght' $weight"
+        it.typeface = faces.getOrPut(weight) { inter.weighing(weight) }
         it.textSize = size.toFloat()
         it.color = color
         it.textAlign = align
         it.letterSpacing = if (size >= 22) -0.03f else 0f
+    }
+
+    private fun Typeface?.weighing(weight: Int): Typeface {
+        if (this == null) return if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        return Paint().also { it.typeface = this; it.fontVariationSettings = "'wght' $weight" }.typeface
     }
 
     private fun stroke(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).also {
@@ -485,8 +492,10 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
                 if ((month.monthValue - 1) % step != 0 || january && month.year % years != 0) return@forEachIndexed
                 val label = if (january) month.year.toString() else Dates.monthShort(month)
                 // Punkty leżą według dni, więc nazwa stoi pod środkiem widocznej części miesiąca
-                val at = if (bars) left + slot * (i + 0.5f) else (x(maxOf(period.from, month.atDay(1))) + x(minOf(period.to, month.atEndOfMonth()))) / 2
-                if (at - last < 30) return@forEachIndexed
+                val seen = Period(maxOf(period.from, month.atDay(1)), minOf(period.to, month.atEndOfMonth()))
+                val at = if (bars) left + slot * (i + 0.5f) else (x(seen.from) + x(seen.to)) / 2
+                // Kilka dni na brzegu nie zabiera miejsca nazwie sąsiedniego miesiąca albo roku
+                if (at - last < 30 || !bars && ChronoUnit.DAYS.between(seen.from, seen.to) < 10) return@forEachIndexed
                 last = at
                 canvas.drawText(label, at, base + 19, text(12, GREY, align = Paint.Align.CENTER))
             }
