@@ -2,6 +2,17 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.037
+
+- Wszystkie formularze wyglądają teraz tak samo, jak tankowanie: rata, termin, dane auta, nowe auto, zakup, raty, nadpłata, spłata całości, kwota z banku i rozstanie z autem. Edycja raty wygląda jak jej podgląd.
+- Kwoty i przebieg mają odstęp w tysiącach wszędzie, także w największych liczbach i podczas pisania.
+- Historia i Statystyki mówią, ile z całego roku to zakup auta, więc obie sumy się zgadzają.
+- Błędne pole ma ciemnoczerwoną grubą kreskę, znaczek i napis, co poprawić. Pole, w którym piszesz, ma kreskę czarną.
+- Usuwanie zaczyna się zawsze od kosza w prawym górnym rogu i zawsze pyta. W „Danych auta” też: zamiast przycisku na dole jest kosz na górze.
+- W pytaniach po lewej jest wyjście bez zmian, a po prawej czynność. Przyciski są większe.
+- Odsetki są bursztynowe, a kredyt granatowy. Czerwony oznacza najważniejszy przycisk i to, co wybrane.
+- Mniej rozmiarów pisma i te same odstępy na wszystkich ekranach, także przy największej czcionce.
+
 ## 0.036
 
 - Gdy plik z wpisami się uszkodzi, aplikacja odkłada go na bok, mówi, co się stało, i proponuje odtworzenie kopii z Dysku.

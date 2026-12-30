@@ -57,7 +57,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 49 | Zdjęcia prawdziwego licznika, zrobione najbliżej, jak się dało | Sprawdzone tym samym odczytem, którego używa aplikacja. Aparat przybliża licznik dwukrotnie, a licznik dzienny ze zgubioną kropką nie myli się z przebiegiem | 8 | ✅ 0.035 |
 | 50 | Z paragonu za paliwo ma się sam wpisać adres stacji | Sieć, ulica i miasto; adres stacji, a nie siedziby. Słownik miast i ulic poprawia literówki aparatu. Sprawdzone na prawdziwych paragonach jednej sieci | 8 | ✅ 0.035 |
 | 51 | Pełny audyt aplikacji, a potem poprawki, które nie wymagają decyzji właściciela | Raport jest prywatny. Zrobione: uszkodzony plik z wpisami, brak miejsca w telefonie, podgląd wydatku drugiego auta, „Cofnij” wszędzie, gdzie jest obiecane, „Gdzie” w podglądzie, pytanie przy dziwnej cenie litra i przy „Zrobione”, duża czcionka, telefon w poziomie, pamiętanie zakładek i drobiazgi | 9 | ✅ 0.036 |
-| 52 | Spójność wyglądu: jeden styl formularzy, czcionek, kolorów i liczb | Makiety 39–49: wszystkie formularze w stylu tankowania, odstęp w tysiącach, osobny kolor błędu i usuwania | 9 | 🔨 zrobione, czeka na wydanie |
+| 52 | Spójność wyglądu: jeden styl formularzy, czcionek, kolorów i liczb | Makiety 39–49: wszystkie formularze w stylu tankowania, odstęp w tysiącach, osobny kolor błędu i usuwania | 9 | ✅ 0.037 |
 | 53 | Próby na prawdziwym telefonie z listy w audycie | Aparat, mikrofon, powiadomienia, usypianie aplikacji przez telefon | 9 | ⬜ |
 
 ## Uwaga 10: kategorie
