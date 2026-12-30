@@ -31,6 +31,7 @@ object AppIcons {
     val ArrowDown = icon("M12 5v14M6 13l6 6 6-6", 2.4f)
     val ArrowUp = icon("M12 19V5M6 11l6-6 6 6", 2.4f)
     val Forward = icon("M9 5l7 7-7 7", 2.2f)
+    val Enlarge = icon("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")
     val Close = icon("M6 6l12 12M18 6L6 18", 2.2f)
 
     val Wallet = icon("M4 8.5A2.500 2.500 0 0 1 6.500 6H18v3M4 8.500V17a2.500 2.500 0 0 0 2.500 2.500H20V9H4.500M16 14v.1")

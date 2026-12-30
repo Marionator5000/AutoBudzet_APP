@@ -81,7 +81,7 @@ fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, a
                             StatsTab.OVERVIEW -> OverviewTab(state, today, model, onOpen)
                             StatsTab.COSTS -> CostsTab(state, model, onOpen)
                             StatsTab.FUEL -> FuelTab(state, today, model)
-                            StatsTab.DRIVING -> DrivingTab(state, model)
+                            StatsTab.DRIVING -> DrivingTab(state, today, model)
                             StatsTab.CAR -> CarTab(state, model)
                         }
                     }

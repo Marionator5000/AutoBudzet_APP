@@ -37,7 +37,7 @@ class SaleReportTest {
             report.facts.texts(),
         )
         assertEquals(listOf("Serwis i opony: 699 zł", "Średnie spalanie: 6,8 l/100 km", "Koszt kilometra: 0,73 zł", "Koszt miesiąca: 319 zł"), report.summary.texts())
-        assertEquals("prace przy aucie", 3, report.odometer!!.events.size)
+        assertEquals("zmiana opon po ostatnim odczycie licznika jest tylko na liście", 2, report.odometer!!.events.size)
     }
 
     @Test

@@ -107,9 +107,16 @@ private fun KmCosts(state: StatsUiState, life: CarLife) {
     val points = life.perKm
     val (touched, touch) = rememberPick("auto ${state.carId} ${points.size}")
     val picked = touched?.toInt()
-    Section("Koszt kilometra w czasie", { Side("zł") }) {
-        val red = App.colors.accent
-        if (life.priceKnown) Legend(red to "razem z autem", chartQuiet to "sama jazda")
+    val red = App.colors.accent
+    val shown = picked?.let(points::getOrNull) ?: points.last()
+    val cost = "${Numbers.money(shown.totalGr)} zł"
+    ChartSection(
+        "Koszt kilometra w czasie", { Side("zł") }, legend = if (!life.priceKnown) null else ({ Legend(red to "razem z autem", chartQuiet to "sama jazda") }), picked = "${Dates.month(YearMonth.from(shown.date))}: $cost",
+        below = {
+            Picked(Dates.month(YearMonth.from(shown.date)), cost, if (life.priceKnown) "auto ${Numbers.money(shown.carGr)} zł, jazda ${Numbers.money(shown.runningGr)} zł" else null)
+            if (life.shortened) Note("Na początku kilometr kosztował dużo więcej, bo auto dopiero zaczynało jeździć. Dlatego wykres zaczyna się ${monthOf(points.first().date)}.")
+        },
+    ) {
         val last = listOf(points.lastIndex)
         val scale = chartScale(0, points.maxOf { it.totalGr }, TEN_GR)
         // Gdy linie są blisko siebie, opis dolnej wszedłby na punkt górnej
@@ -119,10 +126,6 @@ private fun KmCosts(state: StatsUiState, life: CarLife) {
         val axis: (Long) -> String = if (scale.all { it % ZLOTY == 0L }) Numbers::zloty else Numbers::money
         val description = "Koszt kilometra w czasie: ${monthOf(points.first().date)} ${Numbers.money(points.first().totalGr)} zł, teraz ${Numbers.money(points.last().totalGr)} zł"
         LinePlot(lines, description, Period(points.first().date, points.last().date), scale, Numbers::money, picked = picked, onPick = { touch(it.toString()) }, axisFormat = axis)
-        (picked?.let(points::getOrNull) ?: points.last()).let {
-            Picked(Dates.month(YearMonth.from(it.date)), "${Numbers.money(it.totalGr)} zł", if (life.priceKnown) "auto ${Numbers.money(it.carGr)} zł, jazda ${Numbers.money(it.runningGr)} zł" else null)
-        }
-        if (life.shortened) Note("Na początku kilometr kosztował dużo więcej, bo auto dopiero zaczynało jeździć. Dlatego wykres zaczyna się ${monthOf(points.first().date)}.")
     }
 }
 
@@ -170,14 +173,15 @@ private fun YearRow(cells: List<String>, heading: Boolean, modifier: Modifier = 
 @Composable
 private fun SpentSoFar(life: CarLife) {
     val now = life.now
-    Section("Wydane od ${if (life.priceKnown) "zakupu" else "początku"}", { Side("razem ${Numbers.zloty(now.totalGr)} zł") }) {
-        val blue = CategoryLook.of(BuiltInCategories.PURCHASE).ink
-        val red = App.colors.accent
+    val blue = CategoryLook.of(BuiltInCategories.PURCHASE).ink
+    val red = App.colors.accent
+    val parts = "auto ${Numbers.zloty(now.carGr)} zł" to "jazda ${Numbers.zloty(now.runningGr)} zł"
+    ChartSection(
+        "Wydane od ${if (life.priceKnown) "zakupu" else "początku"}", { Side("razem ${Numbers.zloty(now.totalGr)} zł") }, legend = if (!life.priceKnown) null else ({ Legend(blue to parts.first, red to parts.second) }),
+    ) {
         val last = listOf(life.spent.lastIndex)
         val total = PlotLine(red, life.spent.map { ChartPoint(it.date, it.totalGr) }, last, labels = false, fill = red.copy(alpha = 0.14f))
         val lines = if (!life.priceKnown) listOf(total) else listOf(PlotLine(blue, life.spent.map { ChartPoint(it.date, it.carGr) }, emptyList(), fill = blue.copy(alpha = 0.12f)), total)
-        val parts = "auto ${Numbers.zloty(now.carGr)} zł" to "jazda ${Numbers.zloty(now.runningGr)} zł"
-        if (life.priceKnown) Legend(blue to parts.first, red to parts.second)
         val description = "Wydane od początku: ${if (life.priceKnown) "${parts.first}, " else ""}${parts.second}"
         LinePlot(lines, description, Period(life.from, life.to), chartScale(0, now.totalGr, ZLOTY), Numbers::zloty)
     }

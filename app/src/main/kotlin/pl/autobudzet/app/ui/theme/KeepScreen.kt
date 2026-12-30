@@ -16,6 +16,17 @@ fun KeepOrientation() {
     }
 }
 
+/** Obraca ekran na bok, nawet gdy obracanie jest w telefonie wyłączone. */
+@Composable
+fun Landscape() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Obrót tworzy ekran od nowa; cofnięty w tej chwili zaczynałby się bez końca
+        onDispose { if (!activity.isChangingConfigurations) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+}
+
 /** Ekran nie gaśnie, dopóki [on]; przy mówieniu nikt go nie dotyka. */
 @Composable
 fun KeepScreenOn(on: Boolean) {

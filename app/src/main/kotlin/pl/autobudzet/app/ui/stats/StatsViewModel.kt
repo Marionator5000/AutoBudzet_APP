@@ -26,27 +26,32 @@ import pl.autobudzet.core.Car
 import pl.autobudzet.core.CarLife
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
+import pl.autobudzet.core.OdometerHistory
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Statistics
 import pl.autobudzet.core.Stats
 import pl.autobudzet.core.Worth
 import pl.autobudzet.core.YearCompare
 import pl.autobudzet.core.carLife
+import pl.autobudzet.core.odometerHistory
 
 enum class StatsMode(val label: String) { MONTH("Miesiąc"), YEAR("Rok"), RANGE("Zakres") }
 
 /** Auto do zaznaczenia; [stats] i [chart] ma tylko zaznaczone, patrz [StatsUiState]. */
 data class StatsCar(val id: Long, val name: String, val stats: Stats?, val chart: Stats? = stats, val life: CarLife? = null)
 
+/** To, co o aucie liczy się od początku, a nie z wybranego okresu. */
+private class SinceStart(val life: CarLife?, val odometer: OdometerHistory?)
+
 /**
  * [stats] obejmuje wszystkie zaznaczone auta. [cars] jest puste, gdy auto jest jedno i nie ma czego zaznaczać.
- * [life], [carId], [tankMl] i [former] są o jednym zaznaczonym aucie, a przy kilku są puste.
+ * [life], [odometer], [carId], [tankMl] i [former] są o jednym zaznaczonym aucie, a przy kilku są puste.
  * [chart] i [chartPeriod] są do wykresów: jeden miesiąc widać w nich na tle dwunastu, a poza tym to samo co w [stats].
  */
 data class StatsUiState(
     val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats, val withPurchase: Boolean = false,
     val cars: List<StatsCar> = emptyList(), val chart: Stats = stats, val chartPeriod: Period = period, val compare: YearCompare? = null,
-    val life: CarLife? = null, val carId: Long? = null, val tankMl: Long? = null, val former: Boolean = false,
+    val life: CarLife? = null, val carId: Long? = null, val tankMl: Long? = null, val former: Boolean = false, val odometer: OdometerHistory? = null,
 ) {
     /** Wybrany miesiąc, gdy statystyki są z jednego miesiąca. */
     val month: YearMonth? get() = YearMonth.from(period.from).takeIf { mode == StatsMode.MONTH }
@@ -91,7 +96,10 @@ class StatsViewModel(
         selection.map { it.picked to it.pickedAt }.distinctUntilChanged().combine(days(today)) { picked, _ -> picked },
     ) { cars, current, (all, loans), categories, _ ->
         val on = selection.value.cars(cars, current ?: return@combine emptyMap())
-        cars.filter { it.id in on }.associate { car -> car.id to carLife(car, all.filter { it.carId == car.id }, categories, loans.find { it.carId == car.id }, today()) }
+        cars.filter { it.id in on }.associate { car ->
+            val entries = all.filter { it.carId == car.id }
+            car.id to SinceStart(carLife(car, entries, categories, loans.find { it.carId == car.id }, today()), odometerHistory(car, entries, categories))
+        }
     }
 
     /** Null, dopóki baza nie odpowie. */
@@ -130,7 +138,7 @@ class StatsViewModel(
             compare = if (selection.mode != StatsMode.YEAR) null else Statistics.yearOnYear(entries, categories, selection.month.year, today(), selection.withPurchase, allFormer),
             carId = single?.id, tankMl = single?.tankMl, former = single?.former != null,
         )
-    }.combine(lives) { state, lives -> state?.copy(life = state.carId?.let(lives::get), cars = state.cars.map { it.copy(life = lives[it.id]) }) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.combine(lives) { state, lives -> state?.copy(life = lives[state.carId]?.life, odometer = lives[state.carId]?.odometer, cars = state.cars.map { it.copy(life = lives[it.id]?.life) }) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         // Zaznaczenie zrobione przy innym aucie nie wraca, gdy znowu się na nie przejdzie

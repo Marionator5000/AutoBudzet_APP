@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
@@ -24,12 +27,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -47,6 +56,7 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FontUpTo
 import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.core.Against
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.GroupCost
 import pl.autobudzet.core.Numbers
@@ -124,12 +134,15 @@ internal fun Tiles(vararg figures: Figure) {
 internal fun Section(title: String, side: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp)) {
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.semantics { heading() }, color = App.colors.ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+            SectionName(title)
             side?.invoke()
         }
         content()
     }
 }
+
+@Composable
+internal fun SectionName(title: String) = Text(title, Modifier.semantics { heading() }, color = App.colors.ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 internal fun Side(text: String) = Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
@@ -152,6 +165,19 @@ internal fun Legend(vararg items: Pair<Color, String>) {
         items.forEach { (color, name) ->
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(14.dp, 4.dp).background(color, RoundedCornerShape(2.dp)))
+                Text(name, color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+}
+
+/** Objaśnienie kropek na wykresie. */
+@Composable
+internal fun Dots(vararg items: Pair<Color, String>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.forEach { (color, name) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(color, CircleShape))
                 Text(name, color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp)
             }
         }
@@ -232,6 +258,78 @@ internal fun Parts(parts: List<GroupCost>) {
                 Text("${Numbers.money(part.amountGr)} zł", color = App.colors.secondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+/** Koszty podzielone na kole, w kolorach kategorii, z sumą w środku. */
+@Composable
+internal fun Ring(groups: List<GroupCost>, totalGr: Long, modifier: Modifier = Modifier) {
+    Box(modifier.size(230.dp).semantics(mergeDescendants = true) {}, Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = 34.dp.toPx()
+            val inset = width / 2
+            val whole = groups.sumOf { it.amountGr }.toFloat()
+            // Przerwa między częściami; jedna kategoria to całe koło
+            val gap = if (groups.size == 1) 0f else Math.toDegrees(2.dp.toPx() / ((size.width - width) / 2).toDouble()).toFloat()
+            var from = -90f
+            groups.forEach { group ->
+                val sweep = group.amountGr / whole * 360
+                drawArc(CategoryLook.of(group.id).ink, from + gap / 2, maxOf(sweep - gap, 0.5f), useCenter = false, Offset(inset, inset), Size(size.width - width, size.height - width), style = Stroke(width))
+                from += sweep
+            }
+        }
+        FontUpTo(1.3f) {
+            Column(Modifier.width(140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Side("razem")
+                Text(
+                    withUnit(Numbers.zloty(totalGr), "zł", 0.58f), color = App.colors.ink, autoSize = TextAutoSize.StepBased(13.sp, 26.sp, 1.sp), lineHeight = 1.15.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/** Kategoria pod kołem: udział i, gdy dni jest dość, koszt na dzień. */
+@Composable
+internal fun ShareRow(group: GroupCost, totalGr: Long, days: Int?, open: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics { stateDescription = if (open) "rozwinięta" else "zwinięta" }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            CategoryIcon(group.id, null, 34.dp)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(group.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = if (open) FontWeight.SemiBold else FontWeight.Medium)
+                Side(listOfNotNull(percent(group.amountGr, totalGr), days?.let { "${Numbers.money((group.amountGr + it / 2) / it)} zł na dzień" }).joinToString())
+            }
+            Text("${Numbers.money(group.amountGr)} zł", color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
+        if (open && group.parts.isNotEmpty()) Parts(group.parts)
+        HorizontalDivider(color = App.colors.line)
+    }
+}
+
+/** Ostatni pomiar między najniższym a najwyższym; kreska to średnia. */
+@Composable
+internal fun Scale(name: String, against: Against, unit: String, format: (Long) -> String, note: String? = null) {
+    val description = "$name: ostatnio ${format(against.last)} $unit, najmniej ${format(against.low)}, średnio ${format(against.average)}, najwięcej ${format(against.high)}"
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }, Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            Text(withUnit(format(against.last), unit, 0.68f), color = App.colors.ink, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
+        }
+        val (line, ink, accent, back) = listOf(App.colors.line, App.colors.ink, App.colors.accent, App.colors.background)
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+            val side = 11.dp.toPx()
+            fun at(value: Long) = side + (size.width - 2 * side) * ((value - against.low).toFloat() / (against.high - against.low)).coerceIn(0f, 1f)
+            drawRoundRect(line, Offset(0f, center.y - 4.dp.toPx()), Size(size.width, 8.dp.toPx()), CornerRadius(4.dp.toPx()))
+            drawLine(ink, Offset(at(against.average), 2.dp.toPx()), Offset(at(against.average), size.height - 2.dp.toPx()), 2.dp.toPx())
+            drawCircle(back, 11.dp.toPx(), Offset(at(against.last), center.y))
+            drawCircle(accent, 8.dp.toPx(), Offset(at(against.last), center.y))
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Side(format(against.low))
+            Side("średnio ${format(against.average)}")
+            Side(format(against.high))
+        }
+        if (note != null) Note(note)
     }
 }
 

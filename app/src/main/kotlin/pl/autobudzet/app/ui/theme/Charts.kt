@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -45,7 +46,8 @@ import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.chartScale
 
-private val plotHeight = 158.dp
+/** Wysokość samego wykresu, bez nazw miesięcy pod nim; na całym ekranie jest większa. */
+val LocalPlotHeight = compositionLocalOf { 158.dp }
 
 private const val MOST_ACTIONS = 24
 
@@ -85,6 +87,7 @@ fun MonthChart(
     val select by rememberUpdatedState(onSelect)
     val description = "$name: " + bars.joinToString { "${Dates.month(it.month)} ${valueText(it.total)}" }
     val line = style.line
+    val plotHeight = LocalPlotHeight.current
     Canvas(
         Modifier.fillMaxWidth().height(line * (if (severalYears) 2.5f else 1.5f) + plotHeight + 8.dp)
             .semantics {
@@ -99,7 +102,7 @@ fun MonthChart(
                 }
             },
     ) {
-        val axis = axis(style, scale, format, left)
+        val axis = axis(style, scale, format, left, plotHeight)
         val slot = (size.width - left.toPx()) / bars.size
         val width = minOf(maxOf(slot * 0.68f, slot - 8.dp.toPx()), 34.dp.toPx())
         fun middle(i: Int) = left.toPx() + slot * (i + 0.5f)
@@ -134,17 +137,22 @@ private fun DrawScope.column(left: Float, base: Float, width: Float, height: Flo
 /** [dots] to numery punktów z kółkiem i liczbą, w kolejności ważności: gdy opis wszedłby na wcześniejszy, odpada. Z [labels] wyłączonym zostają same kółka. [fill] wypełnia miejsce pod linią aż do poprzedniej, a pod pierwszą do zera; obie muszą mieć te same daty. [above]: opis zawsze nad punktem albo pod nim, gdy z drugiej strony jest inna linia; puste znaczy, że miejsce wybiera wykres. */
 class PlotLine(val color: Color, val points: List<ChartPoint>, val dots: List<Int>, val labels: Boolean = true, val fill: Color? = null, val above: Boolean? = null)
 
-/** Pomiary rozłożone według dat, z podziałką z boku i linią średniej. Dotknięcie wybiera najbliższy punkt ostatniej linii. [axisFormat] jest do podziałki, gdy ma być krótsza niż opis punktu. */
+/** Kropka na linii w kolorze tego, co się wtedy stało. */
+class PlotMark(val color: Color, val point: ChartPoint)
+
+/** Pomiary rozłożone według dat, z podziałką z boku i linią średniej. Dotknięcie wybiera najbliższy punkt ostatniej linii, a gdy są [marks], najbliższą z tych kropek. [axisFormat] jest do podziałki, gdy ma być krótsza niż opis punktu. */
 @Composable
 fun LinePlot(
     lines: List<PlotLine>, description: String, period: Period, scale: List<Long>, format: (Long) -> String,
-    average: Long? = null, picked: Int? = null, onPick: ((Int) -> Unit)? = null, axisFormat: (Long) -> String = format,
+    average: Long? = null, picked: Int? = null, onPick: ((Int) -> Unit)? = null, axisFormat: (Long) -> String = format, marks: List<PlotMark> = emptyList(),
 ) {
     val style = ChartText.current()
     val density = LocalDensity.current
+    val plotHeight = LocalPlotHeight.current
     val left = style.left(scale.map(axisFormat), density)
     val pick by rememberUpdatedState(onPick)
     val main = lines.last()
+    val touchable = marks.map { it.point }.ifEmpty { main.points }
     val months = generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(period.to) }.toList()
     val severalYears = months.first().year != months.last().year
     val days = ChronoUnit.DAYS.between(period.from, period.to).coerceAtLeast(1)
@@ -153,21 +161,21 @@ fun LinePlot(
     Canvas(
         Modifier.fillMaxWidth().height(line * (if (severalYears) 2.5f else 1.5f) + plotHeight + 8.dp)
             .semantics { contentDescription = description }
-            .then(if (onPick == null) Modifier else Modifier.pointerInput(lines, left) {
+            .then(if (onPick == null) Modifier else Modifier.pointerInput(lines, marks, left) {
                 detectTapGestures { at ->
                     val from = (left + lineSide).toPx()
                     val room = size.width - from - lineSide.toPx()
-                    pick?.invoke(main.points.indices.minBy { abs(from + room * share(main.points[it].date) - at.x) })
+                    pick?.invoke(touchable.indices.minBy { abs(from + room * share(touchable[it].date) - at.x) })
                 }
             }),
     ) {
-        val axis = axis(style, scale, axisFormat, left)
+        val axis = axis(style, scale, axisFormat, left, plotHeight)
         val from = (left + lineSide).toPx()
         val room = size.width - from - lineSide.toPx()
         fun spot(point: ChartPoint) = Offset(from + room * share(point.date), axis.y(point.value))
         axis.grid()
         average?.let { dashes(left.toPx(), size.width, axis.y(it)) }
-        picked?.let { main.points.getOrNull(it) }?.let { point -> spot(point).x.let { x -> drawLine(App.colors.secondary, Offset(x, axis.top), Offset(x, axis.base), 1.dp.toPx()) } }
+        picked?.let { touchable.getOrNull(it) }?.let { point -> spot(point).x.let { x -> drawLine(App.colors.secondary, Offset(x, axis.top), Offset(x, axis.base), 1.dp.toPx()) } }
         lines.forEachIndexed { i, plot ->
             if (plot.fill != null) {
                 val top = plot.points.map(::spot)
@@ -181,7 +189,7 @@ fun LinePlot(
         }
         val taken = mutableListOf<Rect>()
         lines.asReversed().forEach { plot ->
-            val order = (if (plot === main) listOfNotNull(picked?.takeIf { it in plot.points.indices }) + plot.dots else plot.dots).distinct()
+            val order = (if (plot === main) listOfNotNull(picked?.takeIf { marks.isEmpty() && it in plot.points.indices }) + plot.dots else plot.dots).distinct()
             for (i in order) {
                 val at = spot(plot.points[i])
                 if (plot.labels) {
@@ -198,6 +206,11 @@ fun LinePlot(
                 drawCircle(App.colors.background, 7.dp.toPx(), at)
                 drawCircle(plot.color, 5.dp.toPx(), at)
             }
+        }
+        marks.forEachIndexed { i, mark ->
+            val on = i == picked
+            drawCircle(App.colors.background, (if (on) 9.dp else 6.5.dp).toPx(), spot(mark.point))
+            drawCircle(mark.color, (if (on) 7.dp else 5.dp).toPx(), spot(mark.point))
         }
         if (months.size > 1) {
             months(style, months, size.width / months.size - left.toPx() / months.size, axis.base + 6.dp.toPx(), null) { i ->
@@ -222,7 +235,7 @@ private class Axis(val top: Float, val base: Float, private val scale: List<Long
     fun y(value: Long): Float = base - (base - top) * (value - scale.first()) / (scale.last() - scale.first())
 }
 
-private fun DrawScope.axis(style: ChartText, scale: List<Long>, format: (Long) -> String, left: Dp): Axis {
+private fun DrawScope.axis(style: ChartText, scale: List<Long>, format: (Long) -> String, left: Dp, plotHeight: Dp): Axis {
     val top = style.line.toPx() / 2 + 2.dp.toPx()
     lateinit var axis: Axis
     axis = Axis(top, top + plotHeight.toPx(), scale) {

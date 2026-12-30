@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.centerLeft
 import androidx.compose.ui.test.centerRight
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,7 +25,9 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.lifecycle.SavedStateHandle
+import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.first
@@ -130,7 +135,7 @@ class StatsScreenTest : FormTest() {
 
     @Test fun `dotknięcie słupka pokazuje jego miesiąc`() {
         open(model())
-        val chart = rule.onNodeWithContentDescription("Koszty w miesiącach", substring = true).performScrollTo()
+        val chart = rule.onNodeWithContentDescription("Koszty w miesiącach: ", substring = true).performScrollTo()
         chart.performTouchInput { click(centerLeft + Offset(width * 0.25f, 0f)) }
         rule.onNodeWithText("Październik 2026").assertIsDisplayed()
         rule.onNodeWithText("1 137,60 zł").assertIsDisplayed()
@@ -142,12 +147,16 @@ class StatsScreenTest : FormTest() {
     @Test fun `koszty - wybrana kategoria na tle reszty, koszt 100 km i największe wydatki`() {
         open(model())
         tab("Koszty")
-        rule.onNodeWithText("Paliwo i ładowanie, 45% wszystkich kosztów").assertIsDisplayed()
-        // Pierwszy wiersz jest w kategoriach, drugi w koszcie 100 km
-        rule.onAllNodesWithText("Serwis i naprawy")[0].performScrollTo().performClick()
-        rule.onNodeWithText("Serwis i naprawy, 14% wszystkich kosztów").performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithText("309,30 zł")[0].assertIsDisplayed()
+        rule.onNodeWithText("2 272 zł").assertIsDisplayed()
+        // Od pierwszego wpisu do dziś są 63 dni
         rule.photo("statystyki-koszty")
+        rule.onNodeWithText("45%, 16,29 zł na dzień").performScrollTo().assertIsDisplayed()
+        // Pierwszy wiersz jest w podziale, drugi w koszcie 100 km
+        rule.onAllNodesWithText("Serwis i naprawy")[0].performScrollTo().performClick()
+        rule.onAllNodesWithText("309,30 zł")[0].assertIsDisplayed()
+        rule.onNodeWithContentDescription("W miesiącach, zł: ", substring = true).performScrollTo().assertIsDisplayed()
+        assertEquals("wykres jest o dotkniętej kategorii: podział, opis wykresu i koszt 100 km", 3, rule.onAllNodesWithText("Serwis i naprawy").fetchSemanticsNodes().size)
+        rule.photo("statystyki-koszty-kategoria")
         rule.onNodeWithText("Ile kosztuje 100 km").performScrollTo()
         rule.onNodeWithText("razem 124,11 zł").assertIsDisplayed()
         rule.onNodeWithText("Ubezpieczenie", substring = false).performScrollTo().performClick()
@@ -233,7 +242,7 @@ class StatsScreenTest : FormTest() {
         runBlocking { repo.save(refuel(20, LocalDate.of(2026, 7, 3), 82000, 40000, 24000, 6000)) }
         open(model())
         tab("Przebieg")
-        val chart = rule.onNodeWithContentDescription("Kilometry w miesiącach", substring = true)
+        val chart = rule.onNodeWithContentDescription("Kilometry w miesiącach: ", substring = true)
         fun touch(month: Int) = chart.performTouchInput { click(centerLeft + Offset(45.dp.toPx() + (width - 45.dp.toPx()) * (month + 0.5f) / 6, 0f)) }
         touch(0)
         rule.onNodeWithText("To pierwszy odczyt licznika. Kilometry liczą się od niego.").assertIsDisplayed()
@@ -249,13 +258,14 @@ class StatsScreenTest : FormTest() {
         model.await { it.compare != null }
         open(model)
         tab("Paliwo")
-        rule.onNodeWithContentDescription("Spalanie:", substring = true).performScrollTo().performTouchInput { click(center) }
-        rule.onAllNodesWithText("2026", substring = true).assertCountEquals(2)
+        val before = rule.onAllNodesWithText("2026", substring = true).fetchSemanticsNodes().size
+        rule.onNodeWithContentDescription("Spalanie: 24", substring = true).performScrollTo().performTouchInput { click(center) }
+        rule.onAllNodesWithText("2026", substring = true).assertCountEquals(before + 1)
         tab("Ogółem")
         rule.onNodeWithContentDescription("Poprzedni okres").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("2025").fetchSemanticsNodes().isNotEmpty() }
         tab("Paliwo")
-        rule.onAllNodesWithText("2025", substring = true).assertCountEquals(1)
+        assertEquals("rok i wybrany w nim ostatni miesiąc paliwa", listOf("2025", "Grudzień 2025"), rule.onAllNodesWithText("2025", substring = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString { text -> text.text } }.map { it.substringBefore(", ") })
     }
 
     @Test fun `jeden miesiąc na tle innych, a dotknięcie słupka do niego przechodzi`() {
@@ -275,7 +285,7 @@ class StatsScreenTest : FormTest() {
             rule.photo("statystyki-miesiac-${name.lowercase()}")
         }
         tab("Ogółem")
-        rule.onNodeWithContentDescription("Na tle innych miesięcy", substring = true).performScrollTo().performTouchInput { click(centerRight - Offset(5f, 0f)) }
+        rule.onNodeWithContentDescription("Na tle innych miesięcy: ", substring = true).performScrollTo().performTouchInput { click(centerRight - Offset(5f, 0f)) }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Grudzień 2026").fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -359,7 +369,7 @@ class StatsScreenTest : FormTest() {
             rule.onAllNodesWithText("Koszty w miesiącach").fetchSemanticsNodes().let { if (it.isNotEmpty()) rule.onNodeWithText("Koszty w miesiącach").performScrollTo() }
             rule.photo("statystyki-miesiace-$months")
             // Przy 32 Android zamyka aplikację, gdy w telefonie działa czytnik ekranu
-            rule.onAllNodesWithContentDescription("Koszty w miesiącach", substring = true).fetchSemanticsNodes().forEach { node ->
+            rule.onAllNodesWithContentDescription("Koszty w miesiącach: ", substring = true).fetchSemanticsNodes().forEach { node ->
                 assertTrue("$months", node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().size < 32)
             }
         }
@@ -499,7 +509,7 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("Samo auto na kilometr").assertIsDisplayed()
         rule.photo("statystyki-auto")
         rule.onNodeWithText("auto ${Numbers.money(now.carGr)} zł, jazda ${Numbers.money(now.runningGr)} zł").performScrollTo().assertIsDisplayed()
-        val chart = rule.onNodeWithContentDescription("Koszt kilometra w czasie", substring = true).performScrollTo()
+        val chart = rule.onNodeWithContentDescription("Koszt kilometra w czasie: ", substring = true).performScrollTo()
         chart.performTouchInput { click(centerLeft + Offset(26.dp.toPx(), 0f)) }
         rule.onNodeWithText(Dates.month(YearMonth.from(life.perKm.first().date))).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("${Numbers.money(life.perKm.first().totalGr)} zł").assertIsDisplayed()
@@ -571,6 +581,94 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("Miesiąc").performScrollTo().performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Tankowania").fetchSemanticsNodes().isEmpty() }
         assertEquals("w jednym miesiącu nie ma pór roku ani rekordów", 0, rule.onAllNodesWithText("Latem i zimą").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `podział kosztów, paliwo w miesiącach i licznik jak na makietach`() {
+        val model = model()
+        twoYears()
+        val state = model.await { it.odometer?.events?.size == 7 && it.compare != null && it.stats.costs.none { cost -> cost.entryId < 1000 } }
+        open(model)
+        tab("Koszty")
+        rule.onNodeWithText("Podział kosztów").assertIsDisplayed()
+        rule.photo("nowe-koszty")
+        tab("Paliwo")
+        rule.onNodeWithText("Paliwo w miesiącach").performScrollTo().assertIsDisplayed()
+        val fuel = state.stats.fuel!!
+        rule.onNodeWithText("Styczeń, około").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("${Numbers.zloty(fuel.nextMonthGr!!)} zł").performScrollTo().assertIsDisplayed()
+        rule.photo("nowe-paliwo")
+        val chart = rule.onNodeWithContentDescription("Paliwo w miesiącach: Styczeń 2026", substring = true).performScrollTo()
+        chart.performTouchInput { click(center + Offset(width * 0.1f, 0f)) }
+        val july = fuel.months.first { it.month == YearMonth.of(2026, 7) }
+        rule.onNodeWithText("${Numbers.money(july.amountGr)} zł").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("${Numbers.consumption(july.volumeMl)} l, 2 tankowania, 1 850 km").assertIsDisplayed()
+        rule.onNodeWithText("Ostatni bak na tle roku").performScrollTo()
+        rule.onNodeWithContentDescription("Spalanie: ostatnio 7,2 l/100 km, najmniej 6,4, średnio 6,8, najwięcej 7,4").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cena litra: ostatnio", substring = true).performScrollTo().assertIsDisplayed()
+        rule.photo("nowe-ostatni-bak")
+        rule.onNodeWithText("Tankowania do pełna").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("${fuel.count} z ${fuel.count}").assertIsDisplayed()
+        rule.onNodeWithText("Miesiąc").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Tankowania do pełna").fetchSemanticsNodes().isEmpty() }
+        assertEquals("prognoza i ostatni bak są tylko przy roku i zakresie", 0, rule.onAllNodesWithText("Styczeń, około").fetchSemanticsNodes().size + rule.onAllNodesWithText("Cena litra").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `stan licznika jest od początku, a dotknięta kropka mówi, co zrobiono`() {
+        val model = model()
+        twoYears()
+        model.await { it.odometer?.events?.size == 7 }
+        open(model)
+        tab("Przebieg")
+        val chart = rule.onNodeWithContentDescription("Stan licznika: od 52 520 do", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Dotknij kropki, żeby zobaczyć, co wtedy zrobiono.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("4 stycznia 2025").performScrollTo().assertIsDisplayed()
+        chart.performTouchInput { click(centerRight - Offset(5f, 0f)) }
+        rule.onNodeWithText("8 października 2026").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Przegląd serwisowy, 760,00 zł").assertIsDisplayed()
+        rule.photo("nowe-licznik")
+        // Wybór roku nie zmienia licznika od początku
+        rule.onNodeWithContentDescription("Poprzedni okres").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Stan licznika: od 52 520 do", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `każdy wykres otwiera się na całym ekranie i wraca`() {
+        val model = model()
+        twoYears()
+        buy()
+        model.await { it.life?.priceKnown == true && it.compare != null }
+        open(model)
+        val charts = mapOf(
+            "Ogółem" to listOf("Koszty w miesiącach", "Rok do roku"), "Koszty" to listOf("W miesiącach, zł"), "Paliwo" to listOf("Paliwo w miesiącach", "Spalanie, l/100 km", "Cena litra, zł"),
+            "Przebieg" to listOf("Kilometry w miesiącach", "Koszt 100 km, zł", "Stan licznika"), "Auto" to listOf("Koszt kilometra w czasie", "Wydane od zakupu"),
+        )
+        for ((tab, names) in charts) {
+            tab(tab)
+            for (name in names) {
+                rule.onNodeWithContentDescription("Powiększ wykres: $name").performScrollTo().performClick()
+                rule.onNodeWithContentDescription("Zamknij").assertIsDisplayed().performClick()
+                assertEquals(name, 0, rule.onAllNodesWithContentDescription("Zamknij").fetchSemanticsNodes().size)
+            }
+        }
+    }
+
+    @Config(qualifiers = "w914dp-h411dp-land-420dpi")
+    @Test fun `duży wykres wypełnia ekran i też się go dotyka`() {
+        val model = model()
+        twoYears()
+        model.await { it.odometer?.events?.size == 7 }
+        open(model)
+        tab("Przebieg")
+        rule.onNodeWithContentDescription("Powiększ wykres: Stan licznika").performScrollTo().performClick()
+        val big = rule.onAllNodesWithContentDescription("Stan licznika: od 52 520 do", substring = true)[1]
+        big.performTouchInput { click(centerRight - Offset(5f, 0f)) }
+        rule.onNodeWithText("8 października 2026: około", substring = true).assertIsDisplayed()
+        val height = big.getUnclippedBoundsInRoot().height
+        assertTrue("wykres ma $height", height > 270.dp)
+        rule.onAllNodes(isRoot())[1].captureRoboImage("build/zrzuty/duzy-licznik.png")
+        rule.onNodeWithContentDescription("Zamknij").performClick()
+        tab("Ogółem")
+        rule.onNodeWithContentDescription("Powiększ wykres: Koszty w miesiącach").performScrollTo().performClick()
+        rule.onAllNodes(isRoot())[1].captureRoboImage("build/zrzuty/duzy-koszty.png")
     }
 
     @Test fun `zakładka auta przy dużej czcionce i przy kilku autach`() {
