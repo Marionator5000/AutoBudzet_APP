@@ -16,7 +16,7 @@ object Numbers {
     fun money(gr: Long): String = decimal(gr, 2)
 
     /** Kwota w pełnych złotych, do opisów na wykresie. */
-    fun zloty(gr: Long): String = grouped((gr + 50) / 100)
+    fun zloty(gr: Long): String = grouped(Math.floorDiv(gr + 50, 100L))
 
     fun litres(ml: Long): String = decimal((ml + 5) / 10, 2)
 
@@ -31,9 +31,9 @@ object Numbers {
     private fun decimal(value: Long, places: Int): String {
         var scale = 1L
         repeat(places) { scale *= 10 }
-        return grouped(value / scale) + "," + (value % scale).toString().padStart(places, '0')
+        return if (value < 0) "− " + decimal(-value, places) else grouped(value / scale) + "," + (value % scale).toString().padStart(places, '0')
     }
 
     private fun grouped(value: Long): String =
-        value.toString().reversed().chunked(3).joinToString(" ").reversed()
+        if (value < 0) "− " + grouped(-value) else value.toString().reversed().chunked(3).joinToString(" ").reversed()
 }

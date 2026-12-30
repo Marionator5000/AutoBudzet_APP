@@ -64,9 +64,9 @@ class CarLifeTest {
     @Test fun `do ceny auta dochodzą prowizja, podatek i odsetki, a raty już nie`() {
         val loan = Loan(1, 100000, YearMonth.of(2025, 2), 10, 24, added = 23, credit = Credit(2000000, LocalDate.of(2025, 1, 1), 5_000_000))
         val entries = twoYears + cost(201, bought, BuiltInCategories.OWN_PAYMENT, 2000000) + cost(202, bought, BuiltInCategories.PCC, 80000) + cost(203, bought, BuiltInCategories.COMMISSION, 20000) +
-            (0..22).map { Expense(300L + it, 1, LocalDate.of(2025, 2, 10).plusMonths(it.toLong()), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 90000, null), ExpenseItem(BuiltInCategories.INTEREST, 10000, null))) }
+            (0..22).map { Expense(300L + it, 1, LocalDate.of(2025, 2, 10).plusMonths(it.toLong()), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 80000, null), ExpenseItem(BuiltInCategories.INTEREST, 20000, null))) }
         val life = life(entries, loan = loan)!!
-        assertEquals(4000000L + 80000 + 20000 + 230000, life.now.carGr)
+        assertEquals(4000000L + 80000 + 20000 + 460000, life.now.carGr)
         assertEquals("jazda bez zmian", 1680000L, life.now.runningGr)
         val without = life(entries)!!.later.first().perKmGr
         assertTrue("ostatnia rata ma jeszcze odsetki, ale małe", life.later.first().perKmGr in without..without + 1)
@@ -93,8 +93,8 @@ class CarLifeTest {
     @Test fun `wartość auta daje stratę i koszt kilometra po jej odjęciu`() {
         assertNull(life(twoYears)!!.loss)
         val worth = Worth(2800000, LocalDate.of(2026, 12, 28))
-        // 12 000 zł przez 23,98 miesiąca, a 28 800 zł na 24 000 km
-        assertEquals(Loss(worth, sold = false, 1200000, 50034, 120), life(twoYears, car.copy(worth = worth))!!.loss)
+        // 12 000 zł przez 727 dni do wyceny, a 28 800 zł na 24 000 km
+        assertEquals(Loss(worth, sold = false, 1200000, 50241, 120), life(twoYears, car.copy(worth = worth))!!.loss)
         assertEquals("auto warte więcej niż kosztowało", -100000L, life(twoYears, car.copy(worth = worth.copy(priceGr = 4100000)))!!.loss!!.lossGr)
     }
 
@@ -137,8 +137,76 @@ class CarLifeTest {
             assertEquals("ziarno $seed", entries.filterIsInstance<Refuel>().sumOf { it.amountGr }, life.now.runningGr - entries.filterIsInstance<Expense>().flatMap { it.items }.filter { it.categoryId / 1000 != 2L }.sumOf { it.amountGr })
             assertEquals("ziarno $seed: lata", life.now.runningGr, life.years.sumOf { it.runningGr })
             assertEquals("ziarno $seed: ostatni punkt", life.now, life.spent.last())
-            life.nowPerKm?.let { assertEquals("ziarno $seed: kilometr", (life.now.totalGr + life.km!! / 2) / life.km!!, it.totalGr) }
+            life.nowPerKm?.let { if (life.runningFrom == null) assertEquals("ziarno $seed: kilometr", (life.now.totalGr + life.km!! / 2) / life.km, it.totalGr) }
             assertTrue("ziarno $seed: kolejność", life.perKm.zipWithNext().all { (a, b) -> a.date <= b.date } && life.spent.zipWithNext().all { (a, b) -> a.date <= b.date && a.totalGr <= b.totalGr })
         }
+    }
+
+    /** Auto kupione trzy lata wcześniej, a zapisywane dopiero od trzech miesięcy: 1250 km i 750 zł na miesiąc. */
+    private val lateCar = Car(1, "Moje auto", FuelType.BENZYNA, 50000, bought = Bought(6000000, LocalDate.of(2023, 10, 1)), now = Reading(95000, LocalDate.of(2026, 10, 1)))
+    private val late = (0..3).map { fuel(it + 1L, LocalDate.of(2026, 10, 1).plusMonths(it.toLong()), 95000 + 1250 * it, 75000) }
+
+    @Test fun `koszty jazdy zapisywane długo po zakupie dzielą się tylko przez kilometry od tego dnia`() {
+        val today = LocalDate.of(2027, 1, 1)
+        val life = life(late, lateCar, today = today)!!
+        assertEquals(LocalDate.of(2026, 10, 1), life.runningFrom)
+        // Jazda: 3000 zł na 3750 km, tak samo jak w „Ogółem”; auto: 60 000 zł na 48 750 km
+        assertEquals(KmCost(today, 203, 80), life.nowPerKm)
+        assertEquals(Statistics.build(late, BuiltInCategories.all, Period(LocalDate.of(2026, 10, 1), today), today).grPerKm, life.nowPerKm!!.runningGr)
+        assertEquals("prognoza z trzech miesięcy nie udaje całego roku", false, life.wholeYear)
+        // Pierwsze tankowanie jest za wcześniejsze kilometry, więc rok to 2250 zł z 92 dni, czyli 8927 zł
+        val yearKm = 48750 * 365.25 / 1188
+        assertEquals(Math.round(6000000 / (48750 + yearKm) + (300000 + 225000 * 365.0 / 92) / (3750 + yearKm)), life.later.first().perKmGr)
+        assertEquals("zapisywane od początku", null, life(twoYears)!!.runningFrom)
+    }
+
+    @Test fun `przebieg przy zakupie, od którego nic nie przybyło, budzi wątpliwość`() {
+        val doubtful = life(late, lateCar.copy(startOdometerKm = 95000, now = null), today = LocalDate.of(2027, 1, 1))!!
+        assertEquals(true to 95000, doubtful.startDoubt to doubtful.startKm)
+        assertEquals(false, life(twoYears)!!.startDoubt)
+        assertEquals("dopiero co kupione", false, life(listOf(fuel(1, bought, 10020, 5000)))!!.startDoubt)
+    }
+
+    @Test fun `kredyt większy niż cena i własna podkategoria zakupu też są kosztem auta, tak jak w podsumowaniu`() {
+        val loan = Loan(1, 150000, YearMonth.of(2025, 2), 10, 24, added = 24, credit = Credit(3300000, LocalDate.of(2025, 1, 1), 5_000_000))
+        val payments = listOf(cost(201, bought, BuiltInCategories.OWN_PAYMENT, 1000000)) + (0..22).map {
+            Expense(300L + it, 1, LocalDate.of(2025, 2, 10).plusMonths(it.toLong()), null, listOf(ExpenseItem(BuiltInCategories.INSTALLMENT, 3300000 / 23 + if (it == 0) 3300000L % 23 else 0, null), ExpenseItem(BuiltInCategories.INTEREST, 6000, null)))
+        }
+        val life = life(twoYears + payments, loan = loan)!!
+        // Cena 40 000 zł, wkład 10 000 zł i kredyt 33 000 zł: 3000 zł doliczył bank
+        assertEquals(4000000L + 300000 + 23 * 6000, life.now.carGr)
+        assertEquals("od początku, bo bank doliczył to od razu", 4300000L, life.spent.first().carGr)
+        val sold = car.copy(former = Former(today, saleGr = 3000000))
+        val soldLife = life(twoYears + payments, sold, loan)!!
+        val summary = carCost(sold, twoYears + payments, BuiltInCategories.all, loan)!!
+        assertEquals(summary.costGr, soldLife.now.totalGr - 3000000)
+        val own = Category(20001, "Akcyza", false, BuiltInCategories.PURCHASE)
+        val excise = carLife(car, twoYears + cost(400, bought, own.id, 120000), BuiltInCategories.all + own, null, today)!!
+        assertEquals(4120000L to 1680000L, excise.now.run { carGr to runningGr })
+    }
+
+    @Test fun `raty bez podziału na kredyt i odsetki oddają nadwyżkę ponad cenę po trochu`() {
+        val loan = Loan(1, 100000, YearMonth.of(2025, 2), 10, 48, added = 23)
+        val payments = (0..22).map { cost(300L + it, LocalDate.of(2025, 2, 10).plusMonths(it.toLong()), BuiltInCategories.INSTALLMENT, 100000) }
+        val life = life(twoYears + payments, loan = loan)!!
+        // 48 rat po 1000 zł za auto za 40 000 zł to 8000 zł odsetek; zapłacono 23 raty
+        assertEquals(4000000L + 800000 * 23 / 48, life.now.carGr)
+        assertEquals(4000000L, life.spent.first().carGr)
+    }
+
+    @Test fun `strata na miesiąc liczy się do dnia wyceny, a polisa odnowiona wcześniej tylko raz`() {
+        val worth = Worth(3400000, LocalDate.of(2025, 6, 30))
+        // 6000 zł przez 181 dni
+        assertEquals(Math.round(600000 * 365.25 / 12 / 181), life(twoYears, car.copy(worth = worth))!!.loss!!.perMonthGr)
+        val yearly = twoYears.filter { it is Refuel } + listOf(cost(101, LocalDate.of(2026, 1, 5), BuiltInCategories.POLICY, 120000), cost(102, LocalDate.of(2026, 12, 28), BuiltInCategories.POLICY, 120000))
+        val once = twoYears.filter { it is Refuel } + listOf(cost(101, LocalDate.of(2025, 12, 5), BuiltInCategories.POLICY, 120000), cost(102, LocalDate.of(2026, 12, 28), BuiltInCategories.POLICY, 120000))
+        assertEquals(life(once)!!.later, life(yearly)!!.later)
+    }
+
+    @Test fun `koszt po roku sprzedaży ma swój wiersz w latach`() {
+        val sold = car.copy(former = Former(LocalDate.of(2026, 12, 30), saleGr = 3000000, km = 34500))
+        val life = life(twoYears + cost(500, LocalDate.of(2027, 1, 10), BuiltInCategories.PARKING, 20000), sold, today = LocalDate.of(2027, 2, 1))!!
+        assertEquals(listOf(2027, 2026, 2025), life.years.map { it.year })
+        assertEquals(life.now.runningGr, life.years.sumOf { it.runningGr })
     }
 }

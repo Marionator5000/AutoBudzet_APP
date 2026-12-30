@@ -42,7 +42,7 @@ val NOW: LocalTime = LocalTime.of(14, 18)
 @Config(application = Application::class)
 abstract class FormTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
-    private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+    protected val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
         .addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
     protected val repo = EntryRepository(db, SettingsStore(context)) { today.atTime(NOW).atZone(ZoneId.systemDefault()).toInstant() }
 

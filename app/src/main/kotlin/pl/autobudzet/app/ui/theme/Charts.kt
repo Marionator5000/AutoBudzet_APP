@@ -131,8 +131,8 @@ private fun DrawScope.column(left: Float, base: Float, width: Float, height: Flo
     drawPath(Path().apply { addRoundRect(RoundRect(Rect(left, base - height, left + width, base), corner, corner)) }, color)
 }
 
-/** [dots] to numery punktów z kółkiem i liczbą, w kolejności ważności: gdy opis wszedłby na wcześniejszy, odpada. Z [labels] wyłączonym zostają same kółka. [fill] wypełnia miejsce pod linią aż do poprzedniej, a pod pierwszą do zera; obie muszą mieć te same daty. [above]: opis zawsze nad punktem, gdy pod nim jest inna linia albo podziałka. */
-class PlotLine(val color: Color, val points: List<ChartPoint>, val dots: List<Int>, val labels: Boolean = true, val fill: Color? = null, val above: Boolean = false)
+/** [dots] to numery punktów z kółkiem i liczbą, w kolejności ważności: gdy opis wszedłby na wcześniejszy, odpada. Z [labels] wyłączonym zostają same kółka. [fill] wypełnia miejsce pod linią aż do poprzedniej, a pod pierwszą do zera; obie muszą mieć te same daty. [above]: opis zawsze nad punktem albo pod nim, gdy z drugiej strony jest inna linia; puste znaczy, że miejsce wybiera wykres. */
+class PlotLine(val color: Color, val points: List<ChartPoint>, val dots: List<Int>, val labels: Boolean = true, val fill: Color? = null, val above: Boolean? = null)
 
 /** Pomiary rozłożone według dat, z podziałką z boku i linią średniej. Dotknięcie wybiera najbliższy punkt ostatniej linii. [axisFormat] jest do podziałki, gdy ma być krótsza niż opis punktu. */
 @Composable
@@ -187,7 +187,7 @@ fun LinePlot(
                 if (plot.labels) {
                     val text = style.measurer.measure(format(plot.points[i].value), style.value, softWrap = false, maxLines = 1)
                     val x = (at.x - text.size.width / 2f).coerceIn(left.toPx(), size.width - text.size.width)
-                    val y = if (!plot.above && plot.below(i)) at.y + 7.dp.toPx() else at.y - text.size.height - 7.dp.toPx()
+                    val y = if (plot.above?.not() ?: plot.below(i)) at.y + 7.dp.toPx() else at.y - text.size.height - 7.dp.toPx()
                     val place = Rect(x - 3.dp.toPx(), y, x + text.size.width + 3.dp.toPx(), y + text.size.height)
                     if (taken.any { it.overlaps(place) }) continue
                     taken += place

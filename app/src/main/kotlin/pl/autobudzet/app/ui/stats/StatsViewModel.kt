@@ -1,5 +1,6 @@
 package pl.autobudzet.app.ui.stats
 
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,9 +11,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -82,10 +85,19 @@ class StatsViewModel(
         ),
     )
 
+    /** Koszt od zakupu nie zależy od okresu, więc nie liczy się od nowa przy każdej jego zmianie. */
+    private val lives = combine(
+        repository.cars, repository.car, repository.allEntries.combine(repository.allLoans, ::Pair), repository.categories,
+        selection.map { it.picked to it.pickedAt }.distinctUntilChanged().combine(days(today)) { picked, _ -> picked },
+    ) { cars, current, (all, loans), categories, _ ->
+        val on = selection.value.cars(cars, current ?: return@combine emptyMap())
+        cars.filter { it.id in on }.associate { car -> car.id to carLife(car, all.filter { it.carId == car.id }, categories, loans.find { it.carId == car.id }, today()) }
+    }
+
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<StatsUiState?> = combine(
-        repository.cars, repository.car, repository.allEntries.combine(repository.allLoans, ::Pair), repository.categories, selection.combine(days(today)) { selection, _ -> selection },
-    ) { cars, current, (all, loans), categories, selection ->
+        repository.cars, repository.car, repository.allEntries, repository.categories, selection.combine(days(today)) { selection, _ -> selection },
+    ) { cars, current, all, categories, selection ->
         val on = selection.cars(cars, current ?: return@combine null)
         val byCar = all.groupBy { it.carId }
         val entries = on.flatMap { byCar[it].orEmpty() }
@@ -97,7 +109,6 @@ class StatsViewModel(
         fun car(carId: Long, period: Period) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase, former[carId])
         fun together(period: Period) = if (on.size == 1) car(on.single(), period) else Statistics.together(entries, categories, period, today(), selection.withPurchase, allFormer)
         val stats = together(period)
-        val lives = cars.filter { it.id in on }.associate { car -> car.id to carLife(car, byCar[car.id].orEmpty(), categories, loans.find { it.carId == car.id }, today()) }
         val single = cars.find { it.id == on.singleOrNull() }
         StatsUiState(
             mode = selection.mode,
@@ -112,14 +123,14 @@ class StatsViewModel(
             withPurchase = selection.withPurchase,
             cars = if (cars.size == 1) emptyList() else cars.map { car ->
                 val own = if (car.id in on) car(car.id, period) else null
-                StatsCar(car.id, car.name, own, if (own == null || chartPeriod == period) own else car(car.id, chartPeriod), lives[car.id])
+                StatsCar(car.id, car.name, own, if (own == null || chartPeriod == period) own else car(car.id, chartPeriod))
             },
             chart = if (chartPeriod == period) stats else together(chartPeriod),
             chartPeriod = chartPeriod,
             compare = if (selection.mode != StatsMode.YEAR) null else Statistics.yearOnYear(entries, categories, selection.month.year, today(), selection.withPurchase, allFormer),
-            life = single?.let { lives[it.id] }, carId = single?.id, tankMl = single?.tankMl, former = single?.former != null,
+            carId = single?.id, tankMl = single?.tankMl, former = single?.former != null,
         )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.combine(lives) { state, lives -> state?.copy(life = state.carId?.let(lives::get), cars = state.cars.map { it.copy(life = lives[it.id]) }) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         // Zaznaczenie zrobione przy innym aucie nie wraca, gdy znowu się na nie przejdzie
@@ -136,10 +147,19 @@ class StatsViewModel(
     /** Czy doliczać kategorię „Zakup i finansowanie”. */
     fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
 
-    /** Za ile można dziś sprzedać zaznaczone auto; null usuwa podaną wartość. */
-    fun setWorth(priceGr: Long?) {
+    /** Za ile można dziś sprzedać zaznaczone auto; null usuwa podaną wartość. [onDone] mówi, czy się zapisało. */
+    fun setWorth(priceGr: Long?, onDone: (Boolean) -> Unit) {
         val carId = state.value?.carId ?: return
-        viewModelScope.launch { repository.setWorth(carId, priceGr?.let { Worth(it, today()) }) }
+        viewModelScope.launch {
+            onDone(
+                try {
+                    repository.setWorth(carId, priceGr?.let { Worth(it, today()) })
+                    true
+                } catch (_: SQLiteException) {
+                    false
+                },
+            )
+        }
     }
 
     private val toggling = Mutex()

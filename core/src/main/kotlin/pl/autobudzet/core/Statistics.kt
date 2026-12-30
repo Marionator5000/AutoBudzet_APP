@@ -291,9 +291,10 @@ object Statistics {
         val days = ChronoUnit.DAYS.between(since, today) + 1
         val left = ChronoUnit.DAYS.between(today, LocalDate.of(today.year, 12, 31))
         if (days < ENOUGH_DAYS || left == 0L) return null
-        // Ubezpieczenie i przegląd są raz w roku, więc w krótszej historii już były i drugi raz nie dojdą
-        val recent = driving.filter { it.date in since..today && (days >= 365 || it.mainId != BuiltInCategories.INSURANCE) }.sumOf { it.amountGr }
-        return ((soFarGr + recent.toDouble() * left / days) / 1000).roundToLong() * 1000
+        val (policies, others) = driving.partition { it.mainId == BuiltInCategories.INSURANCE }
+        // Ubezpieczenie i przegląd są raz w roku, więc dojdą tylko te, które rok temu były po tym samym dniu
+        val coming = policies.filter { it.date > today.minusYears(1) && it.date.year == today.year - 1 }.sumOf { it.amountGr }
+        return ((soFarGr + coming + others.filter { it.date in since..today }.sumOf { it.amountGr }.toDouble() * left / days) / 1000).roundToLong() * 1000
     }
 
     private fun standing(driving: List<Cost>, km: Int?, covered: Period): Standing? {
@@ -347,7 +348,7 @@ object Statistics {
                 tanks.takeIf { it.size >= FEW }?.minBy { it.mlPer100Km }, tanks.takeIf { it.size >= FEW }?.maxBy { it.mlPer100Km },
                 refuels.minBy { it.priceMilli }, refuels.maxBy { it.priceMilli }, refuels.maxBy { it.volumeMl },
             ),
-            co2Grams = co2, co2PerKm = Consumption.average(segments)?.takeIf { volume > 0 }?.let { (it * (co2.toDouble() / volume) / 100).roundToInt() },
+            co2Grams = co2, co2PerKm = Consumption.average(tanks)?.takeIf { volume > 0 }?.let { (it * (co2.toDouble() / volume) / 100).roundToInt() },
         )
     }
 

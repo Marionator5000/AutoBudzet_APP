@@ -42,4 +42,12 @@ class NumbersTest {
         assertEquals("7,0", Numbers.consumption(6950))
         assertEquals("6,9", Numbers.consumption(6949))
     }
+
+    @Test fun `ujemna kwota ma jeden minus z przodu`() {
+        assertEquals("− 1,75", Numbers.money(-175))
+        assertEquals("− 0,50", Numbers.money(-50))
+        assertEquals("− 1 234", Numbers.zloty(-123400))
+        assertEquals("− 123", Numbers.zloty(-12300))
+        assertEquals("0", Numbers.zloty(-10))
+    }
 }

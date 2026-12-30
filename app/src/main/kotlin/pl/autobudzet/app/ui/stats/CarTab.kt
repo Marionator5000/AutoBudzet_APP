@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
+import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryLook
@@ -58,6 +59,9 @@ import pl.autobudzet.core.plural
 private const val TEN_GR = 10L
 private const val ZLOTY = 100L
 
+/** Szerokości kolumn tabeli lat; najdłuższy nagłówek to „Przejechane”. */
+private val COLUMNS = listOf(0.5f, 1.2f, 1f, 1.1f)
+
 /** Od zakupu do dziś, więc bez wybierania okresu. */
 @Composable
 internal fun CarTab(state: StatsUiState, model: StatsViewModel) {
@@ -73,6 +77,8 @@ internal fun CarTab(state: StatsUiState, model: StatsViewModel) {
                 else -> "Tyle kosztuje kilometr samej jazdy. $driven"
             },
         )
+        life.runningFrom?.let { Note("Koszty jazdy są zapisane dopiero od ${Dates.long(it)}, więc jazda liczy się od tego dnia.") }
+        if (life.startDoubt) Note("Przy zakupie licznik ma tu ${Numbers.km(life.startKm)} km. Jeśli było inaczej, popraw „Przebieg na początku” w „Danych auta”, bo od niego zależy koszt kilometra.")
         if (!life.priceKnown) Note("Podaj cenę zakupu: „Więcej” → „Zakup auta i raty” → „Uzupełnij zakup”, a policzę też koszt auta.")
     }
     val month = Figure("${if (life.priceKnown) "Razem" else "Jazda"} na miesiąc", life.perMonthGr?.let(Numbers::zloty), "zł")
@@ -105,9 +111,11 @@ private fun KmCosts(state: StatsUiState, life: CarLife) {
         val red = App.colors.accent
         if (life.priceKnown) Legend(red to "razem z autem", chartQuiet to "sama jazda")
         val last = listOf(points.lastIndex)
-        val running = PlotLine(if (life.priceKnown) chartQuiet else red, points.map { ChartPoint(it.date, it.runningGr) }, last, above = true)
-        val lines = if (life.priceKnown) listOf(running, PlotLine(red, points.map { ChartPoint(it.date, it.totalGr) }, last, fill = red.copy(alpha = 0.08f), above = true)) else listOf(running)
         val scale = chartScale(0, points.maxOf { it.totalGr }, TEN_GR)
+        // Gdy linie są blisko siebie, opis dolnej wszedłby na punkt górnej
+        val apart = points.last().carGr * 5 > scale.last()
+        val running = PlotLine(if (life.priceKnown) chartQuiet else red, points.map { ChartPoint(it.date, it.runningGr) }, last, above = apart || !life.priceKnown)
+        val lines = if (life.priceKnown) listOf(running, PlotLine(red, points.map { ChartPoint(it.date, it.totalGr) }, last, fill = red.copy(alpha = 0.08f), above = true)) else listOf(running)
         val axis: (Long) -> String = if (scale.all { it % ZLOTY == 0L }) Numbers::zloty else Numbers::money
         val description = "Koszt kilometra w czasie: ${monthOf(points.first().date)} ${Numbers.money(points.first().totalGr)} zł, teraz ${Numbers.money(points.last().totalGr)} zł"
         LinePlot(lines, description, Period(points.first().date, points.last().date), scale, Numbers::money, picked = picked, onPick = { touch(it.toString()) }, axisFormat = axis)
@@ -152,7 +160,7 @@ private fun YearRow(cells: List<String>, heading: Boolean, modifier: Modifier = 
         cells.forEachIndexed { i, cell ->
             val bold = !heading && (i == 0 || i == cells.lastIndex)
             Text(
-                cell, Modifier.weight(if (i == 0) 0.6f else 1f), color = if (heading) App.colors.secondary else App.colors.ink, fontSize = if (heading) 15.sp else 17.sp, lineHeight = if (heading) 20.sp else 21.sp,
+                cell, Modifier.weight(COLUMNS[i]), color = if (heading) App.colors.secondary else App.colors.ink, fontSize = if (heading) 15.sp else 17.sp, lineHeight = if (heading) 20.sp else 21.sp,
                 fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1, softWrap = false,
             )
         }
@@ -206,17 +214,19 @@ private fun WorthRow(loss: Loss?, model: StatsViewModel) {
         }
         HorizontalDivider(color = App.colors.line)
     }
-    if (open) WorthWindow(loss?.worth?.priceGr, onSave = { model.setWorth(it); open = false }) { open = false }
+    if (open) WorthWindow(loss?.worth?.priceGr, onSave = { gr, failed -> model.setWorth(gr) { if (it) open = false else failed() } }) { open = false }
 }
 
 /** Puste pole przy podanej już wartości ją usuwa. */
 @Composable
-private fun WorthWindow(beforeGr: Long?, onSave: (Long?) -> Unit, onClose: () -> Unit) {
+private fun WorthWindow(beforeGr: Long?, onSave: (Long?, failed: () -> Unit) -> Unit, onClose: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(beforeGr?.let { Numbers.money(it).removeSuffix(",00") }.orEmpty()) }
     val focus = remember { FocusRequester() }
+    var failed by remember { mutableStateOf(false) }
     val gr = Numbers.parse(text, 2)
-    Window("Wartość auta dziś", "Zapisz", enabled = gr != null || text.isBlank() && beforeGr != null, onYes = { onSave(gr) }, onNo = onClose) {
+    Window("Wartość auta dziś", "Zapisz", enabled = gr != null || text.isBlank() && beforeGr != null, onYes = { failed = false; onSave(gr) { failed = true } }, onNo = onClose) {
         NumberLine("Wartość auta, zł", text, { text = it }, "zł", Modifier.fillMaxWidth(), size = 36, minWidth = 200.dp, error = text.isNotBlank() && gr == null, last = true, focus = focus)
+        if (failed) Note(SAVE_FAILED, App.colors.danger)
         Note("Wpisz, za ile można je dziś sprzedać. Podpowiedzą to ogłoszenia podobnych aut." + if (beforeGr != null) " Puste pole usuwa wartość." else "")
     }
     LaunchedEffect(Unit) { focus.requestFocus() }

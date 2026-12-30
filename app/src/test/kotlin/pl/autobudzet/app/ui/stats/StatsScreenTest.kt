@@ -36,6 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.actions
 import pl.autobudzet.app.ui.entry.FormTest
+import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.refuel
@@ -587,5 +588,40 @@ class StatsScreenTest : FormTest() {
         model.toggleCar(second)
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Wykresy i prognoza są po zaznaczeniu jednego auta.").fetchSemanticsNodes().size == 1 }
         rule.photo("statystyki-auto-dwa")
+    }
+
+    @Test fun `auto dodane długo po zakupie mówi, od kiedy liczy jazdę, a zysk nie ma dwóch minusów`() {
+        val model = model()
+        runBlocking { repo.saveCar(repo.car.first()!!.copy(bought = Bought(1000000, LocalDate.of(2023, 10, 1)), startOdometerKm = 50000, worth = Worth(9000000, today))) }
+        val life = model.await { it.life?.priceKnown == true }.life!!
+        open(model)
+        tab("Auto")
+        rule.onNodeWithText("Koszty jazdy są zapisane dopiero od 22 października 2026, więc jazda liczy się od tego dnia.").assertIsDisplayed()
+        rule.photo("statystyki-auto-pozno")
+        rule.onNodeWithText("Ile auto zyskało").performScrollTo()
+        rule.onNodeWithText("Kilometr po odjęciu wartości").performScrollTo()
+        val after = life.loss!!.perKmGr!!
+        assertTrue("$after", after < 0)
+        rule.onNodeWithText("− ${Numbers.money(-after)} zł").assertExists()
+        rule.photo("statystyki-auto-zysk")
+        runBlocking { repo.saveCar(repo.car.first()!!.copy(startOdometerKm = 82489)) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Przy zakupie licznik ma tu 82 489 km.", substring = true).fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test fun `gdy wartości auta nie da się zapisać, okienko zostaje i mówi dlaczego`() {
+        val model = model()
+        runBlocking { repo.saveCar(repo.car.first()!!.copy(bought = Bought(5390000, LocalDate.of(2026, 10, 1)))) }
+        model.await { it.life?.priceKnown == true }
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER awaria BEFORE UPDATE ON cars BEGIN SELECT RAISE(ABORT, 'brak miejsca'); END")
+        open(model)
+        tab("Auto")
+        rule.onNodeWithText("Wartość dziś").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Wartość auta, zł").performTextInput("34000")
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(SAVE_FAILED).fetchSemanticsNodes().size == 1 }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER awaria")
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Wartość auta dziś").fetchSemanticsNodes().isEmpty() }
+        assertEquals(3400000L, runBlocking { repo.car.first()!!.worth!!.priceGr })
     }
 }

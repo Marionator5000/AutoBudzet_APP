@@ -372,4 +372,14 @@ class StatisticsTest {
         assertEquals("polisa jest na rok, a nie na pięć miesięcy", 10000L, summer.fixedPerMonthGr)
         assertNull(Statistics.build(year, categories, Period.year(2026), today).standing)
     }
+
+    @Test
+    fun `prognoza roku nie dolicza polisy drugi raz, a tę, która dopiero będzie, dolicza`() {
+        fun year(year: Int, policy: String) = (1..12).map { expense(year * 100L + it, "01-01", 50000, BuiltInCategories.PARKING).copy(date = LocalDate.of(year, it, 5)) } +
+            expense(year * 100L + 50, "01-01", 250000).copy(date = LocalDate.parse("$year-$policy"))
+        fun forecast(policy: String, today: String) = Statistics.build((year(2025, policy) + year(2026, policy)).filter { it.date <= day(today) }, categories, Period.year(2026), day(today)).yearEndGr!!
+        // Prawdziwy rok to 8500 zł
+        listOf("01-31", "03-31", "06-30", "09-30").forEach { assertEquals(it, 850000.0, forecast("01-10", it).toDouble(), 15000.0) }
+        listOf("01-31", "06-30", "09-30").forEach { assertEquals("polisa w listopadzie, $it", 850000.0, forecast("11-10", it).toDouble(), 15000.0) }
+    }
 }
