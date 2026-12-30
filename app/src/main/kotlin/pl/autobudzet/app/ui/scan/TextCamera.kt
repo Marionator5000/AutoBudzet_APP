@@ -42,6 +42,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -130,12 +131,15 @@ object PhoneCamera : TextCamera {
                 this.controller = controller
             }
         }
+        // Zdjęcie ma pierwszeństwo, więc w tym czasie podgląd się nie czyta
+        val shooting = remember { AtomicBoolean() }
         DisposableEffect(controller, owner) {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val main = ContextCompat.getMainExecutor(context)
             val reading = Executors.newSingleThreadExecutor()
             // Gotowy MlKitAnalyzer podaje miejsca tekstu obrócone o ćwierć obrotu względem podglądu, więc przebieg wypadał poza ramką
             controller.setImageAnalysisAnalyzer(reading) { picture ->
+                if (shooting.get()) return@setImageAnalysisAnalyzer picture.close()
                 val image = try {
                     picture.upright()
                 } catch (_: RuntimeException) {
@@ -170,7 +174,14 @@ object PhoneCamera : TextCamera {
             val seen = Observer<ZoomState> { lens.ratio = it.zoomRatio; lens.most = it.maxZoomRatio }
             controller.zoomState.observe(owner, seen)
             lens.zoom = ::zoom
-            lens.shutter = { shoot(controller, view, lens.aim, ContextCompat.getMainExecutor(context)) }
+            lens.shutter = {
+                shooting.set(true)
+                try {
+                    shoot(controller, view, lens.aim, ContextCompat.getMainExecutor(context))
+                } finally {
+                    shooting.set(false)
+                }
+            }
             zoom(lens.wanted)
             // Po zmianie wysokości podglądu system podłącza aparat od nowa, bez przybliżenia, lampy i jasności
             val resized = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
