@@ -54,6 +54,7 @@ import pl.autobudzet.core.GroupCost
 import pl.autobudzet.core.MonthDrive
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Period
+import pl.autobudzet.core.Standing
 import pl.autobudzet.core.Stats
 import pl.autobudzet.core.YearCompare
 import pl.autobudzet.core.chartScale
@@ -76,6 +77,7 @@ internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsView
     val stats = state.stats
     Hero(Numbers.money(stats.totalGr), "zł") {
         purchaseNote(state)?.let { Note(it) }
+        stats.yearEndGr?.takeIf { !state.several }?.let { Note("Cały rok wyjdzie około ${Numbers.zloty(it)} zł.") }
         comparison(state, today)?.let { (text, more) -> Compared(text, more) }
         if (state.several) Note(together(state))
     }
@@ -85,11 +87,14 @@ internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsView
             listOfNotNull(stats.mlPer100Km?.let { "${Numbers.consumption(it)} l/100 km" }, perKm, stats.km?.let { "${Numbers.km(it)} km" }) to "${Numbers.money(stats.totalGr)} zł"
         }
     } else {
-        val perKm = Figure("Na kilometr", stats.grPerKm?.let(Numbers::money), "zł", stats.grPerKmWithPurchase?.let { "z zakupem auta ${Numbers.money(it)} zł" })
+        // Cały koszt auta jest rozłożony na wszystkie kilometry od zakupu; bez ceny wiadomo tylko, ile za nie zapłacono w tym okresie
+        val withCar = state.life?.takeIf { it.priceKnown }?.nowPerKm?.totalGr
+        val perKm = Figure("Na kilometr", stats.grPerKm?.let(Numbers::money), "zł", stats.grPerKmWithPurchase?.takeIf { withCar == null || state.month != null }?.let { "z zakupem auta ${Numbers.money(it)} zł" })
         val consumption = Figure("Spalanie", stats.mlPer100Km?.let(Numbers::consumption), "l/100 km")
         val km = Figure("Przejechane", stats.km?.let(Numbers::km), "km")
         if (state.month == null) {
-            Tiles(Figure("Średnio na miesiąc", stats.grPerMonth?.let(Numbers::zloty), "zł"), perKm, consumption, km)
+            val average = arrayOf(Figure("Średnio na miesiąc", stats.grPerMonth?.let(Numbers::zloty), "zł"), Figure("Średnio na dzień", stats.grPerDay?.let(Numbers::zloty), "zł"))
+            if (withCar == null) Tiles(*average, perKm, km, consumption) else Tiles(*average, perKm, Figure("Na kilometr z autem", Numbers.money(withCar), "zł"), consumption, km)
         } else {
             val fuel = stats.groups.find { it.id == BuiltInCategories.FUEL }?.amountGr ?: 0
             Tiles(km, consumption, perKm, Figure("Paliwo w kosztach", stats.totalGr.takeIf { it > 0 }?.let { percent(fuel, it).removeSuffix("%") }, "%"))
@@ -99,6 +104,7 @@ internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsView
     if (stats.groups.isEmpty()) Nothing(state)
     MonthCosts(state, model)
     if (stats.groups.isNotEmpty()) Shares(stats.groups, stats.totalGr)
+    if (state.month == null) stats.standing?.let { Standing(it, stats.hasPurchase) }
     state.compare?.let { YearLines(it, today) }
     if (state.month != null) Biggest(state, onOpen)
 }
@@ -136,7 +142,7 @@ private fun until(compare: YearCompare, today: LocalDate): String {
     }
 }
 
-private fun together(state: StatsUiState) = "${plural(state.cars.count { it.stats != null }, "auto", "auta", "aut")} razem"
+internal fun together(state: StatsUiState) = "${plural(state.cars.count { it.stats != null }, "auto", "auta", "aut")} razem"
 
 @Composable
 private fun PurchaseCheck(state: StatsUiState, model: StatsViewModel) {
@@ -149,7 +155,7 @@ private fun Nothing(state: StatsUiState) =
 
 /** Każde auto osobno: wspólne spalanie nic by nie mówiło. [line] daje szczegóły i kwotę. */
 @Composable
-private fun CarRows(state: StatsUiState, line: (StatsCar, Stats) -> Pair<List<String>, String>) {
+internal fun CarRows(state: StatsUiState, line: (StatsCar, Stats) -> Pair<List<String>, String>) {
     Column {
         state.cars.forEachIndexed { i, car ->
             val (details, value) = line(car, car.stats ?: return@forEachIndexed)
@@ -175,7 +181,7 @@ private fun costOf(stats: Stats, month: YearMonth, groupId: Long? = null): Long 
 
 /** Co dotknięto na wykresie. Wybór ma przy sobie [place], z którego jest, więc po zmianie okresu znika, także gdy zmieniono go na innej zakładce. */
 @Composable
-private fun rememberPick(place: String): Pair<String?, (String) -> Unit> {
+internal fun rememberPick(place: String): Pair<String?, (String) -> Unit> {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     return picked?.takeIf { it.substringBefore('|') == place }?.substringAfter('|') to { picked = "$place|$it" }
 }
@@ -237,6 +243,17 @@ private fun YearLines(compare: YearCompare, today: LocalDate) {
             PlotLine(App.colors.accent, compare.now, listOf(compare.now.lastIndex), labels = false),
         )
         LinePlot(lines, "Rok do roku: ${texts.first}, ${texts.second}", Period.year(compare.year), chartScale(0, maxOf(compare.now.last().value, compare.before.last().value), ZLOTY), Numbers::zloty)
+    }
+}
+
+/** Ile auto kosztuje, gdy stoi, a ile dokłada jazda. */
+@Composable
+private fun Standing(standing: Standing, hasPurchase: Boolean) {
+    Section("Jazda i samo posiadanie", if (hasPurchase) ({ Side("bez zakupu auta") }) else null) {
+        val (driving, fixed) = App.colors.accent to chartQuiet
+        SplitBar(driving to standing.drivingGr, fixed to standing.fixedGr)
+        Legend(driving to "jazda ${Numbers.zloty(standing.drivingGr)} zł", fixed to "posiadanie ${Numbers.zloty(standing.fixedGr)} zł")
+        Note("Nawet gdy auto stoi, kosztuje ${Numbers.zloty(standing.fixedPerMonthGr)} zł miesięcznie: tyle wychodzi za ubezpieczenie i formalności. Każde 100 km to do tego ${Numbers.zloty(standing.drivingPer100KmGr)} zł.")
     }
 }
 
@@ -316,7 +333,7 @@ private fun PerDistance(stats: Stats, km: Int) {
 }
 
 @Composable
-internal fun FuelTab(state: StatsUiState, model: StatsViewModel) {
+internal fun FuelTab(state: StatsUiState, today: LocalDate, model: StatsViewModel) {
     if (state.several) return CarsFuel(state, model)
     val stats = state.stats
     val fuel = stats.fuel
@@ -336,18 +353,21 @@ internal fun FuelTab(state: StatsUiState, model: StatsViewModel) {
     val chart = state.chart
     if (chart.consumption.isNotEmpty()) FuelChart(state, "Spalanie", "l/100 km", chart.consumption, chart.mlPer100Km, 100, Numbers::consumption, emphasis = true)
     if (chart.prices.isNotEmpty()) FuelChart(state, "Cena litra", "zł", chart.prices, chart.fuel?.priceMilli, 10, { Numbers.price((it + 5) / 10 * 10) }, emphasis = false)
+    if (state.month == null && fuel != null) {
+        Refuellings(state, fuel, today)
+        fuel.seasons?.let { SeasonBars(it) }
+    }
     chart.fuel?.stations?.takeIf { it.size > 1 }?.let { stations ->
-        val average = chart.fuel!!.priceMilli
-        Section("Gdzie najtaniej", { Side(if (state.month == null) "średnia cena litra" else "średnio, ${span(chart.months.first().month, chart.months.last().month)}") }) {
+        Section("Stacje", { Side(if (state.month == null) "średnia cena litra" else "średnio, ${span(chart.months.first().month, chart.months.last().month)}") }) {
             Column {
                 stations.take(BIGGEST).forEach { station ->
-                    val difference = (abs(station.priceMilli - average) + 5) / 10 * 10
-                    val compared = if (difference == 0L) "tyle co średnio" else "${Numbers.price(difference)} zł ${if (station.priceMilli < average) "taniej" else "drożej"} niż średnio"
-                    ListRow(station.name, "${plural(station.count, "tankowanie", "tankowania", "tankowań")}, $compared", "${Numbers.price((station.priceMilli + 5) / 10 * 10)} zł")
+                    val then = station.mlPer100Km?.let { ", potem spalanie ${Numbers.consumption(it)}" }.orEmpty()
+                    ListRow(station.name, plural(station.count, "tankowanie", "tankowania", "tankowań") + then, "${Numbers.price((station.priceMilli + 5) / 10 * 10)} zł")
                 }
             }
         }
     }
+    if (state.month == null && fuel != null) FuelRows(state, fuel)
 }
 
 /** „sty–gru 2026” albo „lut 2026 – sty 2027” */

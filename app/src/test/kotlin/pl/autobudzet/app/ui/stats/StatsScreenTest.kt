@@ -16,13 +16,16 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,8 +42,10 @@ import pl.autobudzet.app.ui.refuel
 import pl.autobudzet.app.ui.sampleEntries
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
 import pl.autobudzet.core.FuelType
@@ -48,6 +53,7 @@ import pl.autobudzet.core.History
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Worth
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -215,7 +221,7 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithText("Rekordy").performScrollTo()
         rule.photo("statystyki-rok-przebieg-dol")
         tab("Paliwo")
-        rule.onNodeWithText("Gdzie najtaniej").performScrollTo()
+        rule.onNodeWithText("Stacje").performScrollTo()
         rule.photo("statystyki-rok-paliwo-dol")
         tab("Koszty")
         rule.onNodeWithText("Ile kosztuje 100 km").performScrollTo()
@@ -333,8 +339,8 @@ class StatsScreenTest : FormTest() {
         open(model)
         rule.onNodeWithText("0,00 zł").assertIsDisplayed()
         rule.onNodeWithText("Brak wpisów w tym okresie.").assertIsDisplayed()
-        rule.onAllNodesWithText("–").assertCountEquals(4)
-        for (name in listOf("Koszty", "Paliwo", "Przebieg")) tab(name)
+        rule.onAllNodesWithText("–").assertCountEquals(5)
+        for (name in listOf("Koszty", "Paliwo", "Przebieg", "Auto")) tab(name)
         rule.photo("statystyki-pusto")
     }
 
@@ -470,5 +476,116 @@ class StatsScreenTest : FormTest() {
         model.await { it.several }
         open(model, fontScale = 1.3f)
         rule.photo("statystyki-dwa-auta-duza-czcionka")
+    }
+
+    /** Auto kupione na początku dwóch lat z makiet. */
+    private fun buy(worth: Worth? = null, priceGr: Long = 5390000) = runBlocking {
+        val car = repo.car.first()!!
+        repo.saveCar(car.copy(bought = Bought(priceGr, LocalDate.of(2025, 1, 2)), worth = worth, tankMl = 65000, startOdometerKm = entries().filter { it.id >= 1000 }.mapNotNull { it.odometerKm }.min() - 400))
+    }
+
+    @Test fun `auto - koszt kilometra od zakupu, prognoza, lata i suma`() {
+        val model = model()
+        twoYears()
+        buy()
+        val life = model.await { it.life?.priceKnown == true }.life!!
+        open(model)
+        tab("Auto")
+        assertEquals("okresu się tu nie wybiera", 0, rule.onAllNodesWithText("Zakres").fetchSemanticsNodes().size)
+        val now = life.nowPerKm!!
+        rule.onAllNodesWithText("${Numbers.money(now.totalGr)} zł")[0].assertIsDisplayed()
+        rule.onNodeWithText("Tyle kosztuje kilometr razem z kosztem auta. Od zakupu w styczniu 2025 przejechane ${Numbers.km(life.km!!)} km.").assertIsDisplayed()
+        rule.onNodeWithText("Samo auto na kilometr").assertIsDisplayed()
+        rule.photo("statystyki-auto")
+        rule.onNodeWithText("auto ${Numbers.money(now.carGr)} zł, jazda ${Numbers.money(now.runningGr)} zł").performScrollTo().assertIsDisplayed()
+        val chart = rule.onNodeWithContentDescription("Koszt kilometra w czasie", substring = true).performScrollTo()
+        chart.performTouchInput { click(centerLeft + Offset(26.dp.toPx(), 0f)) }
+        rule.onNodeWithText(Dates.month(YearMonth.from(life.perKm.first().date))).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("${Numbers.money(life.perKm.first().totalGr)} zł").assertIsDisplayed()
+        rule.photo("statystyki-auto-wykres")
+        rule.onNodeWithText("Za 5 lat").performScrollTo().assertIsDisplayed()
+        rule.photo("statystyki-auto-prognoza")
+        rule.onNodeWithText("Wydane od zakupu").performScrollTo()
+        rule.onNodeWithContentDescription("2026: przejechane", substring = true).assertExists()
+        rule.onNodeWithText("Wartość dziś").performScrollTo()
+        rule.photo("statystyki-auto-dol")
+    }
+
+    @Test fun `wartość auta wpisana w okienku daje stratę, a puste pole ją usuwa`() {
+        val model = model()
+        twoYears()
+        buy()
+        model.await { it.life?.priceKnown == true }
+        open(model)
+        tab("Auto")
+        rule.onNodeWithText("Wartość dziś").performScrollTo().performClick()
+        rule.onNodeWithText("Zapisz").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Wartość auta, zł").performTextInput("34000")
+        rule.photo("statystyki-auto-wartosc")
+        rule.onNodeWithText("Zapisz").performClick()
+        val loss = model.await { it.life?.loss != null }.life!!.loss!!
+        assertEquals(Worth(3400000, today) to 1990000L, loss.worth to loss.lossGr)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("19 900 zł").fetchSemanticsNodes().size == 1 }
+        rule.onNodeWithText("Kilometr po odjęciu wartości").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Wartość z ${Dates.long(today)}. Dotknij jej, żeby wpisać nową.").performScrollTo()
+        rule.photo("statystyki-auto-strata")
+        rule.onNodeWithText("Wartość dziś").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Wartość auta, zł").performTextClearance()
+        rule.onNodeWithText("Zapisz").performClick()
+        model.await { it.life?.loss == null }
+        assertEquals(null, runBlocking { repo.car.first()!!.worth })
+    }
+
+    @Test fun `bez ceny zakupu zakładka auta mówi, gdzie ją wpisać, i liczy samą jazdę`() {
+        open(model())
+        tab("Auto")
+        rule.onNodeWithText("Tyle kosztuje kilometr samej jazdy.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Podaj cenę zakupu", substring = true).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("Ile auto straciło").fetchSemanticsNodes().size)
+        // Kilometry są od pierwszego odczytu, więc koszt jest ten sam co w „Ogółem”
+        rule.onNodeWithText("1 831 km", substring = true).assertIsDisplayed()
+        rule.onAllNodesWithText("1,24 zł")[0].assertIsDisplayed()
+        rule.photo("statystyki-auto-bez-ceny")
+    }
+
+    @Test fun `ogółem i paliwo - nowe części jak na makietach`() {
+        val model = model()
+        twoYears()
+        buy()
+        val state = model.await { it.life?.priceKnown == true }
+        open(model)
+        rule.onNodeWithText("Średnio na dzień").assertIsDisplayed()
+        rule.onNodeWithText("Na kilometr z autem").assertIsDisplayed()
+        rule.onNodeWithText("Cały rok wyjdzie około ${Numbers.zloty(state.stats.yearEndGr!!)} zł.").assertIsDisplayed()
+        rule.photo("statystyki-ogolem-nowe")
+        rule.onNodeWithText("Nawet gdy auto stoi", substring = true).performScrollTo().assertIsDisplayed()
+        rule.photo("statystyki-posiadanie")
+        tab("Paliwo")
+        rule.onNodeWithText("Pełny bak wystarcza na").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Ostatnie 3 baki").performScrollTo()
+        rule.photo("statystyki-tankowania")
+        rule.onNodeWithText("Zimą paliwo kosztowało przez to", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("CO₂ ze spalonego paliwa").performScrollTo().assertIsDisplayed()
+        rule.photo("statystyki-paliwo-rekordy")
+        rule.onNodeWithText("Miesiąc").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Tankowania").fetchSemanticsNodes().isEmpty() }
+        assertEquals("w jednym miesiącu nie ma pór roku ani rekordów", 0, rule.onAllNodesWithText("Latem i zimą").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `zakładka auta przy dużej czcionce i przy kilku autach`() {
+        val model = model()
+        twoYears()
+        buy(Worth(3400000, today))
+        val second = addSecond()
+        model.await { it.life?.loss != null }
+        open(model, fontScale = 1.3f)
+        rule.onNodeWithText("Auto").performClick()
+        rule.photo("statystyki-auto-duza-czcionka")
+        rule.onNodeWithText("Rok po roku").performScrollTo()
+        rule.onNodeWithText("Wydane od zakupu").performScrollTo()
+        rule.photo("statystyki-auto-duza-czcionka-dol")
+        model.toggleCar(second)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Wykresy i prognoza są po zaznaczeniu jednego auta.").fetchSemanticsNodes().size == 1 }
+        rule.photo("statystyki-auto-dwa")
     }
 }

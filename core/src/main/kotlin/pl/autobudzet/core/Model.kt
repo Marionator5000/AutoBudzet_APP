@@ -18,6 +18,9 @@ fun Car.installmentsUntil(today: LocalDate): LocalDate = former?.takeIf { !it.re
 /** Za ile i kiedy kupiono auto. */
 data class Bought(val priceGr: Long, val date: LocalDate)
 
+/** Za ile można auto sprzedać i kiedy właściciel tak je wycenił. */
+data class Worth(val priceGr: Long, val date: LocalDate)
+
 enum class FuelType(val label: String) { BENZYNA("Benzyna"), DIESEL("Diesel"), LPG("LPG") }
 
 data class Car(
@@ -38,6 +41,7 @@ data class Car(
     val bought: Bought? = null,
     /** Wypełnione przy dawnym aucie, na przykład sprzedanym. Historia i statystyki zostają, a przypomnienia ustają. */
     val former: Former? = null,
+    val worth: Worth? = null,
 ) {
     companion object {
         /** Auto sprzed obsługi kilku aut: ma je baza po aktualizacji i każda starsza kopia. Nowe auta dostają numer losowy. */

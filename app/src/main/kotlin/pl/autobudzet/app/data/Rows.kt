@@ -24,6 +24,7 @@ import pl.autobudzet.core.Reading
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
+import pl.autobudzet.core.Worth
 import pl.autobudzet.core.withTime
 
 @Entity(tableName = "cars", indices = [Index("uid", unique = true)])
@@ -51,6 +52,9 @@ data class CarRow(
     val saleGr: Long? = null,
     /** Przebieg z dnia rozstania. */
     val endKm: Int? = null,
+    val worthGr: Long? = null,
+    /** RRRR-MM-DD */
+    val worthOn: String? = null,
 )
 
 @Entity(tableName = "categories")
@@ -138,11 +142,12 @@ private const val EXPENSE = "WYDATEK"
 fun CarRow.toCar() = Car(
     id, name, FuelType.valueOf(fuel), startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(nowDate)) },
     priceGr?.let { Bought(it, LocalDate.parse(boughtOn)) }, formerSince?.let { Former(LocalDate.parse(it), stillRepaying ?: false, saleGr, endKm) },
+    worthGr?.let { Worth(it, LocalDate.parse(worthOn)) },
 )
 
 fun Car.toRow() = CarRow(
     id, name, fuel.name, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying,
-    former?.saleGr, former?.km,
+    former?.saleGr, former?.km, worth?.priceGr, worth?.date?.toString(),
 )
 
 fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)

@@ -54,6 +54,9 @@ import pl.autobudzet.core.Numbers
 internal val cheaper = Color(0xFF1F6B36)
 internal val dearer = Color(0xFF8A5200)
 
+internal val summerColor = Color(0xFFC77700)
+internal val winterColor = Color(0xFF3A48A8)
+
 private val nothing = AnnotatedString("–")
 
 /** Liczba z jednostką; [size] to jej wielkość względem liczby. */
@@ -184,12 +187,15 @@ internal fun ListRow(title: String, detail: String, value: String, onClick: (() 
 
 /** Podział całości na jednym pasku; nazwy i kwoty są w wierszach pod nim. */
 @Composable
-internal fun SplitBar(groups: List<GroupCost>) {
+internal fun SplitBar(groups: List<GroupCost>) = SplitBar(*groups.map { CategoryLook.of(it.id).ink to it.amountGr }.toTypedArray())
+
+@Composable
+internal fun SplitBar(vararg parts: Pair<Color, Long>) {
     Row(Modifier.fillMaxWidth().height(14.dp), Arrangement.spacedBy(2.dp)) {
-        groups.forEachIndexed { i, group ->
+        parts.forEachIndexed { i, (color, amountGr) ->
             val start = if (i == 0) 7.dp else 0.dp
-            val end = if (i == groups.lastIndex) 7.dp else 0.dp
-            Box(Modifier.weight(group.amountGr.toFloat()).fillMaxHeight().background(CategoryLook.of(group.id).ink, RoundedCornerShape(start, end, end, start)))
+            val end = if (i == parts.lastIndex) 7.dp else 0.dp
+            Box(Modifier.weight(amountGr.toFloat()).fillMaxHeight().background(color, RoundedCornerShape(start, end, end, start)))
         }
     }
 }

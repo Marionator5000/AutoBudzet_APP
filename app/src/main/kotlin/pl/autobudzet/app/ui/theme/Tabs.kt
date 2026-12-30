@@ -39,20 +39,21 @@ fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
     }
 }
 
-/** Zakładki u góry ekranu; wybrana jest podkreślona. */
+/** Zakładki u góry ekranu; wybrana jest podkreślona. Dłuższa nazwa dostaje więcej miejsca. */
 @Composable
 fun <T> TopTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = MARGIN).selectableGroup()) {
             items.forEach { item ->
                 val on = item == selected
-                Box(Modifier.weight(1f).selectable(on, role = Role.Tab) { onSelect(item) }, Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.Center) {
+                Box(Modifier.weight(label(item).length + 2f).selectable(on, role = Role.Tab) { onSelect(item) }, Alignment.BottomCenter) {
+                    // Pięć zakładek musi się zmieścić obok siebie także przy największej czcionce
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.Center) { FontUpTo(1.4f) {
                         Text(
                             label(item), color = if (on) App.colors.ink else App.colors.secondary, autoSize = TextAutoSize.StepBased(11.sp, 15.sp, 0.5.sp),
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
                         )
-                    }
+                    } }
                     if (on) Box(Modifier.fillMaxWidth().height(3.dp).background(App.colors.accent))
                 }
             }

@@ -61,7 +61,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 53 | Próby na prawdziwym telefonie z listy w audycie | Lista ośmiu prób. Dobrze: pisanie liczb, odsetki w racie, okienko z klawiaturą, kopia i mówienie. Czekają: aparat, bilet i przypomnienie po nocy | 9 | 🔨 w trakcie |
 | 54 | Mówienie zwykłymi zdaniami, bez podawania haseł | „Przebieg mam 8450, zatankowałem 19 litrów po 6,78”. Większość takich zdań działała już wcześniej, ale podpowiedź tego nie mówiła. Doszły „do pełna”, „wczoraj”, „w sobotę” i miejsce z samego zdania | 9 | 🔨 zrobione, czeka na wydanie |
 | 55 | Godzina przypomnienia przy dacie terminu | Wiersz „Godzina” pod datą, na początek 9:00. Telefon budzi aplikację dokładnie o tej porze, także po ponownym włączeniu | 9 | 🔨 zrobione, czeka na wydanie |
-| 56 | Więcej statystyk, w tym koszt kilometra w czasie razem z kosztem auta; do tego przegląd statystyk w innych aplikacjach | Makiety 50–53: nowa zakładka „Auto” z kosztem kilometra w czasie, nowe części „Paliwa” i „Ogółem” | 10 | 🔨 makiety czekają na zatwierdzenie |
+| 56 | Więcej statystyk, w tym koszt kilometra w czasie razem z kosztem auta; do tego przegląd statystyk w innych aplikacjach | Ekrany 50–53: nowa zakładka „Auto” z kosztem kilometra w czasie, prognozą, porównaniem lat i utratą wartości; w „Paliwie” odstępy między tankowaniami, lato i zima, stacje i rekordy; w „Ogółem” koszt na dzień, prognoza roku i koszt samego posiadania | 10 | 🔨 zrobione, czeka na wydanie |
 
 ## Uwaga 10: kategorie
 

@@ -87,6 +87,12 @@ abstract class EntryDao {
     @Query("SELECT id FROM reminders")
     protected abstract suspend fun reminderIds(): List<Long>
 
+    @Query("SELECT * FROM loans")
+    abstract fun allLoans(): Flow<List<LoanRow>>
+
+    @Query("UPDATE cars SET worthGr = :priceGr, worthOn = :date WHERE id = :id")
+    abstract suspend fun putWorth(id: Long, priceGr: Long?, date: String?)
+
     @Query("SELECT * FROM loans WHERE carId = :carId")
     abstract fun loan(carId: Long): Flow<LoanRow?>
 

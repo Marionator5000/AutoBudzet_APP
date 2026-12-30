@@ -3,6 +3,7 @@ package pl.autobudzet.core
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -37,13 +38,28 @@ data class MonthDrive(
     val kmPerDay: Int? = null, val reading: Boolean = true, val firstReading: Boolean = false, val afterGap: Boolean = false,
 )
 
-/** Średnia cena litra na jednej stacji. */
-data class StationPrice(val name: String, val count: Int, val priceMilli: Long)
+/** Średnia cena litra na jednej stacji. [mlPer100Km] to spalanie na paliwie z niej, liczone z baków, do których nic nie dolano. */
+data class StationPrice(val name: String, val count: Int, val priceMilli: Long, val mlPer100Km: Long? = null)
+
+/** Spalanie od kwietnia do września i od października do marca. [extraGr] to ile więcej kosztowało paliwo w porze, w której auto pali więcej. */
+data class Seasons(val summerMl: Long, val winterMl: Long, val extraGr: Long)
+
+/** Pojedyncze baki i tankowania, które się wyróżniają; puste, gdy jest ich za mało, żeby się wyróżniać. */
+data class FuelRecords(val best: Segment? = null, val worst: Segment? = null, val cheapest: Refuel? = null, val dearest: Refuel? = null, val biggest: Refuel? = null)
 
 /** Tankowania z okresu. [stations] są od najtańszej, a [longestTank] to najwięcej kilometrów od pełnego baku do następnego, bez dolewania po drodze. */
 data class FuelStats(
     val amountGr: Long, val volumeMl: Long, val count: Int, val priceMilli: Long, val grPer100Km: Long?, val kmBetween: Int?, val stations: List<StationPrice>, val longestTank: ChartPoint?,
+    val daysBetween: Int? = null,
+    /** Spalanie z ostatnich trzech baków, gdy przed nimi były jeszcze inne. */
+    val lastTanksMl: Long? = null,
+    val seasons: Seasons? = null, val records: FuelRecords = FuelRecords(),
+    /** Dwutlenek węgla ze spalonego paliwa i ile gramów to na kilometr. */
+    val co2Grams: Long = 0, val co2PerKm: Int? = null,
 )
+
+/** Koszt, który jest także wtedy, gdy auto stoi ([fixedGr]), i koszt samej jazdy ([drivingGr]), bez zakupu auta. */
+data class Standing(val fixedGr: Long, val fixedPerMonthGr: Long, val drivingGr: Long, val drivingPer100KmGr: Long)
 
 /** Rok obok poprzedniego. [now] i [before] rosną od stycznia; [beforeGr] kończy się tego samego dnia co [nowGr], a [before] na końcu roku. */
 data class YearCompare(val year: Int, val nowGr: Long, val beforeGr: Long, val now: List<ChartPoint>, val before: List<ChartPoint>)
@@ -68,6 +84,10 @@ data class Stats(
     val grPer100Km: Long? = null,
     /** Średnio na miesiąc. Niepełny miesiąc liczy się tylko częścią, więc ten, który trwa, jej nie zaniża. Puste przed upływem pierwszego miesiąca. */
     val grPerMonth: Long? = null,
+    val grPerDay: Long? = null,
+    /** Ile wyjdzie w całym roku, jeśli reszta będzie taka jak ostatnio; tylko w roku, który trwa, i bez zakupu auta. */
+    val yearEndGr: Long? = null,
+    val standing: Standing? = null,
     /** Od największego. */
     val costs: List<BigCost> = emptyList(),
     val fuel: FuelStats? = null,
@@ -89,7 +109,13 @@ object Statistics {
 
     private const val DAYS_IN_MONTH = 365.25 / 12
 
-    private class Cost(val date: LocalDate, val categoryId: Long, val mainId: Long, val amountGr: Long)
+    private const val FEW = 3
+    private const val LAST_TANKS = 3
+
+    /** Gramy dwutlenku węgla ze spalenia litra; zwykle podawane wartości. */
+    private val CO2_PER_LITRE = mapOf(FuelType.BENZYNA to 2310L, FuelType.DIESEL to 2680L, FuelType.LPG to 1510L)
+
+    internal class Cost(val date: LocalDate, val categoryId: Long, val mainId: Long, val amountGr: Long)
 
     /**
      * [withPurchase] dolicza zakup auta do sumy, słupków i podziału; duża wpłata zasłoniłaby resztę, więc zwykle jest osobno.
@@ -126,6 +152,9 @@ object Statistics {
             grPerKmWithPurchase = km?.takeIf { hasPurchase }?.let { perKm(all.filter { cost -> cost.date in period }, it) },
             grPer100Km = per100(drivingNow.sumOf { it.amountGr }, km),
             grPerMonth = covered?.let { perMonth(amountGr, it) },
+            grPerDay = covered?.let { ChronoUnit.DAYS.between(it.from, it.to) + 1 }?.takeIf { it >= ENOUGH_DAYS }?.let { (amountGr.toDouble() / it).roundToLong() },
+            yearEndGr = if (withPurchase || former != null || period != Period.year(today.year)) null else yearEnd(driving, amountGr, today),
+            standing = covered?.let { standing(drivingNow, km, it) },
             costs = entries.filter { it.date in period }.mapNotNull { big(it, names, withPurchase) }.sortedByDescending { it.amountGr },
             fuel = fuel(entries, period, segments, km),
             drives = drives,
@@ -141,7 +170,7 @@ object Statistics {
         build(entries, categories, period, today, withPurchase, former)
             .copy(
                 km = null, mlPer100Km = null, grPerKm = null, grPer100Km = null, consumption = emptyList(), prices = emptyList(), grPerKmWithPurchase = null,
-                fuel = null, drives = emptyList(), kmPerMonth = null, kmPerDay = null, yearEndKm = null,
+                yearEndGr = null, standing = null, fuel = null, drives = emptyList(), kmPerMonth = null, kmPerDay = null, yearEndKm = null,
             )
 
     /**
@@ -166,7 +195,7 @@ object Statistics {
         return if (beforeGr > 0) YearCompare(year, now.last().value, beforeGr, now, before) else null
     }
 
-    private fun costs(entries: List<Entry>, categories: List<Category>): List<Cost> {
+    internal fun costs(entries: List<Entry>, categories: List<Category>): List<Cost> {
         val main = categories.associate { it.id to (it.parentId ?: it.id) }
         return entries.flatMap { entry ->
             when (entry) {
@@ -255,6 +284,25 @@ object Statistics {
         }
     }
 
+    /** Do tego, co już wydano, dodaje resztę roku w tempie z ostatnich dwunastu miesięcy. */
+    private fun yearEnd(driving: List<Cost>, soFarGr: Long, today: LocalDate): Long? {
+        val first = driving.minOfOrNull { it.date } ?: return null
+        val since = maxOf(first, today.minusDays(364))
+        val days = ChronoUnit.DAYS.between(since, today) + 1
+        val left = ChronoUnit.DAYS.between(today, LocalDate.of(today.year, 12, 31))
+        if (days < ENOUGH_DAYS || left == 0L) return null
+        // Ubezpieczenie i przegląd są raz w roku, więc w krótszej historii już były i drugi raz nie dojdą
+        val recent = driving.filter { it.date in since..today && (days >= 365 || it.mainId != BuiltInCategories.INSURANCE) }.sumOf { it.amountGr }
+        return ((soFarGr + recent.toDouble() * left / days) / 1000).roundToLong() * 1000
+    }
+
+    private fun standing(driving: List<Cost>, km: Int?, covered: Period): Standing? {
+        val fixed = driving.filter { it.mainId == BuiltInCategories.INSURANCE }.sumOf { it.amountGr }
+        val moving = driving.sumOf { it.amountGr } - fixed
+        // Polisa i przegląd wystarczają na rok, także gdy wpisy są dopiero od kilku miesięcy
+        return if (fixed <= 0 || moving <= 0) null else per100(moving, km)?.let { Standing(fixed, (fixed / maxOf(monthsIn(covered), 12.0)).roundToLong(), moving, it) }
+    }
+
     private fun per100(amountGr: Long, km: Int?): Long? = km?.takeIf { it >= ENOUGH_KM }?.let { costPer100Km(amountGr, it) }
 
     private fun big(entry: Entry, categories: Map<Long, Category>, withPurchase: Boolean): BigCost? {
@@ -274,18 +322,42 @@ object Statistics {
 
     private fun fuel(entries: List<Entry>, period: Period, segments: List<Segment>, km: Int?): FuelStats? {
         val refuels = refuels(entries, period).ifEmpty { return null }
-        val between = entries.filterIsInstance<Refuel>().sortedWith(entryOrder).zipWithNext()
-            .filter { (_, next) -> next.date in period && !next.missedPrevious }.map { (one, next) -> next.odometerKm - one.odometerKm }.filter { it > 0 }
+        val between = entries.filterIsInstance<Refuel>().sortedWith(entryOrder).zipWithNext().filter { (_, next) -> next.date in period && !next.missedPrevious }
+        val distances = between.map { (one, next) -> next.odometerKm - one.odometerKm }.filter { it > 0 }
         // Odcinek jest z jednego baku, gdy wlano na nim tylko tyle, ile przy ostatnim tankowaniu
         val volumes = refuels.associate { it.id to it.volumeMl }
-        val longest = segments.filter { volumes[it.endEntryId] == it.volumeMl }.maxByOrNull { it.km }
+        val single = segments.filter { volumes[it.endEntryId] == it.volumeMl }
+        val longest = single.maxByOrNull { it.km }
+        val names = entries.filterIsInstance<Refuel>().associate { it.id to it.station?.trim()?.lowercase() }
         val stations = refuels.filter { !it.station.isNullOrBlank() }.groupBy { it.station!!.trim().lowercase() }
-            .map { (_, here) -> StationPrice(here.last().station!!.trim(), here.size, averagePrice(here)) }.sortedWith(compareBy({ it.priceMilli }, { -it.count }))
+            .map { (name, here) -> StationPrice(here.last().station!!.trim(), here.size, averagePrice(here), Consumption.average(single.filter { names[it.startEntryId] == name })) }
+            .sortedWith(compareBy({ it.priceMilli }, { -it.count }))
         val amountGr = refuels.sumOf { it.amountGr }
+        val price = averagePrice(refuels)
+        // Benzyny i gazu nie ma co porównywać ze sobą
+        val tanks = if (refuels.distinctBy { it.fuel }.size == 1) segments.sortedBy { it.endDate } else emptyList()
+        val co2 = refuels.sumOf { it.volumeMl * CO2_PER_LITRE.getValue(it.fuel) } / 1000
+        val volume = refuels.sumOf { it.volumeMl }
         return FuelStats(
-            amountGr, refuels.sumOf { it.volumeMl }, refuels.size, averagePrice(refuels), per100(amountGr, km),
-            between.takeIf { it.isNotEmpty() }?.average()?.roundToInt(), stations, longest?.let { ChartPoint(it.endDate, it.km.toLong()) },
+            amountGr, volume, refuels.size, price, per100(amountGr, km), distances.takeIf { it.isNotEmpty() }?.average()?.roundToInt(), stations, longest?.let { ChartPoint(it.endDate, it.km.toLong()) },
+            daysBetween = between.map { (one, next) -> ChronoUnit.DAYS.between(one.date, next.date) }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.coerceAtLeast(1),
+            lastTanksMl = if (tanks.size < LAST_TANKS * 2) null else Consumption.average(tanks.takeLast(LAST_TANKS)),
+            seasons = seasons(tanks, price),
+            records = if (refuels.size < FEW) FuelRecords() else FuelRecords(
+                tanks.takeIf { it.size >= FEW }?.minBy { it.mlPer100Km }, tanks.takeIf { it.size >= FEW }?.maxBy { it.mlPer100Km },
+                refuels.minBy { it.priceMilli }, refuels.maxBy { it.priceMilli }, refuels.maxBy { it.volumeMl },
+            ),
+            co2Grams = co2, co2PerKm = Consumption.average(segments)?.takeIf { volume > 0 }?.let { (it * (co2.toDouble() / volume) / 100).roundToInt() },
         )
+    }
+
+    /** Null, dopóki w każdej porze nie ma co najmniej dwóch baków. */
+    private fun seasons(tanks: List<Segment>, priceMilli: Long): Seasons? {
+        val (summer, winter) = tanks.partition { it.endDate.monthValue in 4..9 }
+        if (summer.size < 2 || winter.size < 2) return null
+        val (warm, cold) = Consumption.average(summer)!! to Consumption.average(winter)!!
+        val km = (if (cold >= warm) winter else summer).sumOf { it.km }
+        return Seasons(warm, cold, (abs(cold - warm).toDouble() * km / 100 * priceMilli / 10_000).roundToLong())
     }
 
     /** Średnia ważona litrami: małe tankowanie znaczy mniej niż duże. */

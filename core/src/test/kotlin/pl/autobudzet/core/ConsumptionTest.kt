@@ -10,7 +10,7 @@ class ConsumptionTest {
     @Test
     fun `od pełnego do pełnego`() {
         val segment = segments(refuel(1, "11-29", 83681), refuel(2, "12-21", 84320, 44.1)).single()
-        assertEquals(Segment(endEntryId = 2, endDate = day("12-21"), km = 639, volumeMl = 44100), segment)
+        assertEquals(Segment(endEntryId = 2, endDate = day("12-21"), km = 639, volumeMl = 44100, startEntryId = 1), segment)
         assertEquals(6901L, segment.mlPer100Km)
     }
 

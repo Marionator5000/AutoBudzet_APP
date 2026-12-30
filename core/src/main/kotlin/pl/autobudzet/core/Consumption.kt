@@ -3,7 +3,7 @@ package pl.autobudzet.core
 import java.time.LocalDate
 
 /** Odcinek od pełnego baku do pełnego. [volumeMl] to wszystko, co wlano po pierwszym z nich. */
-data class Segment(val endEntryId: Long, val endDate: LocalDate, val km: Int, val volumeMl: Long) {
+data class Segment(val endEntryId: Long, val endDate: LocalDate, val km: Int, val volumeMl: Long, /** Tankowanie, od którego odcinek się zaczyna. */ val startEntryId: Long = 0) {
     val mlPer100Km: Long get() = per100Km(volumeMl, km.toLong())
 }
 
@@ -25,7 +25,7 @@ object Consumption {
             if (entry.missedPrevious) broken = true
             if (!entry.full) continue
             val km = start?.let { entry.odometerKm - it.odometerKm } ?: 0
-            if (!broken && km > 0) result += Segment(entry.id, entry.date, km, volume)
+            if (!broken && km > 0) result += Segment(entry.id, entry.date, km, volume, start!!.id)
             start = entry
             volume = 0
             broken = false

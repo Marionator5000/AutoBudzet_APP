@@ -2,6 +2,7 @@ package pl.autobudzet.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
@@ -228,7 +229,7 @@ class StatisticsTest {
         assertEquals("ważona litrami", 6100L, fuel.priceMilli)
         assertEquals(3000L, fuel.grPer100Km)
         assertEquals(1000, fuel.kmBetween)
-        assertEquals(listOf(StationPrice("Tania", 4, 5900), StationPrice("Droga", 8, 6200)), fuel.stations)
+        assertEquals(listOf(StationPrice("Tania", 4, 5900, 5000), StationPrice("Droga", 8, 6200, 5000)), fuel.stations)
         assertNull(stats(november, listOf(expense(1, "11-10"))).fuel)
     }
 
@@ -309,5 +310,66 @@ class StatisticsTest {
         val both = Statistics.together(twoYears(day("04-15")), categories, Period.year(2026), today, former = day("04-15"))
         assertEquals(4, both.months.size)
         assertEquals(Math.round(240000 / 3.5), both.grPerMonth)
+    }
+
+    /** Dwadzieścia cztery tankowania w roku: latem 6, a zimą 8 litrów na 100 km. */
+    private val year = (0..24).map { i ->
+        val date = LocalDate.of(2026, 1, 1).plusDays(i * 15L)
+        val litres = if (date.monthValue in 4..9) 30.0 else 40.0
+        refuel(i + 1L, "01-01", 10000 + 500 * i, litres, Math.round(litres * 600)).copy(date = date, station = if (i % 2 == 0) "Róg" else "Obwodnica")
+    }
+
+    @Test
+    fun `paliwo - co ile dni, ostatnie baki, lato i zima, rekordy i dwutlenek węgla`() {
+        val fuel = Statistics.build(year, categories, Period.year(2026), today = LocalDate.of(2026, 12, 31)).fuel!!
+        assertEquals(15, fuel.daysBetween)
+        assertEquals(8000L, fuel.lastTanksMl)
+        val winter = year.drop(1).count { it.volumeMl == 40000L }
+        // Zimą na każde 500 km idzie 10 litrów więcej, po 6 zł
+        assertEquals(Seasons(6000, 8000, winter * 6000L), fuel.seasons)
+        assertEquals(listOf(6000L, 8000L), fuel.records.run { listOf(best!!.mlPer100Km, worst!!.mlPer100Km) })
+        assertEquals(40000L, fuel.records.biggest!!.volumeMl)
+        val litres = year.sumOf { it.volumeMl } / 1000
+        assertEquals(litres * 2310, fuel.co2Grams)
+        // 7,x l/100 km razy 2310 g
+        assertEquals((stats(Period.year(2026), year).mlPer100Km!! * 2310 / 100_000.0).let { Math.round(it).toInt() }, fuel.co2PerKm)
+        assertTrue("spalanie po tankowaniu na stacji", fuel.stations.all { it.mlPer100Km!! in 6000..8000 })
+    }
+
+    @Test
+    fun `mało tankowań to brak rekordów i pór roku, a dwóch paliw się nie porównuje`() {
+        val few = stats(november).fuel!!
+        assertEquals(listOf(null, null, null, null), listOf(few.seasons, few.lastTanksMl, few.records.best, few.records.cheapest))
+        assertEquals("od poprzedniego tankowania sprzed okresu", 19, few.daysBetween)
+        val mixed = year.map { if (it.id % 2 == 0L) it.copy(fuel = FuelType.LPG) else it }
+        val fuel = Statistics.build(mixed, categories, Period.year(2026), LocalDate.of(2026, 12, 31)).fuel!!
+        assertEquals(listOf(null, null, null), listOf(fuel.seasons, fuel.lastTanksMl, fuel.records.best))
+        assertTrue(fuel.records.cheapest != null)
+    }
+
+    @Test
+    fun `cały rok to to, co już wydano, i reszta w dotychczasowym tempie`() {
+        // Od 1 stycznia do 30 czerwca 100 zł co 10 dni i polisa za 900 zł
+        val half = (0..18).map { expense(it + 1L, "01-01", 10000, BuiltInCategories.PARKING).copy(date = LocalDate.of(2026, 1, 1).plusDays(it * 10L)) } + expense(50, "02-01", 90000)
+        val stats = Statistics.build(half, categories, Period.year(2026), day("06-30"))
+        // 2800 zł, a potem 1900 zł na 181 dni przez 184 dni; polisy drugi raz nie będzie
+        assertEquals(473000L, stats.yearEndGr)
+        assertEquals(Math.round(280000.0 / 181), stats.grPerDay)
+        assertNull("rok, który już minął", Statistics.build(half, categories, Period.year(2025), day("06-30")).yearEndGr)
+        assertNull("miesiąc", Statistics.build(half, categories, Period.month(YearMonth.of(2026, 6)), day("06-30")).yearEndGr)
+        assertNull("razem z zakupem auta", Statistics.build(half, categories, Period.year(2026), day("06-30"), withPurchase = true).yearEndGr)
+        assertNull("dawne auto", Statistics.build(half, categories, Period.year(2026), day("06-30"), former = day("06-10")).yearEndGr)
+        assertNull("ostatni dzień roku", Statistics.build(half, categories, Period.year(2026), day("12-31")).yearEndGr)
+    }
+
+    @Test
+    fun `posiadanie to ubezpieczenie i przegląd, a reszta to jazda`() {
+        val all = year + expense(90, "03-05", 120000)
+        val standing = Statistics.build(all, categories, Period.year(2026), LocalDate.of(2026, 12, 31)).standing!!
+        val driving = year.sumOf { it.amountGr }
+        assertEquals(Standing(120000, 10000, driving, costPer100Km(driving, 12000)), standing)
+        val summer = Statistics.build(all.filter { it.date < day("06-01") }, categories, Period.year(2026), day("05-31")).standing!!
+        assertEquals("polisa jest na rok, a nie na pięć miesięcy", 10000L, summer.fixedPerMonthGr)
+        assertNull(Statistics.build(year, categories, Period.year(2026), today).standing)
     }
 }

@@ -20,25 +20,30 @@ import kotlinx.coroutines.sync.withLock
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.days
 import pl.autobudzet.core.Car
+import pl.autobudzet.core.CarLife
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Period
 import pl.autobudzet.core.Statistics
 import pl.autobudzet.core.Stats
+import pl.autobudzet.core.Worth
 import pl.autobudzet.core.YearCompare
+import pl.autobudzet.core.carLife
 
 enum class StatsMode(val label: String) { MONTH("Miesiąc"), YEAR("Rok"), RANGE("Zakres") }
 
 /** Auto do zaznaczenia; [stats] i [chart] ma tylko zaznaczone, patrz [StatsUiState]. */
-data class StatsCar(val id: Long, val name: String, val stats: Stats?, val chart: Stats? = stats)
+data class StatsCar(val id: Long, val name: String, val stats: Stats?, val chart: Stats? = stats, val life: CarLife? = null)
 
 /**
  * [stats] obejmuje wszystkie zaznaczone auta. [cars] jest puste, gdy auto jest jedno i nie ma czego zaznaczać.
+ * [life], [carId], [tankMl] i [former] są o jednym zaznaczonym aucie, a przy kilku są puste.
  * [chart] i [chartPeriod] są do wykresów: jeden miesiąc widać w nich na tle dwunastu, a poza tym to samo co w [stats].
  */
 data class StatsUiState(
     val mode: StatsMode, val label: String, val period: Period, val hasNext: Boolean, val stats: Stats, val withPurchase: Boolean = false,
     val cars: List<StatsCar> = emptyList(), val chart: Stats = stats, val chartPeriod: Period = period, val compare: YearCompare? = null,
+    val life: CarLife? = null, val carId: Long? = null, val tankMl: Long? = null, val former: Boolean = false,
 ) {
     /** Wybrany miesiąc, gdy statystyki są z jednego miesiąca. */
     val month: YearMonth? get() = YearMonth.from(period.from).takeIf { mode == StatsMode.MONTH }
@@ -79,8 +84,8 @@ class StatsViewModel(
 
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<StatsUiState?> = combine(
-        repository.cars, repository.car, repository.allEntries, repository.categories, selection.combine(days(today)) { selection, _ -> selection },
-    ) { cars, current, all, categories, selection ->
+        repository.cars, repository.car, repository.allEntries.combine(repository.allLoans, ::Pair), repository.categories, selection.combine(days(today)) { selection, _ -> selection },
+    ) { cars, current, (all, loans), categories, selection ->
         val on = selection.cars(cars, current ?: return@combine null)
         val byCar = all.groupBy { it.carId }
         val entries = on.flatMap { byCar[it].orEmpty() }
@@ -92,6 +97,8 @@ class StatsViewModel(
         fun car(carId: Long, period: Period) = Statistics.build(byCar[carId].orEmpty(), categories, period, today(), selection.withPurchase, former[carId])
         fun together(period: Period) = if (on.size == 1) car(on.single(), period) else Statistics.together(entries, categories, period, today(), selection.withPurchase, allFormer)
         val stats = together(period)
+        val lives = cars.filter { it.id in on }.associate { car -> car.id to carLife(car, byCar[car.id].orEmpty(), categories, loans.find { it.carId == car.id }, today()) }
+        val single = cars.find { it.id == on.singleOrNull() }
         StatsUiState(
             mode = selection.mode,
             label = when (selection.mode) {
@@ -105,11 +112,12 @@ class StatsViewModel(
             withPurchase = selection.withPurchase,
             cars = if (cars.size == 1) emptyList() else cars.map { car ->
                 val own = if (car.id in on) car(car.id, period) else null
-                StatsCar(car.id, car.name, own, if (own == null || chartPeriod == period) own else car(car.id, chartPeriod))
+                StatsCar(car.id, car.name, own, if (own == null || chartPeriod == period) own else car(car.id, chartPeriod), lives[car.id])
             },
             chart = if (chartPeriod == period) stats else together(chartPeriod),
             chartPeriod = chartPeriod,
             compare = if (selection.mode != StatsMode.YEAR) null else Statistics.yearOnYear(entries, categories, selection.month.year, today(), selection.withPurchase, allFormer),
+            life = single?.let { lives[it.id] }, carId = single?.id, tankMl = single?.tankMl, former = single?.former != null,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -127,6 +135,12 @@ class StatsViewModel(
 
     /** Czy doliczać kategorię „Zakup i finansowanie”. */
     fun setWithPurchase(on: Boolean) = select { copy(withPurchase = on) }
+
+    /** Za ile można dziś sprzedać zaznaczone auto; null usuwa podaną wartość. */
+    fun setWorth(priceGr: Long?) {
+        val carId = state.value?.carId ?: return
+        viewModelScope.launch { repository.setWorth(carId, priceGr?.let { Worth(it, today()) }) }
+    }
 
     private val toggling = Mutex()
 

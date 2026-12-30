@@ -39,7 +39,7 @@ class BackupFormatTest {
     @Test
     fun `plik jest zwykłym tekstem z polskimi literami`() {
         assertTrue(text().contains("Moje auto „żółte”"))
-        assertTrue(text().contains("\"formatVersion\": 13"))
+        assertTrue(text().contains("\"formatVersion\": 14"))
     }
 
     @Test
@@ -78,7 +78,7 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z wersji 4 nie ma rat, a kategorie zostają bez zmian`() {
-        val old = text().replace("\"formatVersion\": 13", "\"formatVersion\": 4").replace(Regex(""",\s*"loan": \{.*?]\s*}""", RegexOption.DOT_MATCHES_ALL), "")
+        val old = text().replace("\"formatVersion\": 14", "\"formatVersion\": 4").replace(Regex(""",\s*"loan": \{.*?]\s*}""", RegexOption.DOT_MATCHES_ALL), "")
         assertEquals(false, old.contains("loan"))
         assertEquals(ReadResult.Ok(content.copy(loan = null).withPolicies()), BackupFormat.read(old.toByteArray()))
     }
@@ -86,7 +86,7 @@ class BackupFormatTest {
     @Test
     fun `kopia z wersji 7 ma pięć podkategorii ubezpieczenia, a po odczytaniu jedną`() {
         val scopes = listOf(3001L to "OC, AC", 3002L to "OC", 3003L to "AC", 3004L to "Assistance", 3005L to "NNW")
-        fun copy(version: Int) = write(content.copy(entries = scopes.mapIndexed { i, (id, _) -> expense(i + 1L, "12-14", 100L + i, category = id) })).decodeToString().replace("\"formatVersion\": 13", "\"formatVersion\": $version").toByteArray()
+        fun copy(version: Int) = write(content.copy(entries = scopes.mapIndexed { i, (id, _) -> expense(i + 1L, "12-14", 100L + i, category = id) })).decodeToString().replace("\"formatVersion\": 14", "\"formatVersion\": $version").toByteArray()
         fun items(bytes: ByteArray) = (BackupFormat.read(bytes) as ReadResult.Ok).content.entries.map { (it as Expense).items.single() }
         assertEquals(scopes.mapIndexed { i, (_, text) -> ExpenseItem(3001, 100L + i, text) }, items(copy(7)))
         assertEquals("w nowej kopii brak zakresu to brak zakresu", ExpenseItem(3001, 100), items(copy(BackupFormat.VERSION)).first())
@@ -94,14 +94,14 @@ class BackupFormatTest {
 
     @Test
     fun `kopia z wersji 9 nie zna ceny sprzedaży`() {
-        val old = Regex(""",\s*"(saleGr|endKm)": \d+""").replace(text().replace("\"formatVersion\": 13", "\"formatVersion\": 9"), "")
+        val old = Regex(""",\s*"(saleGr|endKm)": \d+""").replace(text().replace("\"formatVersion\": 14", "\"formatVersion\": 9"), "")
         assertEquals(false, old.contains("saleGr"))
         assertEquals(ReadResult.Ok(content.copy(car = content.car.copy(former = Former(day("12-22"), repaying = true)))), BackupFormat.read(old.toByteArray()))
     }
 
     @Test
     fun `kopia z wersji 6 nie zna zakupu, przebiegu teraz ani kwoty kredytu`() {
-        val old = Regex(""",\s*"(nowKm|nowDate|priceGr|boughtOn|formerSince|stillRepaying|saleGr|endKm|creditGr|creditFrom|rateNano)": ("[^"]*"|\d+|true)""").replace(text().replace("\"formatVersion\": 13", "\"formatVersion\": 6"), "")
+        val old = Regex(""",\s*"(nowKm|nowDate|priceGr|boughtOn|formerSince|stillRepaying|saleGr|endKm|creditGr|creditFrom|rateNano)": ("[^"]*"|\d+|true)""").replace(text().replace("\"formatVersion\": 14", "\"formatVersion\": 6"), "")
         assertEquals(false, old.contains("rateNano") || old.contains("nowKm"))
         assertEquals(ReadResult.Ok(content.copy(car = content.car.copy(now = null, bought = null, former = null), loan = content.loan!!.copy(credit = null)).withPolicies()), BackupFormat.read(old.toByteArray()))
         assertEquals("połowa danych o zakupie", ReadResult.Damaged, BackupFormat.read(Regex(""",\s*"boughtOn": "[^"]*"""").replace(text(), "").toByteArray()))
@@ -111,7 +111,7 @@ class BackupFormatTest {
     fun `numer auta wraca z kopii, a starsza kopia należy do pierwszego auta`() {
         val other = content.copy(car = content.car.copy(uid = "abc"))
         assertEquals(ReadResult.Ok(other), BackupFormat.read(write(other)))
-        val old = write(other).decodeToString().replace("\"formatVersion\": 13", "\"formatVersion\": 5").replace(Regex(""",\s*"uid": "abc""""), "")
+        val old = write(other).decodeToString().replace("\"formatVersion\": 14", "\"formatVersion\": 5").replace(Regex(""",\s*"uid": "abc""""), "")
         assertEquals(false, old.contains("uid"))
         assertEquals(ReadResult.Ok(content.withPolicies()), BackupFormat.read(old.toByteArray()))
     }
@@ -133,8 +133,19 @@ class BackupFormatTest {
         fun file(reminder: Reminder) = BackupFormat.write(content.car, content.categories, emptyList(), 38, content.createdAt, listOf(reminder)).decodeToString()
         fun read(text: String) = (BackupFormat.read(text.toByteArray()) as ReadResult.Ok).content.reminders.single()
         assertEquals(reminder, read(file(reminder)))
-        val old = file(reminder).replace("\"formatVersion\": 13", "\"formatVersion\": 12").replace(Regex(""",\s*"time": "18:30""""), "")
+        val old = file(reminder).replace("\"formatVersion\": 14", "\"formatVersion\": 12").replace(Regex(""",\s*"time": "18:30""""), "")
         assertTrue("time" !in old)
         assertEquals(reminder.copy(time = null), read(old))
+    }
+
+    @Test
+    fun `wartość auta przechodzi przez kopię, a w starszej jej nie ma`() {
+        val car = content.car.copy(worth = Worth(3400000, LocalDate.of(2026, 12, 28)))
+        fun file(car: Car) = BackupFormat.write(car, content.categories, emptyList(), 38, content.createdAt).decodeToString()
+        fun read(text: String) = (BackupFormat.read(text.toByteArray()) as ReadResult.Ok).content.car
+        assertEquals(car, read(file(car)))
+        val old = file(car).replace("\"formatVersion\": 14", "\"formatVersion\": 13").replace(Regex(""",\s*"worthGr": 3400000,\s*"worthOn": "2026-12-28""""), "")
+        assertTrue("worth" !in old)
+        assertEquals(content.car, read(old))
     }
 }

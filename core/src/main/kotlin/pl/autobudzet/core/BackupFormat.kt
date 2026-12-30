@@ -29,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 13
+    const val VERSION = 14
     private const val TWO_LEVELS = 4
     private const val ONE_POLICY = 8
 
@@ -44,7 +44,7 @@ object BackupFormat {
     ): ByteArray {
         val file = FileDto(
             VERSION, appVersion, at.toString(),
-            car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying, former?.saleGr, former?.km) },
+            car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying, former?.saleGr, former?.km, worth?.priceGr, worth?.date?.toString()) },
             categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
             reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified, time?.toString()) } },
@@ -90,6 +90,7 @@ object BackupFormat {
             Car(
                 id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, nowKm?.let { Reading(it, LocalDate.parse(requireNotNull(nowDate))) },
                 priceGr?.let { Bought(it, LocalDate.parse(requireNotNull(boughtOn))) }, formerSince?.let { Former(LocalDate.parse(it), stillRepaying ?: false, saleGr, endKm) },
+                worthGr?.let { Worth(it, LocalDate.parse(requireNotNull(worthOn))) },
             )
         },
         BuiltInCategories.all + categories.map { Category(it.id, it.name, it.builtIn, it.parentId) }.let { saved ->
@@ -165,6 +166,8 @@ object BackupFormat {
         val formerSince: String? = null, val stillRepaying: Boolean? = null,
         /** Dwa pola od wersji 10. */
         val saleGr: Long? = null, val endKm: Int? = null,
+        /** Dwa pola od wersji 14. */
+        val worthGr: Long? = null, val worthOn: String? = null,
     )
 
     @Serializable

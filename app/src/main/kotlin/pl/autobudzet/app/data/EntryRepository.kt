@@ -29,6 +29,7 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.Reviewed
+import pl.autobudzet.core.Worth
 import pl.autobudzet.core.due
 
 /** Jedno auto ze wszystkim, co trafia do jego kopii. */
@@ -65,6 +66,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     private val carId = car.map { it?.id }.distinctUntilChanged()
     val entries: Flow<List<Entry>> = carId.flatMapLatest { if (it == null) flowOf(emptyList()) else entries(it) }
+    /** Raty wszystkich aut. */
+    val allLoans: Flow<List<Loan>> = dao.allLoans().map { rows -> rows.map { it.toLoan() } }
+
     /** Terminy wszystkich aut. */
     val allReminders: Flow<List<Reminder>> = dao.allReminders().map { rows -> rows.map { it.toReminder() } }
     val reminders: Flow<List<Reminder>> = carId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.reminders(id).map { rows -> rows.map { it.toReminder() } } }
@@ -103,6 +107,9 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
         if (car.id == 0L) select(id)
         return id
     }
+
+    /** Za ile można auto sprzedać; null usuwa wycenę. */
+    suspend fun setWorth(carId: Long, worth: Worth?) = changingCars(carId) { dao.putWorth(carId, worth?.priceGr, worth?.date?.toString()) }
 
     /** Przenosi auto do dawnych albo z powrotem (null). Gdy było wybrane, wybiera obecne, jeśli jakieś jest. */
     suspend fun setFormer(carId: Long, former: Former?) = changeFormer(carId, former) { dao.setFormer(carId, former) }

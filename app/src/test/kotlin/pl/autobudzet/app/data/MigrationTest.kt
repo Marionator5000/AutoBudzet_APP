@@ -35,6 +35,7 @@ import pl.autobudzet.core.OldInsurance
 import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.Reminder
+import pl.autobudzet.core.Worth
 import pl.autobudzet.core.rateNano
 
 /** Baza założona dokładnie tak, jak zrobiła to starsza wersja aplikacji, otwierana przez obecną. */
@@ -275,6 +276,20 @@ class MigrationTest {
         assertEquals(LocalTime.of(9, 0), old.at)
         repo.save(old.copy(time = LocalTime.of(18, 30)))
         assertEquals(LocalTime.of(18, 30), repo.allReminders.first().single().time)
+        db.close()
+    }
+
+    @Test fun `auto z wersji 0_038 zostaje, a wartość można mu dopisać`() = runBlocking {
+        createOld(12) { execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid, priceGr, boughtOn) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1', 5390000, '2025-01-02')") }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        val old = repo.cars.first().single()
+        assertEquals(5390000L to null, old.bought!!.priceGr to old.worth)
+        val worth = Worth(3400000, LocalDate.of(2026, 12, 28))
+        repo.setWorth(1, worth)
+        assertEquals(old.copy(worth = worth), repo.cars.first().single())
+        repo.setWorth(1, null)
+        assertEquals(old, repo.cars.first().single())
         db.close()
     }
 }

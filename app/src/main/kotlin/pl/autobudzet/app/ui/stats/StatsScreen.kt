@@ -53,7 +53,7 @@ import pl.autobudzet.app.ui.theme.TopTabs
 import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.app.ui.theme.carColors
 
-internal enum class StatsTab(val label: String) { OVERVIEW("Ogółem"), COSTS("Koszty"), FUEL("Paliwo"), DRIVING("Przebieg") }
+internal enum class StatsTab(val label: String) { OVERVIEW("Ogółem"), COSTS("Koszty"), FUEL("Paliwo"), DRIVING("Przebieg"), CAR("Auto") }
 
 /** [onOpen] otwiera podgląd wpisu z listy największych wydatków. */
 @Composable
@@ -72,13 +72,17 @@ fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, a
                         Arrangement.spacedBy(13.dp),
                     ) {
                         if (state.cars.isNotEmpty()) CarPicks(state.cars, model::toggleCar)
-                        Segments(StatsMode.entries, state.mode, StatsMode::label, model::setMode)
-                        PeriodPicker(state, today, model)
+                        // Koszt auta liczy się od zakupu, więc okresu się tam nie wybiera
+                        if (tab != StatsTab.CAR) {
+                            Segments(StatsMode.entries, state.mode, StatsMode::label, model::setMode)
+                            PeriodPicker(state, today, model)
+                        }
                         when (tab) {
                             StatsTab.OVERVIEW -> OverviewTab(state, today, model, onOpen)
                             StatsTab.COSTS -> CostsTab(state, model, onOpen)
-                            StatsTab.FUEL -> FuelTab(state, model)
+                            StatsTab.FUEL -> FuelTab(state, today, model)
                             StatsTab.DRIVING -> DrivingTab(state, model)
+                            StatsTab.CAR -> CarTab(state, model)
                         }
                     }
                 }

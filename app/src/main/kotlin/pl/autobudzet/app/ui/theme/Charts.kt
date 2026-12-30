@@ -131,18 +131,18 @@ private fun DrawScope.column(left: Float, base: Float, width: Float, height: Flo
     drawPath(Path().apply { addRoundRect(RoundRect(Rect(left, base - height, left + width, base), corner, corner)) }, color)
 }
 
-/** [dots] to numery punktów z kółkiem i liczbą, w kolejności ważności: gdy opis wszedłby na wcześniejszy, odpada. Z [labels] wyłączonym zostają same kółka. */
-class PlotLine(val color: Color, val points: List<ChartPoint>, val dots: List<Int>, val labels: Boolean = true)
+/** [dots] to numery punktów z kółkiem i liczbą, w kolejności ważności: gdy opis wszedłby na wcześniejszy, odpada. Z [labels] wyłączonym zostają same kółka. [fill] wypełnia miejsce pod linią aż do poprzedniej, a pod pierwszą do zera; obie muszą mieć te same daty. [above]: opis zawsze nad punktem, gdy pod nim jest inna linia albo podziałka. */
+class PlotLine(val color: Color, val points: List<ChartPoint>, val dots: List<Int>, val labels: Boolean = true, val fill: Color? = null, val above: Boolean = false)
 
-/** Pomiary rozłożone według dat, z podziałką z boku i linią średniej. Dotknięcie wybiera najbliższy punkt ostatniej linii. */
+/** Pomiary rozłożone według dat, z podziałką z boku i linią średniej. Dotknięcie wybiera najbliższy punkt ostatniej linii. [axisFormat] jest do podziałki, gdy ma być krótsza niż opis punktu. */
 @Composable
 fun LinePlot(
     lines: List<PlotLine>, description: String, period: Period, scale: List<Long>, format: (Long) -> String,
-    average: Long? = null, picked: Int? = null, onPick: ((Int) -> Unit)? = null,
+    average: Long? = null, picked: Int? = null, onPick: ((Int) -> Unit)? = null, axisFormat: (Long) -> String = format,
 ) {
     val style = ChartText.current()
     val density = LocalDensity.current
-    val left = style.left(scale.map(format), density)
+    val left = style.left(scale.map(axisFormat), density)
     val pick by rememberUpdatedState(onPick)
     val main = lines.last()
     val months = generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(period.to) }.toList()
@@ -161,13 +161,20 @@ fun LinePlot(
                 }
             }),
     ) {
-        val axis = axis(style, scale, format, left)
+        val axis = axis(style, scale, axisFormat, left)
         val from = (left + lineSide).toPx()
         val room = size.width - from - lineSide.toPx()
         fun spot(point: ChartPoint) = Offset(from + room * share(point.date), axis.y(point.value))
         axis.grid()
         average?.let { dashes(left.toPx(), size.width, axis.y(it)) }
         picked?.let { main.points.getOrNull(it) }?.let { point -> spot(point).x.let { x -> drawLine(App.colors.secondary, Offset(x, axis.top), Offset(x, axis.base), 1.dp.toPx()) } }
+        lines.forEachIndexed { i, plot ->
+            if (plot.fill != null) {
+                val top = plot.points.map(::spot)
+                val bottom = lines.getOrNull(i - 1)?.points?.map(::spot) ?: listOf(Offset(top.first().x, axis.base), Offset(top.last().x, axis.base))
+                drawPath(Path().apply { (top + bottom.asReversed()).forEachIndexed { k, at -> if (k == 0) moveTo(at.x, at.y) else lineTo(at.x, at.y) }; close() }, plot.fill)
+            }
+        }
         lines.forEach { plot ->
             val path = Path().apply { plot.points.map(::spot).forEachIndexed { i, spot -> if (i == 0) moveTo(spot.x, spot.y) else lineTo(spot.x, spot.y) } }
             drawPath(path, plot.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -180,7 +187,7 @@ fun LinePlot(
                 if (plot.labels) {
                     val text = style.measurer.measure(format(plot.points[i].value), style.value, softWrap = false, maxLines = 1)
                     val x = (at.x - text.size.width / 2f).coerceIn(left.toPx(), size.width - text.size.width)
-                    val y = if (plot.below(i)) at.y + 7.dp.toPx() else at.y - text.size.height - 7.dp.toPx()
+                    val y = if (!plot.above && plot.below(i)) at.y + 7.dp.toPx() else at.y - text.size.height - 7.dp.toPx()
                     val place = Rect(x - 3.dp.toPx(), y, x + text.size.width + 3.dp.toPx(), y + text.size.height)
                     if (taken.any { it.overlaps(place) }) continue
                     taken += place
