@@ -19,15 +19,17 @@ private const val CLOSER = 2f
 
 /**
  * Czyta zdjęcie w całości, a potem jeszcze raz sam środek wokół [aim], powiększony i z mocniejszym kontrastem: cyfry przebiegu są drobne,
- * a wyświetlacz świeci w ciemności. [photo] stoi już prosto. [recognize] zwraca wiersze z rogami w pikselach obrazu, który dostało.
+ * a wyświetlacz świeci w ciemności. [photo] stoi już prosto. [recognize] zwraca wiersze w pikselach obrazu, który dostało.
  */
-suspend fun readPhoto(photo: Bitmap, aim: Offset, recognize: suspend (Bitmap) -> List<Text.Line>): Photo {
+suspend fun readPhoto(photo: Bitmap, aim: Offset, recognize: suspend (Bitmap) -> List<ScannedLine>): Photo {
     val scale = minOf(1f, SHOWN_SIDE.toFloat() / maxOf(photo.width, photo.height))
     val shown = photo.resized(Rect(0, 0, photo.width, photo.height), scale)
     val part = around(photo, aim)
-    val closer = photo.resized(part, CLOSER).also(::stretchContrast)
-    val whole = recognize(shown).scanned()
-    val middle = recognize(closer).scanned().moved(part.left * scale, part.top * scale, scale / CLOSER)
+    // W dużym zdjęciu cyfry są duże i bez powiększania
+    val zoom = minOf(CLOSER, SHOWN_SIDE.toFloat() / maxOf(part.width(), part.height()))
+    val closer = photo.resized(part, zoom).also(::stretchContrast)
+    val whole = recognize(shown)
+    val middle = recognize(closer).moved(part.left * scale, part.top * scale, scale / zoom)
     return Photo(shown, listOf(whole, middle))
 }
 
@@ -70,10 +72,11 @@ internal fun stretchContrast(image: Bitmap) {
     sum = 0
     val high = counts.indices.reversed().first { sum += counts[it]; sum > margin }
     val range = maxOf(high - low, 1)
-    for (i in pixels.indices) {
-        val grey = ((pixels[i] - low) * 255 / range).coerceIn(0, 255)
-        pixels[i] = 0xFF shl 24 or (grey shl 16) or (grey shl 8) or grey
+    val stretched = IntArray(256) {
+        val grey = ((it - low) * 255 / range).coerceIn(0, 255)
+        0xFF shl 24 or (grey shl 16) or (grey shl 8) or grey
     }
+    for (i in pixels.indices) pixels[i] = stretched[pixels[i]]
     image.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
 }
 

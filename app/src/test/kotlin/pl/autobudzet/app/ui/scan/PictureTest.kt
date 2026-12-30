@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +57,24 @@ class PictureTest {
         assertSeen(sensor(600, 800, Rect(400, 660, 560, 700)), Rect(0, 0, 600, 800), 0)
         assertSeen(sensor(600, 800, Rect(40, 100, 200, 140)), Rect(0, 0, 600, 800), 180)
         assertSeen(sensor(800, 600, Rect(100, 400, 140, 560)), Rect(0, 0, 800, 600), 270)
+    }
+
+    /** Czyta zdjęcie o podanych wymiarach z napisem w tym samym miejscu, trochę powyżej środka. */
+    private fun assertPhoto(width: Int, height: Int, longest: Int) = runBlocking {
+        val photo = sensor(width, height, Rect(width * 60 / 100, height * 32 / 100, width * 70 / 100, height * 34 / 100))
+        val sizes = mutableListOf<Int>()
+        val read = readPhoto(photo, Offset(0.5f, 0.34f)) { image -> sizes += maxOf(image.width, image.height); listOf(bright(image)) }
+        assertEquals("$width×$height", listOf(minOf(2000, height), longest), sizes)
+        val (whole, middle) = read.passes.map { it.single() }
+        assertEquals(read.image.height * 32f / 100, whole.top.toFloat(), 2f)
+        assertTrue("$width×$height: $whole i $middle", listOf(whole.left - middle.left, whole.top - middle.top, whole.width - middle.width, whole.height - middle.height).all { abs(it) <= 2 })
+    }
+
+    @Test
+    fun `oba odczyty zdjecia wskazuja to samo miejsce, a wycinek nie jest wiekszy niz trzeba`() {
+        assertPhoto(900, 1200, longest = 900)
+        assertPhoto(1500, 2000, longest = 1500)
+        assertPhoto(3000, 4000, longest = 2000)
     }
 
     @Test

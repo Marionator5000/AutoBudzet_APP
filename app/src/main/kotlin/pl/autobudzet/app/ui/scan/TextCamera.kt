@@ -238,7 +238,7 @@ object PhoneCamera : TextCamera {
             withTimeoutOrNull(START_MS) { controller.initializationFuture.finished(main) }
             controller.focus(view, aim)?.let { withTimeoutOrNull(FOCUS_MS) { it.finished(main) } }
             withTimeoutOrNull(PHOTO_MS) { controller.picture(main) }?.use { shot ->
-                withContext(Dispatchers.Default) { readPhoto(shot.upright(), aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines } } }
+                withContext(Dispatchers.Default) { readPhoto(shot.upright(), aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines }.scanned() } }
             }
         } catch (e: CancellationException) {
             throw e
