@@ -1,10 +1,14 @@
 package pl.autobudzet.app.ui.entry
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
 import java.time.YearMonth
@@ -18,6 +22,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pl.autobudzet.app.ui.A41
+import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
@@ -169,5 +174,23 @@ class InstallmentTest : FormTest() {
         rule.photo("rata-nowa-kwota")
         rule.onNodeWithText("47, do 10.12.2030").performScrollTo().assertIsDisplayed()
         rule.photo("rata-nowa-kwota-dol")
+    }
+
+    @Test fun `odsetki większe od raty nie zabierają klawiatury w połowie pisania`() {
+        val model = model(13)
+        rule.show { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), speech, {}, {}, january) }
+        val field = rule.onNodeWithContentDescription("W tym odsetki, zł")
+        field.performScrollTo().performTextClearance()
+        // Zapomniany przecinek: przy czwartej cyfrze odsetki są większe niż rata
+        for (digit in "37463") {
+            field.performTextInput(digit.toString())
+            rule.waitForIdle()
+            field.assertIsFocused()
+        }
+        assertEquals("37463", model.now().form.items[1].amount)
+        rule.onNodeWithText("Więcej niż rata").assertIsDisplayed()
+        field.performTextReplacement("374,63")
+        field.assertIsFocused()
+        rule.waitUntil(5_000) { rule.countText("Więcej niż rata") == 0 && rule.countText("870,37 zł") == 1 }
     }
 }

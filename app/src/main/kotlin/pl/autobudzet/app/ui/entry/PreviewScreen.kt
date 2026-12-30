@@ -162,7 +162,7 @@ private fun Tank(refuel: Refuel, tankMl: Long?, onTank: () -> Unit) = TankCard(
 private fun ExpenseFacts(expense: Expense, groups: List<ItemGroup>) {
     Column {
         expense.odometerKm?.let { Fact("Przebieg", Numbers.km(it), "km") }
-        expense.place?.let { Fact("Gdzie", it) }
+        expense.place?.let { Fact("Gdzie", it, words = true) }
         groups.forEachIndexed { i, group ->
             CategoryBand(group.title, CategoryLook.of(group.mainId), Modifier.padding(top = if (i == 0 && expense.odometerKm == null && expense.place == null) 0.dp else 14.dp, bottom = 4.dp))
             // Przy jednej pozycji jej nazwa i kwota są już na górze

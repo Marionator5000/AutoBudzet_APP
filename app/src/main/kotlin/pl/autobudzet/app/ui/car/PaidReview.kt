@@ -99,7 +99,7 @@ private fun PaidQuestion(row: PaidRow, amountGr: Long?, last: Int, onNo: () -> U
         onYes = { onYes(if (missing) PaidChange(row.number, null) else PaidChange(row.number, gr, following)) }, onNo = onNo,
     ) {
         if (!missing) {
-            FieldRow("Kwota, zł", text, { text = it }, KeyboardType.Decimal, error = gr == null, last = true)
+            FieldRow("Kwota, zł", text, { text = it }, KeyboardType.Decimal, error = text.isNotBlank() && gr == null, last = true)
             val later = if (row.number < last) "Od ${row.number + 1}. do $last. i wszystkie przyszłe" else "Wszystkie przyszłe"
             CheckRow("Następne raty też takie", following, { following = it }, detail = later)
         }

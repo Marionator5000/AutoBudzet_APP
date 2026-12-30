@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import pl.autobudzet.core.Numbers
 
 /** Kreska pod polem: cienka, a grubsza w tym, w którym się pisze, i w błędnym. */
 internal fun Modifier.underline(focused: Boolean = false, error: Boolean = false) = drawBehind {
@@ -113,6 +114,8 @@ fun NumberLine(
     /** Napis pod błędnym polem; pusty, gdy ekran sam mówi, co jest nie tak. */
     problem: String? = "Popraw liczbę",
     last: Boolean = false,
+    /** Odstęp w tysiącach; rok i liczba rat nie mają ani jednostki, ani odstępu. */
+    grouped: Boolean = keyboard != KeyboardType.Text && unit.isNotEmpty(),
     focus: FocusRequester = remember { FocusRequester() },
     /** Pole po „Dalej”, gdy ma być inne niż najbliższe. */
     next: FocusRequester? = null,
@@ -120,8 +123,6 @@ fun NumberLine(
     // W nazwie warsztatu odstęp między liczbami ma zostać
     val words = keyboard == KeyboardType.Text
     val field = rememberTwoWayText(if (words) value else tight(value), onChange)
-    // Rok i liczba rat nie mają jednostki ani odstępów
-    val grouped = !words && unit.isNotEmpty()
     val touches = remember { MutableInteractionSource() }
     val focused by touches.collectIsFocusedAsState()
     val density = LocalDensity.current
@@ -193,15 +194,23 @@ fun NumberRow(name: String, trailing: (@Composable () -> Unit)? = null, field: @
 /** Pole formularza w jednym wierszu. [label] to pełna nazwa dla czytnika ekranu, z jednostką po przecinku, na przykład „Cena auta, zł”. */
 @Composable
 fun FieldRow(
-    label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, placeholder: String = "", computed: String? = null, error: Boolean = false, last: Boolean = false,
+    label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, placeholder: String = "", computed: String? = null, error: Boolean = isWrong(value, keyboard), last: Boolean = false,
+    grouped: Boolean? = null,
 ) {
     val unit = label.substringAfterLast(", ", "").takeIf { it in units }.orEmpty()
     NumberRow(label.removeSuffix(", $unit")) {
         NumberLine(
             label, value, onChange, unit, it, minWidth = if (keyboard == KeyboardType.Text) 160.dp else 112.dp, keyboard = keyboard, computed = computed, hint = placeholder.ifEmpty { null },
-            error = error, last = last,
+            error = error, last = last, grouped = grouped ?: (keyboard != KeyboardType.Text && unit.isNotEmpty()),
         )
     }
+}
+
+/** Wpisano coś, co nie jest liczbą; puste pole to jeszcze nie błąd. */
+private fun isWrong(value: String, keyboard: KeyboardType) = value.isNotBlank() && when (keyboard) {
+    KeyboardType.Decimal -> Numbers.parse(value, 3) == null
+    KeyboardType.Number -> Numbers.parse(value, 0) == null
+    else -> false
 }
 
 private val units = setOf("zł", "km", "l", "%")
@@ -247,7 +256,7 @@ fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier:
     ) {
         CheckMark(checked, 24.dp)
         Text(
-            label, color = if (strong) App.colors.ink else App.colors.secondary, fontSize = if (strong) 16.sp else 15.sp, lineHeight = 20.sp,
+            label, color = if (strong) App.colors.ink else App.colors.secondary, fontSize = if (strong) 17.sp else 15.sp, lineHeight = if (strong) 21.sp else 20.sp,
             fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium,
         )
     }

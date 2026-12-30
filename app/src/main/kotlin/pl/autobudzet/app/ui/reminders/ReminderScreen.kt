@@ -81,7 +81,7 @@ fun ReminderScreen(
         FieldNote("Wystarczy jedno. Gdy są oba, liczy się to, co nastąpi pierwsze." + state.mileage?.let { " $it." }.orEmpty(), warning = null)
         SectionTitle("Powtarzaj co")
         FieldRow("Miesięcy", form.months, { v -> model.change { it.copy(months = v) } }, KeyboardType.Number, placeholder = "bez powtarzania")
-        FieldRow("Kilometrów", form.km, { v -> model.change { it.copy(km = v) } }, KeyboardType.Number, placeholder = "bez powtarzania", last = true)
+        FieldRow("Kilometrów", form.km, { v -> model.change { it.copy(km = v) } }, KeyboardType.Number, placeholder = "bez powtarzania", last = true, grouped = true)
         FieldNote("Przypomnę 7 dni albo 300 km wcześniej i drugi raz w dniu terminu, o 9:00.", warning = null)
     }
     if (deleting) {

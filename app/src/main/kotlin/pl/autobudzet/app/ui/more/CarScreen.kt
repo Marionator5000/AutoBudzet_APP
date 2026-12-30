@@ -55,8 +55,9 @@ fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit, onDe
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val busy = fate == CarFate.Working || fate == CarFate.Deleted
-    val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
-    FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save, onDelete = { deleting = true }.takeIf { state.ready && !busy }) {
+    // Tuż nad „Zapisz”, bo kosz jest na górze, a koniec ekranu bywa poza widokiem
+    val problem = if (busy) "Chwila…" else (fate as? CarFate.Failed)?.reason ?: if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
+    FormScaffold("Dane auta", state.changed, problem, !state.ready || busy || state.problem != null, doubt = null, onBack, model::save, onDelete = { deleting = true }.takeIf { state.ready && !busy }) {
         if (!state.ready) return@FormScaffold Waiting()
         val form = state.form
         NameRow({ RoundIcon(AppIcons.Car, CategoryLook.of(null)) }, "Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
@@ -98,7 +99,6 @@ private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart
         val price = if (former.saleGr != null) "Cena sprzedaży zniknie, a auto" else "Auto"
         FieldNote("$price wróci na górę listy." + if (contents.paidOff) " Wpis o spłacie kredytu zostanie w historii." else "", warning = null)
     }
-    FieldNote(if (busy) "Usuwam auto…" else null, (fate as? CarFate.Failed)?.reason)
     if (deleting) {
         val what = listOfNotNull(
             plural(contents.entries, "wpis", "wpisy", "wpisów").takeIf { contents.entries > 0 }, plural(contents.reminders, "termin", "terminy", "terminów").takeIf { contents.reminders > 0 },

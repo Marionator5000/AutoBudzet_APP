@@ -58,6 +58,17 @@ class EdgeScreensTest {
         rule.onNodeWithText("Warsztat przy Długiej").assertIsDisplayed()
     }
 
+    @Test fun `długie miejsce od cyfry łamie się, zamiast ginąć za krawędzią`() {
+        val entry = Expense(1, 1, LocalDate.of(2026, 12, 3), 90000, listOf(ExpenseItem(BuiltInCategories.OIL, 26900, "Olej"), ExpenseItem(BuiltInCategories.SERVICE, 20000, "Robocizna")), place = "11 Listopada 20, parking podziemny przy dworcu głównym", time = LocalTime.of(12, 0))
+        val row = History.build(listOf(entry), categories, null).flatMap { it.rows }.single()
+        rule.show { PreviewScreen(PreviewUiState(Preview(row, "Serwis i naprawy", null, null, groups = entry.groups(categories))), {}, {}, {}, {}, {}) }
+        rule.onNodeWithText("11 Listopada 20, parking podziemny przy dworcu głównym").let { place ->
+            place.assertIsDisplayed()
+            assertTrue("nazwa wychodzi poza ekran", place.getUnclippedBoundsInRoot().run { left >= 0.dp && right <= 411.dp })
+        }
+        assertTrue("widać całą nazwę", lines("11 Listopada 20, parking podziemny przy dworcu głównym") >= 2)
+    }
+
     @Config(qualifiers = "w914dp-h411dp-land-420dpi")
     @Test fun `w poziomie widać przycisk zgody na aparat`() {
         rule.show { ScanScreen(Scan(80000, ReceiptReader(today, emptyList()), {}, {}, {}), FakeCamera(), 80000) {} }

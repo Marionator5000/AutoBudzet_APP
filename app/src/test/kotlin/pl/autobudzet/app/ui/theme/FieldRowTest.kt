@@ -99,5 +99,14 @@ class FieldRowTest {
         rule.onNodeWithText("Popraw liczbę").assertIsDisplayed()
     }
 
+    @Test fun `puste pole nie jest błędem, a niedokończona liczba z przecinkiem też nie`() {
+        rule.show { FieldRow("Pojemność baku, l", value, { value = it }, KeyboardType.Decimal) }
+        rule.onNodeWithText("Popraw liczbę").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Pojemność baku, l").performTextInput("50,")
+        rule.onNodeWithText("Popraw liczbę").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Pojemność baku, l").performTextInput("5,5")
+        rule.onNodeWithText("Popraw liczbę").assertIsDisplayed()
+    }
+
     private fun shown(label: String) = rule.onNodeWithContentDescription(label).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 }

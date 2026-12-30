@@ -88,7 +88,7 @@ fun PurchaseFields(
         FieldRow("Wkład własny, zł", form.own, { v -> onChange { it.copy(own = v, percent = "") } }, KeyboardType.Decimal, placeholder = "0,00", computed = math.computedOwn)
         FieldRow("Wkład w procentach, %", form.percent, { v -> onChange { it.copy(percent = v, own = "") } }, KeyboardType.Decimal, placeholder = "0", computed = math.computedPercent)
     }
-    CreditCard(form, math, onChange)
+    CreditCard(form, math, lastField = known.contract != null, onChange)
     if (known.contract == null || known.loan == null) SectionTitle("Raty")
     if (known.contract == null) {
         // Raty już trwają, ale z historii nie wynika, na ile je zaplanowano
@@ -104,7 +104,7 @@ fun PurchaseFields(
 
 /** Kwota kredytu: zwykle cena minus wkład, ale bank czasem dolicza prowizję. */
 @Composable
-private fun CreditCard(form: PurchaseForm, math: PurchaseMath, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit) {
+private fun CreditCard(form: PurchaseForm, math: PurchaseMath, lastField: Boolean, onChange: ((PurchaseForm) -> PurchaseForm) -> Unit) {
     var fixing by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(start = CARD_PADDING, top = CARD_PADDING, end = 4.dp, bottom = CARD_PADDING),
@@ -118,7 +118,7 @@ private fun CreditCard(form: PurchaseForm, math: PurchaseMath, onChange: ((Purch
         if (!fixing) IconButton({ fixing = true }) { Icon(AppIcons.Pen, "Popraw kwotę kredytu", Modifier.size(24.dp), App.colors.ink) }
     }
     if (fixing) {
-        FieldRow("Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, KeyboardType.Decimal, computed = math.computedCredit, last = true)
+        FieldRow("Kwota kredytu, zł", form.credit, { v -> onChange { it.copy(credit = v) } }, KeyboardType.Decimal, computed = math.computedCredit, last = lastField)
         Note("Na przykład razem z prowizją, jeśli bank doliczył ją do kredytu.")
     }
 }
@@ -134,11 +134,16 @@ private fun SplitBar(creditGr: Long, interestGr: Long) {
     }
 }
 
-/** Pasek, a pod nim kredyt i odsetki. [field] to pole zamiast kwoty odsetek, gdy można je poprawić. */
+/**
+ * Pasek, a pod nim kredyt i odsetki. [field] to pole zamiast kwoty odsetek, gdy można je poprawić. Bez [creditGr] zostają same odsetki,
+ * a pole jest dalej tym samym polem, więc nie gubi klawiatury w połowie pisania.
+ */
 @Composable
-fun Split(creditGr: Long, interestGr: Long, credit: String = "Kredyt", interest: String = "Odsetki", field: (@Composable (Modifier) -> Unit)? = null) {
-    SplitBar(creditGr, interestGr)
-    SplitRow(credit, creditGr, creditColor)
+fun Split(creditGr: Long?, interestGr: Long, credit: String = "Kredyt", interest: String = "Odsetki", field: (@Composable (Modifier) -> Unit)? = null) {
+    if (creditGr != null) {
+        SplitBar(creditGr, interestGr)
+        SplitRow(credit, creditGr, creditColor)
+    }
     if (field == null) SplitRow(interest, interestGr, App.colors.interest) else SplitRow(interest, App.colors.interest, field)
 }
 
@@ -151,7 +156,7 @@ private fun SplitRow(label: String, gr: Long, color: Color) = Dotted(color) {
 
 /** Kolorowa kropka, nazwa i pole. */
 @Composable
-fun SplitRow(label: String, color: Color, field: @Composable (Modifier) -> Unit) = Dotted(color) {
+private fun SplitRow(label: String, color: Color, field: @Composable (Modifier) -> Unit) = Dotted(color) {
     Text(label, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp)
     field(Modifier.weight(1f))
 }

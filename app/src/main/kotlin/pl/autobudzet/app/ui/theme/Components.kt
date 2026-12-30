@@ -122,18 +122,17 @@ fun FontUpTo(most: Float, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(system.density, system.fontScale.coerceAtMost(most)), content = content)
 }
 
-/** Nazwa po lewej, wartość po prawej i kreska pod spodem. */
+/** Nazwa po lewej, wartość po prawej i kreska pod spodem. [words]: wartość to słowa, które mogą się łamać; kwota nie może. */
 @Composable
-fun Fact(label: String, value: String, unit: String = "", note: String? = null) {
+fun Fact(label: String, value: String, unit: String = "", note: String? = null, words: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(label, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp)
             if (note != null) Text(note, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         }
         if (value.isNotEmpty()) Text(
-            listOf(value, unit).filter { it.isNotEmpty() }.joinToString(" "), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
-            // Nazwa warsztatu może się złamać między słowami, a kwota nie
-            softWrap = !value.first().isDigit(),
+            listOf(value, unit).filter { it.isNotEmpty() }.joinToString(" "), if (words) Modifier.weight(3f) else Modifier, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
+            softWrap = words,
         )
     }
     HorizontalDivider(color = App.colors.line)

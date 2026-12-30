@@ -107,8 +107,8 @@ fun FormScaffold(
     }
 }
 
-/** Czegoś jeszcze nie wpisano; to nie pomyłka, więc nie jest na czerwono. */
-private fun isMissing(problem: String) = listOf("Wpisz", "Wybierz", "Podaj", "Dodaj").any(problem::startsWith)
+/** Czegoś jeszcze nie wpisano albo trzeba poczekać; to nie pomyłka, więc nie jest na czerwono. */
+private fun isMissing(problem: String) = listOf("Wpisz", "Wybierz", "Podaj", "Dodaj ", "Chwila").any(problem::startsWith)
 
 /** Aparat albo mikrofon pod formularzem. */
 @Composable

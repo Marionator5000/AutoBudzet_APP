@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -205,7 +206,7 @@ fun Window(
 ) {
     Dialog(onNo, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth().background(App.colors.background, AppShape).semantics { paneTitle = title }.padding(20.dp),
+            Modifier.imePadding().padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth().background(App.colors.background, AppShape).semantics { paneTitle = title }.padding(20.dp),
             Arrangement.spacedBy(10.dp),
         ) {
             Text(title, Modifier.semantics { heading() }, color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)

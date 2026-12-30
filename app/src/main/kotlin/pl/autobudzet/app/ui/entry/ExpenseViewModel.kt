@@ -116,8 +116,6 @@ data class ExpenseUiState(
     val suggester: CategorySuggester = CategorySuggester(emptyList(), emptyList()),
     /** Propozycje do otwartej pozycji, dopóki nie ma ona kategorii. */
     val suggestions: List<Suggestion> = emptyList(),
-    /** Tylko przy racie obecnego planu. */
-    val odometerHint: String? = null,
     val odometerNotice: OdometerNotice? = null,
     val lastKm: Int? = null,
     /** Miejsca z wcześniejszych opłat za parking. */
@@ -210,7 +208,6 @@ class ExpenseViewModel(
         ExpenseUiState(
             form = form, ready = true, changed = isChanged(form), title = title(form, data.categories), categories = data.categories, suggester = data.suggester,
             suggestions = if (open.categoryId == null) data.suggester.suggest(open.text) else emptyList(),
-            odometerHint = if (kept) null else OdometerInput.hint(km, date, entryId, entries, car),
             odometerNotice = if (kept) null else OdometerInput.notice(km, date, entryId, entries, car)?.takeIf { it.suspicious },
             lastKm = OdometerInput.last(date, entryId, entries, car),
             parkings = entries.filterIsInstance<Expense>().filter { entry -> entry.items.any { isParking(it.categoryId) } }.mapNotNull { it.place }.distinct(),

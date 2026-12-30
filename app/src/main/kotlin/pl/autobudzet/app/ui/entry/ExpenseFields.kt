@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import pl.autobudzet.app.ui.car.Split
-import pl.autobudzet.app.ui.car.SplitRow
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
@@ -147,10 +146,7 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
         if (form.whole == null || interest == null) return@Column
         val interestGr = plan?.interestGr ?: interest.amountGr
         SplitCard(Numbers.parse(form.whole, 2)?.let { it - (interestGr ?: 0) }, interestGr ?: 0) {
-            NumberLine(
-                "W tym odsetki, zł", interest.amount, on::setInterest, "zł", it, computed = plan?.interestGr?.let(Numbers::money),
-                error = interest.amount.isNotBlank() && interest.amountGr == null, last = true,
-            )
+            InterestLine(interest, Numbers.parse(form.whole, 2), it, on, computed = plan?.interestGr?.let(Numbers::money))
         }
         Column {
             plan?.leftGr?.let { Fact("Po tej racie zostanie", Numbers.money(it), "zł") }
@@ -160,12 +156,23 @@ private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: Expen
     }
 }
 
+/** Odsetki do poprawienia; nie mogą być większe niż cała rata. */
+@Composable
+private fun InterestLine(interest: ItemForm, wholeGr: Long?, modifier: Modifier, on: ExpenseInput, computed: String? = null, hint: String? = null) {
+    val gr = interest.amountGr
+    val tooMuch = gr != null && wholeGr != null && gr > wholeGr
+    NumberLine(
+        "W tym odsetki, zł", interest.amount, on::setInterest, "zł", modifier, computed = computed, hint = hint,
+        error = tooMuch || interest.amount.isNotBlank() && gr == null, problem = if (tooMuch) "Więcej niż rata" else "Popraw liczbę", last = true,
+    )
+}
+
 /** Podział raty z polem na odsetki. Bez kwoty raty nie wiadomo, ile z niej to kredyt, więc zostaje samo pole. */
 @Composable
 private fun SplitCard(creditGr: Long?, interestGr: Long, field: @Composable (Modifier) -> Unit) {
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
         Text("Z czego się składa", color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-        if (creditGr != null && creditGr >= 0) Split(creditGr, interestGr, field = field) else SplitRow("Odsetki", App.colors.interest, field)
+        Split(creditGr?.takeIf { it >= 0 }, interestGr, field = field)
     }
 }
 
@@ -191,7 +198,7 @@ const val PAID_OFF_NOTE = "Kredyt jest spłacony, więc raty nie dochodzą. Po u
 private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInput) {
     val (credit, interest) = form.items
     SplitCard(credit.amountGr, interest.amountGr ?: 0) {
-        NumberLine("W tym odsetki, zł", interest.amount, on::setInterest, "zł", it, hint = "0,00", error = interest.amount.isNotBlank() && interest.amountGr == null, last = true)
+        InterestLine(interest, credit.amountGr?.let { gr -> gr + (interest.amountGr ?: 0) }, it, on, hint = "0,00")
     }
     FieldNote(
         if (early) PAID_OFF_NOTE else "Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.",
