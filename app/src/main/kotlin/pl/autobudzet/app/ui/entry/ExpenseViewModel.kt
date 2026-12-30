@@ -5,14 +5,18 @@ import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.data.quietly
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
@@ -25,8 +29,8 @@ import pl.autobudzet.core.History
 import pl.autobudzet.core.InstallmentChange
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
-import pl.autobudzet.core.Policy
 import pl.autobudzet.core.ParkingTicket
+import pl.autobudzet.core.Policy
 import pl.autobudzet.core.ServiceJobs
 import pl.autobudzet.core.SpokenExpense
 import pl.autobudzet.core.SpokenInvoice
@@ -177,6 +181,7 @@ interface ExpenseInput {
     fun removeItem(index: Int)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ExpenseViewModel(
     saved: SavedStateHandle,
     private val repository: EntryRepository,
@@ -188,11 +193,13 @@ class ExpenseViewModel(
 ) : FormViewModel<ExpenseForm>(saved, ExpenseForm.serializer()), ExpenseInput {
     private class Data(val categories: List<Category>, val suggester: CategorySuggester, val loan: Loan?)
 
-    private val data = combine(repository.categories, repository.entries, repository.loan) { categories, entries, loan ->
-        Data(categories, CategorySuggester(categories, Frequent.used(entries)), loan)
+    private val data = repository.currentFor(entryId).filterNotNull().flatMapLatest { (car, entries) ->
+        combine(repository.categories, repository.loan(car.id)) { categories, loan -> Data(categories, CategorySuggester(categories, Frequent.used(entries)), loan) }
     }
 
-    val state: StateFlow<ExpenseUiState> = combine(form, repository.entries, repository.car, data, saving) { form, entries, car, data, saving ->
+    val state: StateFlow<ExpenseUiState> = combine(form, repository.currentFor(entryId), data, saving) { form, current, data, saving ->
+        val car = current?.car
+        val entries = current?.entries.orEmpty()
         if (form == null) return@combine ExpenseUiState(ExpenseForm(now().toLocalDate().toString()))
         val km = OdometerInput.parse(form.odometer)
         val date = LocalDate.parse(form.date)
@@ -282,7 +289,7 @@ class ExpenseViewModel(
 
     override fun addCategory(name: String, parentId: Long) {
         viewModelScope.launch {
-            repository.addOrFindCategory(name, parentId)?.let { setCategory(it.id) }
+            quietly { repository.addOrFindCategory(name, parentId) }?.let { setCategory(it.id) } ?: failed()
         }
     }
 

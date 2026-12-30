@@ -1,6 +1,8 @@
 package pl.autobudzet.app
 
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.crash.safeScreen
@@ -23,6 +26,12 @@ class MainActivity : ComponentActivity() {
 
     /** Zamiast aplikacji widać ekran awaryjny. */
     private var stopped = false
+
+    /** Kalendarz, zegar i opisy dla czytnika biorą język z telefonu, a reszta aplikacji jest po polsku. */
+    override fun attachBaseContext(base: Context) {
+        applyOverrideConfiguration(Configuration().apply { setLocale(Locale.forLanguageTag("pl-PL")) })
+        super.attachBaseContext(base)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

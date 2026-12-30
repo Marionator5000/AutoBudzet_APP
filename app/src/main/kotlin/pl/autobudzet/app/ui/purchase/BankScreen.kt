@@ -39,6 +39,7 @@ import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Numbers
 
@@ -82,9 +83,6 @@ fun BankScreen(model: BankViewModel, onLeave: () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun Note(text: String) = Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
 
 /** Kwota przed zmianą i po niej. */
 @Composable

@@ -18,6 +18,10 @@ class ExportViewModel(private val repository: EntryRepository, private val write
 
     fun fileName() = "AutoBudzet-${LocalDate.now()}.csv"
 
+    fun noFiles() {
+        _message.value = NO_FILES
+    }
+
     fun save(uri: Uri) {
         _message.value = "Zapisuję…"
         viewModelScope.launch {

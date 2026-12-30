@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
-import pl.autobudzet.app.ui.car.Note
 import pl.autobudzet.app.ui.car.SplitBar
 import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.entry.EntrySaveState
@@ -38,6 +37,7 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers

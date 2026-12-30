@@ -31,11 +31,12 @@ import java.time.LocalDate
 import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppShape
-import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.FutureDateField
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.app.ui.theme.PastDateField
 import pl.autobudzet.app.ui.theme.ValueBox
 import pl.autobudzet.core.BuiltInCategories
@@ -131,6 +132,3 @@ fun SplitBar(creditGr: Long, interestGr: Long) {
 }
 
 val creditColor get() = CategoryLook.of(BuiltInCategories.PURCHASE).ink
-
-@Composable
-internal fun Note(text: String) = Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)

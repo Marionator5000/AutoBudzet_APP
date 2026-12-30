@@ -87,6 +87,8 @@ data class RefuelUiState(
     val amountNote: String? = null,
     /** To samo po mówieniu, wyraźniej. */
     val voiceDoubt: String? = null,
+    /** Cena litra, jakiej nie ma na żadnej stacji: zwykle zgubiony przecinek. Pytanie pojawia się przed zapisem. */
+    val priceDoubt: String? = null,
     /** Czego brakuje do zapisania; null, gdy można zapisać. */
     val problem: String? = null,
     val stations: List<String> = emptyList(),
@@ -105,8 +107,10 @@ class RefuelViewModel(
     private var car: Car? = null
 
     val state: StateFlow<RefuelUiState> = combine(
-        form, repository.entries, repository.car, flow { emit(repository.stations()) }, saving,
-    ) { form, entries, car, stations, saving ->
+        form, repository.currentFor(entryId), flow { emit(repository.stations()) }, saving,
+    ) { form, current, stations, saving ->
+        val car = current?.car
+        val entries = current?.entries.orEmpty()
         this.car = car
         if (form == null || car == null) RefuelUiState(RefuelForm(now().toLocalDate().toString())) else describe(form, entries, car, stations, saving)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RefuelUiState(RefuelForm(now().toLocalDate().toString())))
@@ -182,6 +186,7 @@ class RefuelViewModel(
             tankMl = car.tankMl?.takeIf { it > 0 },
             computed = values.run { computed?.let { Computed(it, text(it)) } },
             amountNote = if (entryId != null && !isChanged(form) || form.fromVoice) null else amountNote(form),
+            priceDoubt = if (entryId != null && isAsBefore(form) { listOf(it.price, it.amount, it.volume) }) null else priceDoubt(values.priceMilli),
             voiceDoubt = if (form.fromVoice) voiceDoubt(form) else null,
             problem = problem(form),
             stations = stations,
@@ -195,10 +200,14 @@ class RefuelViewModel(
         val typed = RefuelField.entries.filter { form.text(it).isNotBlank() }
         typed.find { form.value(it) == null }?.let { return "Popraw liczbę w polu „${it.label}”" }
         if (typed.size < 2) return "Wpisz dwie wartości: cenę, kwotę albo litry"
+        typed.find { form.value(it)!! > RefuelCalculator.LARGEST }?.let { return "Za duża liczba w polu „${it.label}”" }
         val (price, amount, volume) = form.completed()
         if (listOf(price, amount, volume).any { it == null || it == 0L }) return "Cena, kwota i litry muszą być większe od zera"
         return OdometerInput.problem(form.odometer)
     }
+
+    private fun priceDoubt(priceMilli: Long?): String? = priceMilli?.takeIf { it > 0 && it !in RefuelCalculator.USUAL_PRICES }
+        ?.let { "Cena za litr wychodzi ${Numbers.price(it)} zł. Sprawdź, czy w cenie, kwocie i litrach jest przecinek." }
 
     private fun voiceDoubt(form: RefuelForm): String? {
         val price = form.value(PRICE) ?: return null

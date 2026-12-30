@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
 import pl.autobudzet.app.data.Snapshot
+import pl.autobudzet.app.ui.days
 import pl.autobudzet.core.BackupPolicy
 import pl.autobudzet.core.reviewCategories
 
@@ -24,12 +25,12 @@ class HistoryViewModel(
 ) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<HistoryState?> = combine(
-        repository.current, repository.categories, repository.reminders, repository.loan, settings.changes,
-    ) { current, categories, reminders, loan, _ ->
+        repository.current, repository.categories, repository.reminders, repository.loan, days(today).combine(settings.changes) { day, _ -> day },
+    ) { current, categories, reminders, loan, day ->
         val (car, entries) = current ?: return@combine null
         val backup = settings.of(car.uid)
         val hasData = Snapshot(car, categories, entries, reminders, loan).hasData
-        historyState(entries, categories, today(), loan)
+        historyState(entries, categories, day, loan)
             .copy(
                 carId = car.id,
                 notice = BackupPolicy.notice(hasData, backup.lastBackupAt, backup.dirtySince, now()),

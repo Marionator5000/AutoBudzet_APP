@@ -22,6 +22,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.FutureDateField
+import pl.autobudzet.app.ui.theme.Waiting
 
 @Composable
 fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave: () -> Unit) {
@@ -29,7 +30,7 @@ fun LoanScreen(model: LoanViewModel, today: LocalDate = LocalDate.now(), onLeave
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onLeave() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
     FormScaffold(if (state.isNew) "Raty" else "Zmień raty", state.changed, problem, !state.ready || state.problem != null, doubt = null, onLeave, model::save) {
-        if (!state.ready) return@FormScaffold
+        if (!state.ready) return@FormScaffold Waiting()
         val form = state.form
         FieldBox("Kwota raty, zł", form.amount, { v -> model.change { it.copy(amount = v) } }, keyboard = KeyboardType.Decimal, big = true)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

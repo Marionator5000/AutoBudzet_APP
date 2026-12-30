@@ -77,7 +77,7 @@ open class AutoBudzetApp : Application() {
     open suspend fun driveToken(): AuthResult = driveAuth.token()
 
     protected open fun createBackups(): BackupManager {
-        return BackupManager(::driveToken, driveAuth::forget, googleDrive(), repository, settings, filesDir, BuildConfig.VERSION_CODE, note = crashes::note)
+        return BackupManager(::driveToken, driveAuth::forget, googleDrive(http), repository, settings, filesDir, BuildConfig.VERSION_CODE, note = crashes::note)
     }
 
     protected open fun openDatabase(): AppDatabase = AppDatabase.open(this)

@@ -19,6 +19,7 @@ import pl.autobudzet.app.ui.scan.Scan
 import pl.autobudzet.app.ui.scan.ScanScreen
 import pl.autobudzet.app.ui.scan.TextCamera
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.app.ui.voice.Speech
 import pl.autobudzet.app.ui.voice.Voice
 import pl.autobudzet.app.ui.voice.VoiceSheet
@@ -52,14 +53,14 @@ fun EntryScreen(
     val unsaved by model.unsaved.collectAsStateWithLifecycle()
 
     @Composable
-    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, onScan: () -> Unit, onVoice: () -> Unit, title: String = kind.label, fields: @Composable () -> Unit) {
+    fun form(ready: Boolean, problem: String?, notice: OdometerNotice?, save: EntrySaveState, onSave: () -> Unit, onScan: () -> Unit, onVoice: () -> Unit, title: String = kind.label, doubt: String? = null, fields: @Composable () -> Unit) {
         LaunchedEffect(save) { if (save == EntrySaveState.Saved) onLeave() }
         val message = if (save == EntrySaveState.Failed) SAVE_FAILED else problem
         val new = ready && onDelete == null
         FormScaffold(
-            title, unsaved, message, !ready || problem != null, notice?.takeIf { it.suspicious }?.text, onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { new }, onVoice.takeIf { new }, scroll,
+            title, unsaved, message, !ready || problem != null, listOfNotNull(doubt, notice?.takeIf { it.suspicious }?.text).ifEmpty { null }?.joinToString(" "), onLeave, onSave, onDelete?.let { { deleting = true } }, onScan.takeIf { new }, onVoice.takeIf { new }, scroll,
         ) {
-            if (!ready) return@FormScaffold
+            if (!ready) return@FormScaffold Waiting()
             fields()
             LaunchedEffect(Unit) {
                 if (!started) amount.requestFocus()
@@ -81,7 +82,7 @@ fun EntryScreen(
                         val receipts = ReceiptReader(today, state.stations)
                         scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
                     }
-                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }) { RefuelFields(state, today, model, amount) }
+                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }, doubt = state.priceDoubt) { RefuelFields(state, today, model, amount) }
                 }
             }
             is ExpenseViewModel -> {

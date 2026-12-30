@@ -50,6 +50,7 @@ import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.Segments
 import pl.autobudzet.app.ui.theme.TopTabs
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.app.ui.theme.carColors
 
 internal enum class StatsTab(val label: String) { OVERVIEW("Ogółem"), COSTS("Koszty"), FUEL("Paliwo"), DRIVING("Przebieg") }
@@ -60,6 +61,7 @@ fun StatsScreen(state: StatsUiState?, today: LocalDate, model: StatsViewModel, a
     var tab by rememberSaveable { mutableStateOf(StatsTab.OVERVIEW) }
     val tabs = rememberSaveableStateHolder()
     TabScaffold(AppTab.STATS, actions) {
+        if (state == null) Waiting()
         if (state != null) {
             Column(Modifier.fillMaxSize()) {
                 TopTabs(StatsTab.entries, tab, StatsTab::label) { tab = it }

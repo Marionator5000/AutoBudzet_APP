@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.ui.days
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
@@ -78,7 +79,7 @@ class StatsViewModel(
 
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<StatsUiState?> = combine(
-        repository.cars, repository.car, repository.allEntries, repository.categories, selection,
+        repository.cars, repository.car, repository.allEntries, repository.categories, selection.combine(days(today)) { selection, _ -> selection },
     ) { cars, current, all, categories, selection ->
         val on = selection.cars(cars, current ?: return@combine null)
         val byCar = all.groupBy { it.carId }

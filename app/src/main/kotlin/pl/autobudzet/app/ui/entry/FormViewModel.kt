@@ -72,6 +72,11 @@ abstract class FormViewModel<F : Any>(private val saved: SavedStateHandle, priva
         }
     }
 
+    /** Nie udało się coś innego niż zapis formularza, na przykład dodanie podkategorii; komunikat znika przy następnej poprawce. */
+    protected fun failed() {
+        if (_saving.value == EntrySaveState.Editing) _saving.value = EntrySaveState.Failed
+    }
+
     private fun put(form: F) {
         saved[FORM] = json.encodeToString(serializer, form)
         _form.value = form

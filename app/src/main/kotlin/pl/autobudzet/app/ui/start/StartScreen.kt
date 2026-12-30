@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,22 +30,26 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 
-/** Pierwsze uruchomienie: nowa historia albo odtworzenie z Dysku. */
+/** Pierwsze uruchomienie: nowa historia albo odtworzenie z Dysku. [damaged]: wpisy były, ale plik z nimi się uszkodził. */
 @Composable
-fun StartScreen(onNew: () -> Unit, onRestore: () -> Unit) {
+fun StartScreen(onNew: () -> Unit, onRestore: () -> Unit, damaged: Boolean = false) {
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding().padding(MARGIN)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
-            Spacer(Modifier.height(110.dp))
+            // Na niskim ekranie ozdoba nie może zepchnąć opisu pod przyciski
+            val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            Spacer(Modifier.height(minOf(110.dp, height * 0.12f)))
             Odometer()
             Spacer(Modifier.height(8.dp))
             BigNumber("AutoBudżet", size = 52)
             Text(
-                "Masz już kopię na Dysku Google? Odtwórz ją, a wszystkie wpisy wrócą.", color = App.colors.secondary, fontSize = 18.sp, lineHeight = 26.sp,
+                if (damaged) "Plik z wpisami się uszkodził i nie da się go otworzyć. Odtwórz najnowszą kopię z Dysku Google. Uszkodzony plik zostaje w telefonie."
+                else "Masz już kopię na Dysku Google? Odtwórz ją, a wszystkie wpisy wrócą.", color = App.colors.secondary, fontSize = 18.sp, lineHeight = 26.sp,
             )
         }
-        PillButton("Zacznij od nowa", onNew, Modifier.fillMaxWidth())
+        val restore = @Composable { PillButton("Odtwórz z kopii", onRestore, Modifier.fillMaxWidth(), primary = damaged) }
+        if (damaged) restore() else PillButton("Zacznij od nowa", onNew, Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        PillButton("Odtwórz z kopii", onRestore, Modifier.fillMaxWidth(), primary = false)
+        if (damaged) PillButton("Zacznij od nowa", onNew, Modifier.fillMaxWidth(), primary = false) else restore()
     }
 }
 

@@ -12,7 +12,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
-import pl.autobudzet.app.ui.car.Note
 import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
@@ -23,6 +22,7 @@ import pl.autobudzet.app.ui.purchase.Choice
 import pl.autobudzet.app.ui.purchase.Line
 import pl.autobudzet.app.ui.theme.DateField
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.core.Numbers
 
 /** Rozstanie z autem: sprzedaż albo coś innego, a gdy trwają raty, także co z nimi. */

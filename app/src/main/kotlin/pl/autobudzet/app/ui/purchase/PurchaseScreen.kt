@@ -48,6 +48,7 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.Bought
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
@@ -66,7 +67,7 @@ fun PurchaseScreen(
     var finishing by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Zakup auta i raty", onBack)
-        if (state == null) return@Column
+        if (state == null) return@Column Waiting()
         val (purchase, loan, bought, repaid) = state
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp)) {
             SectionTitle("Zapłacono do tej pory")

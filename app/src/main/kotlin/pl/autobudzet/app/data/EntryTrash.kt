@@ -1,6 +1,7 @@
 package pl.autobudzet.app.data
 
 import android.database.SQLException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,10 +13,15 @@ class EntryTrash(private val repository: EntryRepository, private val scope: Cor
     private val _last = MutableStateFlow<Entry?>(null)
     val last: StateFlow<Entry?> = _last
 
+    /** Ile razy go opróżniono; usunięcie, które skończy się później, nie ma już czego proponować. */
+    private val cleared = AtomicInteger()
+
     fun delete(id: Long) {
+        val before = cleared.get()
         scope.launch {
             try {
-                _last.value = repository.delete(id)
+                val entry = repository.delete(id)
+                if (cleared.get() == before) _last.value = entry
             } catch (_: SQLException) {
                 // Wpis zostaje w historii, więc widać, że się nie usunął
             }
@@ -36,6 +42,7 @@ class EntryTrash(private val repository: EntryRepository, private val scope: Cor
 
     /** Po wyjściu z historii albo odtworzeniu kopii cofnięcie mogłoby już trafić w inne dane. */
     fun clear() {
+        cleared.incrementAndGet()
         _last.value = null
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FieldNote
@@ -26,8 +27,8 @@ import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.FutureDateField
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.whenText
-import java.time.LocalDate
 
 /** Nowy termin ([isNew]) albo poprawianie istniejącego. */
 @Composable
@@ -42,6 +43,7 @@ fun ReminderScreen(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var finishing by rememberSaveable { mutableStateOf(false) }
     // Zapamiętane, żeby termin nie przeskoczył drugi raz. Po odtworzeniu przez system pytanie o wpis już przepadło, więc ekran się zamyka
     var finished by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.ready) {
@@ -59,7 +61,7 @@ fun ReminderScreen(
     FormScaffold(
         if (isNew) "Nowy termin" else "Termin", state.changed, problem, !state.ready || state.problem != null, doubt = null, onLeave, model::save, askDelete,
     ) {
-        if (!state.ready) return@FormScaffold
+        if (!state.ready) return@FormScaffold Waiting()
         val form = state.form
         if (isNew) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -70,7 +72,7 @@ fun ReminderScreen(
             }
         } else {
             // Niezapisane poprawki zgubiłyby się po przestawieniu terminu
-            PillButton("Zrobione", model::done, Modifier.fillMaxWidth(), primary = false, enabled = !state.changed, minHeight = 56.dp)
+            PillButton("Zrobione", { finishing = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.changed, minHeight = 56.dp)
         }
         if (form.template == ReminderTemplate.OWN) FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Gaśnica")
         SectionTitle("Kiedy")
@@ -88,6 +90,13 @@ fun ReminderScreen(
     }
     if (deleting) {
         Question("Usunąć ten termin?", "Wpisy w historii zostaną.", "Usuń", "Anuluj", onYes = { deleting = false; model.delete() }) { deleting = false }
+    }
+    if (finishing) {
+        val repeats = state.form.months.isNotBlank() || state.form.km.isNotBlank()
+        Question(
+            "${state.form.name}: zrobione?", if (repeats) "Termin przesunie się na następny." else "Ten termin się nie powtarza, więc zniknie z listy.", "Zrobione", "Wróć",
+            onYes = { finishing = false; model.done() },
+        ) { finishing = false }
     }
     state.done?.let { done ->
         val what = done.next?.let { "Następny termin: ${it.whenText()}." } ?: "Ten termin się nie powtarza, więc zniknął z listy."

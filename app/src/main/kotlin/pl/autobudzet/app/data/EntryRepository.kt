@@ -1,8 +1,10 @@
 package pl.autobudzet.app.data
 
+import android.database.SQLException
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -10,8 +12,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.Divide
@@ -52,6 +56,11 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     /** Auto razem z jego wpisami, więc przy przełączaniu jedno nie wyprzedza drugiego. */
     val current: Flow<CarEntries?> = car.flatMapLatest { car -> if (car == null) flowOf(null) else entries(car.id).map { CarEntries(car, it) } }
+
+    /** Auto, do którego należy wpis [entryId], z całą jego historią, także gdy wybrane jest inne. Bez numeru albo po usunięciu wpisu: wybrane auto. */
+    fun currentFor(entryId: Long?): Flow<CarEntries?> = flow { emit(entryId?.let { entry(it) }?.carId) }.flatMapLatest { owner ->
+        if (owner == null) current else combine(cars, entries(owner)) { cars, entries -> cars.find { it.id == owner }?.let { CarEntries(it, entries) } }
+    }
 
     private val carId = car.map { it?.id }.distinctUntilChanged()
     val entries: Flow<List<Entry>> = carId.flatMapLatest { if (it == null) flowOf(emptyList()) else entries(it) }
@@ -194,9 +203,11 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
      * numer zmiany, zanim zmiana trafiła do bazy.
      */
     private suspend fun <T> changing(uids: Set<String>, change: suspend () -> T): T {
-        uids.forEach { settings.of(it).markChanged(now()) }
-        return change().also { uids.forEach { settings.of(it).markChanged(now()) } }
+        mark(uids)
+        return change().also { mark(uids) }
     }
+
+    private suspend fun mark(uids: Set<String>) = withContext(Dispatchers.IO) { uids.forEach { settings.of(it).markChanged(now()) } }
 
     private suspend fun <T> changingCars(vararg carIds: Long?, change: suspend () -> T): T =
         changing(carIds.toSet().mapNotNull { id -> id?.let { dao.uid(it) } }.toSet(), change)
@@ -204,4 +215,11 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
     private companion object {
         val POLISH: Locale = Locale.forLanguageTag("pl")
     }
+}
+
+/** Null, gdy bazy nie dało się zmienić, na przykład przy pełnym telefonie; reszta aplikacji działa dalej. */
+suspend fun <T : Any> quietly(change: suspend () -> T?): T? = try {
+    change()
+} catch (_: SQLException) {
+    null
 }

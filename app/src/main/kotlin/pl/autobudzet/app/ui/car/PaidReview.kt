@@ -32,6 +32,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Numbers

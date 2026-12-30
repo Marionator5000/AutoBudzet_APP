@@ -43,6 +43,7 @@ import pl.autobudzet.app.ui.theme.CheckRow
 import pl.autobudzet.app.ui.theme.LinePlot
 import pl.autobudzet.app.ui.theme.MonthBar
 import pl.autobudzet.app.ui.theme.MonthChart
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.app.ui.theme.PlotLine
 import pl.autobudzet.app.ui.theme.chartQuiet
 import pl.autobudzet.app.ui.theme.chartRest

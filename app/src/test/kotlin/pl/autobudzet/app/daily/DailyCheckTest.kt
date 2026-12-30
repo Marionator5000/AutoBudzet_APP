@@ -5,6 +5,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -151,9 +152,13 @@ class DailyCheckTest : FormTest() {
     }
 
     @Test fun `następne sprawdzenie jest o najbliższej dziewiątej`() {
+        fun until(day: LocalDate, hour: Int, minute: Int = 0) = untilNextNine(day.atTime(hour, minute).atZone(ZoneId.of("Europe/Warsaw")))
         val day = LocalDate.of(2026, 12, 23)
-        assertEquals(Duration.ofMinutes(1), untilNextNine(day.atTime(8, 59)))
-        assertEquals(Duration.ofHours(24), untilNextNine(day.atTime(9, 0)))
-        assertEquals(Duration.ofHours(10), untilNextNine(day.atTime(23, 0)))
+        assertEquals(Duration.ofMinutes(1), until(day, 8, 59))
+        assertEquals(Duration.ofHours(24), until(day, 9))
+        assertEquals(Duration.ofHours(10), until(day, 23))
+        // Noc jest krótsza albo dłuższa o godzinę, a przypomnienie ma przyjść o dziewiątej na zegarze
+        assertEquals("zmiana na czas letni", Duration.ofHours(23), until(LocalDate.of(2027, 3, 27), 9))
+        assertEquals("zmiana na czas zimowy", Duration.ofHours(25), until(LocalDate.of(2027, 10, 30), 9))
     }
 }

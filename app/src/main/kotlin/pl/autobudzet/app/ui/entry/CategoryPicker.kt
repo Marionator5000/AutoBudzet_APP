@@ -67,6 +67,8 @@ fun CategoryPicker(
     startOpen: Long? = null,
     /** Otwiera listę prac z faktury z warsztatu. */
     onJobs: (() -> Unit)? = null,
+    /** Dlaczego nie udało się dodać podkategorii. */
+    problem: String? = null,
 ) {
     BackHandler(onBack = onBack)
     var naming by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -99,6 +101,7 @@ fun CategoryPicker(
                 }
             }
         }
+        FieldNote(hint = null, warning = problem)
     }
     naming?.let { parent ->
         NameQuestion("Nowa podkategoria", "Nazwa", "", "Dodaj", onDone = { onAdd(it, parent); naming = null }) { naming = null }

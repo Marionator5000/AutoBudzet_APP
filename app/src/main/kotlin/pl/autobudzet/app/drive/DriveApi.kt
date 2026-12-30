@@ -191,4 +191,4 @@ class DriveApi(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
     }
 }
 
-fun googleDrive() = DriveApi(OkHttpClient(), "https://www.googleapis.com/".toHttpUrl())
+fun googleDrive(http: OkHttpClient) = DriveApi(http, "https://www.googleapis.com/".toHttpUrl())

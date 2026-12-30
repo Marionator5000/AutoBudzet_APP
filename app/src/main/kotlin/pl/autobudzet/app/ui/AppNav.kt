@@ -3,16 +3,22 @@ package pl.autobudzet.app.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -21,6 +27,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import java.time.LocalDate
@@ -31,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.AutoBudzetApp
 import pl.autobudzet.app.daily.Notifications
+import pl.autobudzet.app.data.KeepDamaged
+import pl.autobudzet.app.data.quietly
 import pl.autobudzet.app.ui.car.NewCarScreen
 import pl.autobudzet.app.ui.car.NewCarViewModel
 import pl.autobudzet.app.ui.entry.CategoryPicker
@@ -41,8 +50,10 @@ import pl.autobudzet.app.ui.entry.PickerViewModel
 import pl.autobudzet.app.ui.entry.PreviewScreen
 import pl.autobudzet.app.ui.entry.PreviewViewModel
 import pl.autobudzet.app.ui.entry.RefuelViewModel
+import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.history.HistoryScreen
 import pl.autobudzet.app.ui.history.HistoryViewModel
+import pl.autobudzet.app.ui.history.UndoBar
 import pl.autobudzet.app.ui.more.BackupViewModel
 import pl.autobudzet.app.ui.more.CarCostScreen
 import pl.autobudzet.app.ui.more.CarCostViewModel
@@ -82,6 +93,7 @@ import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsStart
 import pl.autobudzet.app.ui.stats.StatsViewModel
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
@@ -149,7 +161,7 @@ import pl.autobudzet.core.Refuel
 fun AppNav(app: AutoBudzetApp) {
     val hasCar by produceState<Boolean?>(null) { value = app.repository.car.first() != null }
     val start: Any = when (hasCar) {
-        null -> return
+        null -> return Waiting()
         true -> HistoryRoute
         false -> StartRoute
     }
@@ -158,8 +170,13 @@ fun AppNav(app: AutoBudzetApp) {
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.collect { entry ->
             app.crashes.screen = entry.destination.route.orEmpty().substringBefore('/').substringBefore('?').substringAfterLast('.')
-            app.formOpen.value = entry.destination.run { hasRoute<EntryRoute>() || hasRoute<CarRoute>() || hasRoute<ImportRoute>() || hasRoute<ReminderRoute>() || hasRoute<ReviewRoute>() || hasRoute<LoanRoute>() || hasRoute<PurchaseFormRoute>() || hasRoute<EarlyRoute>() || hasRoute<BankRoute>() || hasRoute<PartingRoute>() }
-            if (!entry.destination.hasRoute<HistoryRoute>()) app.trash.clear()
+            // Na pozostałych ekranach coś się wpisuje, wybiera albo odtwarza, więc aktualizacja i powiadomienie czekają
+            app.formOpen.value = !entry.destination.run {
+                hasRoute<HistoryRoute>() || hasRoute<StatsRoute>() || hasRoute<RemindersRoute>() || hasRoute<MoreRoute>() || hasRoute<StartRoute>() || hasRoute<PreviewRoute>() ||
+                    hasRoute<PurchaseRoute>() || hasRoute<ScheduleRoute>() || hasRoute<CarCostRoute>() || hasRoute<CrashRoute>()
+            }
+            // Stąd wraca się zaraz po usunięciu i tu jest „Cofnij”; gdzie indziej mogłoby już trafić w inne dane
+            if (!entry.destination.run { hasRoute<HistoryRoute>() || hasRoute<StatsRoute>() || hasRoute<PurchaseRoute>() }) app.trash.clear()
         }
     }
     LaunchedEffect(app) { app.crashes.refresh() }
@@ -197,8 +214,13 @@ fun AppNav(app: AutoBudzetApp) {
     }
     val cars by viewModel { CarLinesViewModel(app.repository) }.state.collectAsStateWithLifecycle()
     val actions = TabActions(
-        cars, onCar = pickCar, onTab = { nav.openTab(it) }, onAdd = add,
+        cars, onCar = pickCar, onTab = { app.trash.clear(); nav.openTab(it) }, onAdd = add,
     )
+    val deletedEntry by app.trash.last.collectAsStateWithLifecycle()
+    val place by nav.currentBackStackEntryAsState()
+    // Historia ma ten pasek u siebie, nad kołem z plusem
+    val undoHere = place?.destination?.run { hasRoute<StatsRoute>() || hasRoute<PurchaseRoute>() } == true
+    Box {
     NavHost(nav, start, enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
         composable<HistoryRoute> {
             val model = viewModel { HistoryViewModel(app.repository, app.settings) }
@@ -227,12 +249,19 @@ fun AppNav(app: AutoBudzetApp) {
         composable<CategoryRoute> { entry ->
             val scope = rememberCoroutineScope()
             val picker by viewModel { PickerViewModel(app.repository) }.state.collectAsStateWithLifecycle()
+            var failed by remember { mutableStateOf(false) }
             fun open(categoryId: Long, text: String?) =
                 nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, categoryId, text)) { popUpTo<CategoryRoute> { inclusive = true } }
             CategoryPicker(
                 picker.categories, picker.suggester, picked = null, onPick = ::open,
-                onAdd = { name, parent -> scope.launch { app.repository.addOrFindCategory(name, parent)?.let { open(it.id, null) } } },
-                onBack = { nav.popBackStack() }, startOpen = entry.toRoute<CategoryRoute>().open,
+                onAdd = { name, parent ->
+                    scope.launch {
+                        val added = quietly { app.repository.addOrFindCategory(name, parent) }
+                        failed = added == null
+                        added?.let { open(it.id, null) }
+                    }
+                },
+                problem = if (failed) SAVE_FAILED else null, onBack = { nav.popBackStack() }, startOpen = entry.toRoute<CategoryRoute>().open,
                 onJobs = { nav.navigate(EntryRoute(EntryKind.EXPENSE, 0, jobs = true)) { popUpTo<CategoryRoute> { inclusive = true } } },
             )
         }
@@ -245,7 +274,7 @@ fun AppNav(app: AutoBudzetApp) {
             fun leave() { nav.popBackStack<PreviewRoute>(inclusive = true) }
             PreviewScreen(
                 state, onBack = ::leave, onShow = model::show, onEdit = { nav.navigate(EntryRoute(it.kind, it.id)) { launchSingleTop = true } },
-                onDelete = { app.trash.delete(it); leave() }, onTank = { cars.selected?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } },
+                onDelete = { app.trash.delete(it); leave() }, onTank = { state.preview?.entry?.carId?.let { nav.navigate(CarRoute(it)) { launchSingleTop = true } } },
             )
         }
         composable<EntryRoute> { entry ->
@@ -361,7 +390,7 @@ fun AppNav(app: AutoBudzetApp) {
             ScheduleScreen(state) { nav.popBackStack() }
         }
         composable<StartRoute> {
-            StartScreen(onNew = { nav.navigate(CarRoute(0)) }, onRestore = { nav.navigate(RestoreRoute) })
+            StartScreen(damaged = remember { KeepDamaged.happened(app) }, onNew = { nav.navigate(CarRoute(0)) }, onRestore = { nav.navigate(RestoreRoute) })
         }
         composable<RestoreRoute> {
             RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
@@ -375,16 +404,27 @@ fun AppNav(app: AutoBudzetApp) {
         }
         composable<CrashRoute> { CrashScreen(app.crashes) { nav.popBackStack() } }
     }
+    deletedEntry?.takeIf { undoHere }?.let { entry -> Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (place?.destination?.hasRoute<StatsRoute>() == true) 104.dp else 16.dp)) { UndoBar(entry, app.trash::undo, app.trash::forget) } }
+    }
 }
 
 /** Historia bez możliwości cofnięcia się do pierwszego uruchomienia albo odtwarzania. */
 private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.id) { inclusive = true } }
 
-private fun NavController.openTab(tab: AppTab) = when (tab) {
-    AppTab.HISTORY -> navigate(HistoryRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
-    AppTab.STATS -> navigate(StatsRoute()) { popUpTo<HistoryRoute>(); launchSingleTop = true }
-    AppTab.REMINDERS -> navigate(RemindersRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
-    AppTab.MORE -> navigate(MoreRoute) { popUpTo<HistoryRoute>(); launchSingleTop = true }
+/** Zakładka wraca tam, gdzie ją zostawiono. Statystyki otwarte z podsumowania w historii są wyjątkiem: dolny pasek ma pokazać znowu bieżący rok. */
+private fun NavController.openTab(tab: AppTab) {
+    val fromSummary = currentBackStackEntry?.run { destination.hasRoute<StatsRoute>() && toRoute<StatsRoute>().period != null } == true
+    val route: Any = when (tab) {
+        AppTab.HISTORY -> HistoryRoute
+        AppTab.STATS -> StatsRoute()
+        AppTab.REMINDERS -> RemindersRoute
+        AppTab.MORE -> MoreRoute
+    }
+    navigate(route) {
+        popUpTo<HistoryRoute> { saveState = !fromSummary }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 private val Entry.kind

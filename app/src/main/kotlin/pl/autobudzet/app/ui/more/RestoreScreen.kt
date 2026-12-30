@@ -56,6 +56,7 @@ import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.app.ui.theme.open
 import pl.autobudzet.core.BackupContent
 import pl.autobudzet.core.BackupFormat
 import pl.autobudzet.core.BackupKind
@@ -150,12 +151,18 @@ class RestoreViewModel(
     /** Kopia wybrana ręcznie, na przykład z poprzedniej instalacji aplikacji. [read] oddaje null, gdy pliku nie da się odczytać. */
     fun pickFile(read: suspend () -> ByteArray?) {
         viewModelScope.launch {
+            // Po powrocie z wyboru pliku aplikacja mogła zacząć od nowa i jeszcze szukać kopii na Dysku
+            _state.first { it !is RestoreState.Working }
             when (val result = read()?.let(BackupFormat::read) ?: ReadResult.Damaged) {
                 is ReadResult.Ok -> result.content.run { pick(RestoreChoice("", car.uid, createdAt, entries.size, null, local = false, content = this)) }
                 is ReadResult.TooNew -> _state.value = RestoreState.Problem(TOO_NEW)
                 ReadResult.Damaged -> _state.value = RestoreState.Problem("To nie jest kopia AutoBudżetu albo plik jest uszkodzony. Twoje wpisy się nie zmieniły.")
             }
         }
+    }
+
+    fun noFiles() {
+        _state.value = RestoreState.Problem(NO_FILES)
     }
 
     private fun pick(files: List<RestoreChoice>) {
@@ -249,7 +256,7 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
             }
             if (shown !is RestoreState.Working && shown != RestoreState.Done) {
                 Message("Nie ma tu Twojej kopii? Wybierz jej plik z telefonu albo z Dysku Google, z folderu „${DriveApi.FOLDER}”.")
-                PillButton("Wybierz plik kopii", { picker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), primary = false)
+                PillButton("Wybierz plik kopii", { if (!picker.open(arrayOf("*/*"))) model.noFiles() }, Modifier.fillMaxWidth(), primary = false)
             }
         }
     }

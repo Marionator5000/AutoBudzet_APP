@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
-import pl.autobudzet.app.ui.car.Note
 import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
@@ -41,6 +40,7 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.MARGIN
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.CarCost

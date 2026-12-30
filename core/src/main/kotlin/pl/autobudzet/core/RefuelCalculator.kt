@@ -10,12 +10,18 @@ data class RefuelValues(val priceMilli: Long?, val amountGr: Long?, val volumeMl
 object RefuelCalculator {
     private const val ROUNDING_GR = 5
 
+    /** Większe liczby to pomyłka, a ich iloczyn nie mieści się w pamięci i wychodziła kwota ujemna. W tysięcznych: milion złotych za litr albo milion litrów. */
+    const val LARGEST = 1_000_000_000L
+
+    /** Cena litra, przy której nie trzeba pytać: od 1 do 20 zł. */
+    val USUAL_PRICES = 1_000L..20_000L
+
     /** Liczy brakującą wartość z dwóch podanych. Trzech podanych nie zmienia, nawet gdy do siebie nie pasują. */
     fun complete(values: RefuelValues): RefuelValues {
         val given = RefuelField.entries.filter { values[it] != null }
         if (given.size != 2) return values.copy(computed = null)
         val target = RefuelField.entries.first { it !in given }
-        if (given.any { values[it] == 0L }) return values.copy(computed = null)
+        if (given.any { values[it] == 0L || values[it]!! > LARGEST }) return values.copy(computed = null)
         val price = values.priceMilli ?: 0
         val amount = values.amountGr ?: 0
         val volume = values.volumeMl ?: 0

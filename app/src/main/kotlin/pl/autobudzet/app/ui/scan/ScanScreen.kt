@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,7 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -51,10 +56,10 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.AskedPermission
-import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.BigNumber
-import pl.autobudzet.app.ui.theme.MARGIN
+import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.KeepOrientation
+import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Segments
 import pl.autobudzet.app.ui.theme.rememberPermission
@@ -76,11 +81,22 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { torch = false }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         Header(scan, torch, onBack) { torch = !torch }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = MARGIN).clip(AppShape).background(App.colors.ink), Alignment.Center) {
-            if (allowed.granted) View(scan, camera, torch) else NoCamera(allowed)
+        val picture = @Composable { modifier: Modifier ->
+            Box(modifier.clip(AppShape).background(App.colors.ink), Alignment.Center) { if (allowed.granted) View(scan, camera, torch) else NoCamera(allowed) }
+        }
+        val wide = LocalWindowInfo.current.containerSize.run { width > height }
+        // W telefonie trzymanym poziomo wynik stoi obok obrazu, bo pod nim zabrakłoby miejsca na jedno i drugie
+        if (wide) {
+            Row(Modifier.weight(1f).padding(horizontal = MARGIN), Arrangement.spacedBy(12.dp)) {
+                picture(Modifier.weight(1f).fillMaxHeight())
+                if (allowed.granted) Box(Modifier.width(300.dp).verticalScroll(rememberScrollState())) { Found(scan, lastKm) }
+            }
+        } else {
+            picture(Modifier.weight(1f).fillMaxWidth().padding(horizontal = MARGIN))
         }
         Column(Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Found(scan, lastKm)
+            // Bez zgody nie ma czego odczytać
+            if (allowed.granted && !wide) Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (scan.choices.isEmpty()) PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
                 else PillButton("Anuluj", onBack, Modifier.weight(1f), primary = false, minHeight = 58.dp)

@@ -29,6 +29,8 @@ import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.MARGIN
+import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.FuelType
 
 @Composable
@@ -46,7 +48,7 @@ fun NewCarScreen(model: NewCarViewModel, today: LocalDate = LocalDate.now(), onB
             onBack = { if (step > 1) model.back() else onBack() }, onSave = model::next, saveLabel = label(step, state.paid),
             header = { if (step < NewCarViewModel.REVIEW) Progress(step) },
         ) {
-            if (!state.ready) return@FormScaffold
+            if (!state.ready) return@FormScaffold Waiting()
             when (step) {
                 1 -> WhichCar(form, model)
                 2 -> Mileage(form, model)

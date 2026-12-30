@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -82,7 +84,7 @@ fun FieldBox(
     val touches = remember { MutableInteractionSource() }
     val focused by touches.collectIsFocusedAsState()
     BasicTextField(
-        rememberTwoWayText(value, onChange), modifier.semantics { contentDescription = label },
+        rememberTwoWayText(value, onChange), modifier.semantics { contentDescription = label; if (error) error("Popraw to pole") },
         textStyle = style, cursorBrush = SolidColor(App.colors.accentInk), lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences, keyboardType = keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next,
@@ -105,7 +107,8 @@ fun FieldBox(
  */
 @Composable
 internal fun rememberTwoWayText(value: String, onChange: (String) -> Unit): TextFieldState {
-    val field = rememberTextFieldState(value)
+    // Bez zapamiętywania w samym polu: po obrocie telefonu liczy się tylko wartość, a dwie różne kopie potrafiły zostawić puste pole
+    val field = remember { TextFieldState(value) }
     val report by rememberUpdatedState(onChange)
     val sent = remember { ArrayDeque<String>() }
     val fromOutside = remember { mutableListOf(value) }
@@ -154,7 +157,10 @@ private fun DatePick(
             .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" },
     ) {
         FieldFrame(label, big = false, marked = false) {
-            Text(text ?: "wybierz", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink)
+            Text(
+                text ?: "wybierz", style = fieldText(false), color = if (text == null) App.colors.secondary else App.colors.ink,
+                autoSize = TextAutoSize.StepBased(11.sp, 22.sp, 1.sp), maxLines = 1, softWrap = false,
+            )
         }
     }
     if (open) DateDialog(date, shown, allowed, if (clearable) DialogButton("Usuń datę") { onChange(null) } else null, onChange) { open = false }
@@ -282,7 +288,8 @@ private fun FieldFrame(label: String, big: Boolean, marked: Boolean, content: @C
             .heightIn(min = if (big) 86.dp else 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
+        // W dwóch wierszach tylko tam, gdzie w jednym ginęłaby jednostka
+        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Box { content() }
     }
 }

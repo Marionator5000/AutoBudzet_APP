@@ -56,6 +56,15 @@ class EntryTrashTest {
         assertEquals(emptyList<Any>(), runBlocking { repo.entries.first() })
     }
 
+    @Test fun `usunięcie, które skończyło się po opróżnieniu kosza, niczego już nie proponuje`() {
+        val id = runBlocking { repo.save(Expense(0, 1, today, null, listOf(ExpenseItem(7001, 100)))) }
+        trash.delete(id)
+        trash.clear()
+        runBlocking { withTimeout(5_000) { repo.entries.first { it.isEmpty() } } }
+        Thread.sleep(100)
+        assertNull(trash.last.value)
+    }
+
     @Test fun `opróżnienie kosza zapomina wpis`() {
         deleteOne()
         trash.clear()

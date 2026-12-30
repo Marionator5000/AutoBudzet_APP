@@ -3,6 +3,7 @@ package pl.autobudzet.app.daily
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,8 +22,9 @@ data class Notice(val tag: String, val id: Int, val title: String, val text: Str
 
 private val NINE: LocalTime = LocalTime.of(9, 0)
 
-fun untilNextNine(now: LocalDateTime): Duration {
-    val today = now.toLocalDate().atTime(NINE)
+/** Ile naprawdę minie do najbliższej dziewiątej; w dniu zmiany czasu to godzina mniej albo więcej. */
+fun untilNextNine(now: ZonedDateTime): Duration {
+    val today = now.with(NINE)
     return Duration.between(now, if (now < today) today else today.plusDays(1))
 }
 

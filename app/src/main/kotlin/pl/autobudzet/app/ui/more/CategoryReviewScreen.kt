@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.SettingsStore
+import pl.autobudzet.app.data.quietly
 import pl.autobudzet.app.ui.entry.CategoryPicker
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
@@ -50,6 +51,7 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategoryChange
 import pl.autobudzet.core.CategorySuggester
@@ -82,7 +84,7 @@ class CategoryReviewViewModel(private val repository: EntryRepository, private v
 
     fun addCategory(index: Int, name: String, parentId: Long) {
         viewModelScope.launch {
-            val id = repository.addOrFindCategory(name, parentId)?.id ?: return@launch
+            val id = quietly { repository.addOrFindCategory(name, parentId) }?.id ?: return@launch update { it.copy(problem = SAVE_FAILED) }
             val categories = repository.categories.first()
             update { it.copy(categories = categories) }
             change(index, id)
@@ -122,7 +124,7 @@ class CategoryReviewViewModel(private val repository: EntryRepository, private v
 
 @Composable
 fun CategoryReviewScreen(model: CategoryReviewViewModel, onLeave: () -> Unit) {
-    val state = model.state.collectAsStateWithLifecycle().value ?: return
+    val state = model.state.collectAsStateWithLifecycle().value ?: return Waiting(Modifier.safeDrawingPadding())
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     var skipping by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.done) { if (state.done) onLeave() }

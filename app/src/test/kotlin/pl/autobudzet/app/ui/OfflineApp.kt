@@ -29,8 +29,11 @@ class OfflineApp : AutoBudzetApp() {
     // Obsługa błędów jest wspólna dla wszystkich testów w tym samym procesie
     override fun watchCrashes() = Unit
 
+    /** Do wywołania błędu bazy, na przykład wyzwalaczem. */
+    lateinit var database: AppDatabase
+
     override fun openDatabase(): AppDatabase =
-        Room.inMemoryDatabaseBuilder(this, AppDatabase::class.java).addCallback(AppDatabase.SEED).allowMainThreadQueries().build()
+        Room.inMemoryDatabaseBuilder(this, AppDatabase::class.java).addCallback(AppDatabase.SEED).allowMainThreadQueries().build().also { database = it }
 
     var token: () -> AuthResult = { AuthResult.Token("token") }
     override suspend fun driveToken(): AuthResult = token()

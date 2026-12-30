@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.FontUpTo
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.Numbers
@@ -149,10 +150,12 @@ private fun BottomBar(tab: AppTab, onTab: (AppTab) -> Unit, open: Boolean, onPlu
                     Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
                 ) {
                     Icon(item.icon, contentDescription = null, Modifier.size(26.dp), color)
-                    Text(
-                        item.label, color = color, autoSize = TextAutoSize.StepBased(9.sp, 11.sp, 0.5.sp),
-                        fontWeight = if (item == tab) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
-                    )
+                    FontUpTo(1.5f) {
+                        Text(
+                            item.label, color = color, autoSize = TextAutoSize.StepBased(9.sp, 11.sp, 0.5.sp),
+                            fontWeight = if (item == tab) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
+                        )
+                    }
                 }
             }
         }

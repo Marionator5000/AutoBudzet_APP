@@ -22,6 +22,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.open
 import pl.autobudzet.app.update.Release
 import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
@@ -38,7 +39,7 @@ fun UpdateBanner(model: UpdateViewModel, modifier: Modifier = Modifier) {
     }
     UpdateBanner(state, model::update, model::updateWithoutBackup, {
         val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-        context.startActivity(settings)
+        context.open(settings)
     }, modifier)
 }
 

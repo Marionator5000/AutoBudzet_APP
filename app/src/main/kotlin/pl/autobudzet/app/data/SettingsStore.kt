@@ -56,7 +56,7 @@ class SettingsStore(context: Context) {
 
         fun markChanged(at: Instant) = synchronized(this@SettingsStore) {
             dataStamp++
-            write {
+            write(now = true) {
                 putLong(key(CHANGE), changeId + 1)
                 if (dirtySince == null) putLong(key(DIRTY), at.toEpochMilli())
             }
@@ -65,7 +65,7 @@ class SettingsStore(context: Context) {
         /** [seenChangeId] to numer zmiany z chwili robienia kopii; nowsze zmiany dalej czekają na następną. */
         fun markBackedUp(seenChangeId: Long, at: Instant) = synchronized(this@SettingsStore) {
             dataStamp++
-            write {
+            write(now = true) {
                 putLong(key(BACKUP), at.toEpochMilli())
                 if (changeId == seenChangeId) remove(key(DIRTY)) else putLong(key(DIRTY), at.toEpochMilli())
             }
@@ -77,8 +77,9 @@ class SettingsStore(context: Context) {
 
     private fun instant(key: String): Instant? = prefs.getLong(key, 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
 
-    private fun write(change: android.content.SharedPreferences.Editor.() -> Unit) {
-        prefs.edit(commit = true, action = change)
+    /** [now] czeka na zapis na dysku, więc nie dla głównego wątku; zwykłe ustawienie może trafić tam chwilę później. */
+    private fun write(now: Boolean = false, change: android.content.SharedPreferences.Editor.() -> Unit) {
+        prefs.edit(commit = now, action = change)
         version.value++
     }
 

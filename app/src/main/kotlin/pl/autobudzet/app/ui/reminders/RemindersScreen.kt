@@ -39,6 +39,7 @@ import pl.autobudzet.app.ui.AppTab
 import pl.autobudzet.app.ui.PLUS_SPACE
 import pl.autobudzet.app.ui.TabActions
 import pl.autobudzet.app.ui.TabScaffold
+import pl.autobudzet.app.ui.days
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
@@ -48,6 +49,7 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.CategorySuggester
 import pl.autobudzet.core.Dates
@@ -66,10 +68,10 @@ data class RemindersUiState(val mileage: Mileage?, val list: List<ReminderStatus
 
 class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = LocalDate::now) : ViewModel() {
     /** Null, dopóki baza nie odpowie. */
-    val state: StateFlow<RemindersUiState?> = combine(repository.current, repository.reminders) { current, reminders ->
+    val state: StateFlow<RemindersUiState?> = combine(repository.current, repository.reminders, days(today)) { current, reminders, day ->
         val (car, entries) = current ?: return@combine null
-        val mileage = currentMileage(car, entries, today())
-        RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, today()) }), car.former?.since)
+        val mileage = currentMileage(car, entries, day)
+        RemindersUiState(mileage, sortReminders(reminders.map { it.status(mileage, day) }), car.former?.since)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
@@ -78,6 +80,7 @@ class RemindersViewModel(repository: EntryRepository, today: () -> LocalDate = L
 fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long?) -> Unit, onDone: (Long) -> Unit) {
     var finishing by rememberSaveable { mutableStateOf<Long?>(null) }
     TabScaffold(AppTab.REMINDERS, actions) {
+        if (state == null) Waiting()
         if (state != null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = MARGIN, bottom = PLUS_SPACE)) {
                 state.formerSince?.let {

@@ -42,6 +42,7 @@ import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.app.ui.theme.open
 import pl.autobudzet.app.update.UpdateState
 import pl.autobudzet.app.update.UpdateViewModel
 import pl.autobudzet.core.BuiltInCategories
@@ -78,7 +79,7 @@ fun MoreScreen(
             MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)
             if (csvOpen) {
                 Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-                    PillButton("Zapisz", { saveTo.launch(export.fileName()) }, Modifier.weight(1f), primary = false, minHeight = 48.dp)
+                    PillButton("Zapisz", { if (!saveTo.open(export.fileName())) export.noFiles() }, Modifier.weight(1f), primary = false, minHeight = 48.dp)
                     PillButton("Wczytaj", onImport, Modifier.weight(1f), primary = false, minHeight = 48.dp)
                 }
                 HorizontalDivider(color = App.colors.line)

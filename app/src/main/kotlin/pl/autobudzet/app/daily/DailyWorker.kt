@@ -6,9 +6,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import pl.autobudzet.app.AutoBudzetApp
-import java.time.LocalDateTime
 
 /** Budzi się o 9:00, a na koniec umawia następny dzień; praca okresowa Androida nie trzyma się godziny. */
 class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -29,7 +29,7 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     companion object {
         fun schedule(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
-            val request = OneTimeWorkRequestBuilder<DailyWorker>().setInitialDelay(untilNextNine(LocalDateTime.now())).build()
+            val request = OneTimeWorkRequestBuilder<DailyWorker>().setInitialDelay(untilNextNine(ZonedDateTime.now())).build()
             WorkManager.getInstance(context).enqueueUniqueWork("codziennie", policy, request)
         }
     }

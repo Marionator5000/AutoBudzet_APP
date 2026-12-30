@@ -11,6 +11,9 @@ import java.io.IOException
 /** Tyle zajęłoby kilkadziesiąt tysięcy wpisów; większy plik został wybrany przez pomyłkę. */
 const val MAX_CSV_BYTES = 5_000_000
 
+/** Gdy w telefonie wyłączono wybieranie plików. */
+const val NO_FILES = "Telefon nie ma aplikacji do wybierania plików. Włącz „Pliki” w ustawieniach telefonu."
+
 /** Null, gdy pliku nie da się odczytać. Większy niż [MAX_CSV_BYTES] jest czytany tylko do pierwszego bajtu za dużo. */
 suspend fun ContentResolver.readCsv(uri: Uri): ByteArray? = quietly {
     openInputStream(uri)?.source()?.buffer()?.use { file ->

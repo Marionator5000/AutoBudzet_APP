@@ -47,6 +47,7 @@ import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
@@ -72,6 +73,7 @@ fun HistoryScreen(
     banner: @Composable () -> Unit = {},
 ) {
     TabScaffold(AppTab.HISTORY, actions, above = { if (deleted != null) UndoBar(deleted, onUndo, onUndoExpired) }) {
+        if (state == null) Waiting()
         if (state != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MARGIN, end = MARGIN, bottom = PLUS_SPACE)) {
                 item { Box(Modifier.padding(top = MARGIN)) { banner() } }
@@ -203,7 +205,7 @@ private fun NoticeBanner(notice: BackupNotice, onOpen: () -> Unit) {
 
 /** Znika sam po kilku sekundach. */
 @Composable
-private fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> Unit) {
+internal fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> Unit) {
     LaunchedEffect(deleted) {
         delay(8_000)
         onExpired(deleted)

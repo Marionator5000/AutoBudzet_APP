@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,13 +26,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.app.data.quietly
 import pl.autobudzet.app.ui.entry.CategoryTree
 import pl.autobudzet.app.ui.entry.FieldNote
+import pl.autobudzet.app.ui.entry.SAVE_FAILED
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 
@@ -40,8 +44,9 @@ import pl.autobudzet.core.Category
 fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
     val categories by repository.categories.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    var adding by remember { mutableStateOf<Category?>(null) }
-    var renaming by remember { mutableStateOf<Category?>(null) }
+    var addingTo by rememberSaveable { mutableStateOf<Long?>(null) }
+    var renamed by rememberSaveable { mutableStateOf<Long?>(null) }
+    var removed by rememberSaveable { mutableStateOf<Long?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
@@ -53,26 +58,33 @@ fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(part.name, Modifier.weight(1f), color = if (part.builtIn) App.colors.secondary else App.colors.ink, fontSize = 16.sp)
                             if (!part.builtIn) {
-                                TextButton({ renaming = part }) { Text("Zmień", color = App.colors.ink) }
-                                TextButton({
-                                    scope.launch {
-                                        problem = if (repository.deleteCategory(part.id)) null else "„${part.name}” jest używana w historii, więc nie można jej usunąć."
-                                    }
-                                }) { Text("Usuń", color = App.colors.accentInk) }
+                                TextButton({ renamed = part.id }) { Text("Zmień", color = App.colors.ink) }
+                                TextButton({ removed = part.id }) { Text("Usuń", color = App.colors.accentInk) }
                             }
                         }
                     }
-                    PillButton("Dodaj podkategorię", { adding = main }, Modifier.padding(top = 6.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+                    PillButton("Dodaj podkategorię", { addingTo = main.id }, Modifier.padding(top = 6.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
                 }
             }
         }
         FieldNote(hint = null, warning = problem)
     }
-    fun store(action: suspend () -> Boolean) = scope.launch { problem = if (action()) null else "Taka podkategoria już jest." }
-    adding?.let { main ->
-        NameQuestion("Nowa podkategoria", "Nazwa", "", "Dodaj", { store { repository.addCategory(it, main.id) != null }; adding = null }) { adding = null }
+    fun store(action: suspend () -> Boolean) = scope.launch { problem = attempt("Taka podkategoria już jest.", action) }
+    categories.find { it.id == addingTo }?.let { main ->
+        NameQuestion("Nowa podkategoria", "Nazwa", "", "Dodaj", { store { repository.addCategory(it, main.id) != null }; addingTo = null }) { addingTo = null }
     }
-    renaming?.let { category ->
-        NameQuestion("Zmień nazwę", "Nazwa", category.name, "Zapisz", { store { repository.renameCategory(category.id, it) }; renaming = null }) { renaming = null }
+    categories.find { it.id == renamed }?.let { category ->
+        NameQuestion("Zmień nazwę", "Nazwa", category.name, "Zapisz", { store { repository.renameCategory(category.id, it) }; renamed = null }) { renamed = null }
     }
+    categories.find { it.id == removed }?.let { category ->
+        val delete = { scope.launch { problem = attempt("„${category.name}” jest używana w historii, więc nie można jej usunąć.") { repository.deleteCategory(category.id) } } }
+        Question("Usunąć podkategorię „${category.name}”?", "Zniknie z listy kategorii. Używanej w historii i tak nie da się usunąć.", "Usuń", "Anuluj", onYes = { removed = null; val _ = delete() }) { removed = null }
+    }
+}
+
+/** Komunikat do pokazania albo null, gdy się udało. [refused] mówi, dlaczego zmiana jest niemożliwa. */
+private suspend fun attempt(refused: String, action: suspend () -> Boolean): String? = when (quietly { action() }) {
+    true -> null
+    false -> refused
+    null -> SAVE_FAILED
 }

@@ -35,6 +35,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.open
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CsvFormat
 import pl.autobudzet.core.Dates
@@ -127,6 +128,10 @@ class ImportViewModel(
         }
     }
 
+    fun noFiles() {
+        _state.value = problem(NO_FILES)
+    }
+
     private fun problem(text: String) = ImportState.Problems(listOf(text))
 }
 
@@ -138,7 +143,7 @@ fun ImportScreen(model: ImportViewModel, onBack: () -> Unit, onDone: () -> Unit)
         if (uri != null) model.open { resolver.readCsv(uri) }
     }
     // Menedżery plików różnie nazywają typ CSV, więc wybór nie jest zawężony
-    val pick = { picker.launch(arrayOf("*/*")) }
+    val pick = { if (!picker.open(arrayOf("*/*"))) model.noFiles() }
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Wczytaj z pliku CSV", onBack)
         Column(

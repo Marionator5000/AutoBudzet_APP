@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import pl.autobudzet.app.ui.more.Banner
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.open
 
 /** Pasek widoczny tylko wtedy, gdy telefon nie pokaże przypomnień. */
 @Composable
@@ -28,7 +29,7 @@ fun NotificationsOff(modifier: Modifier = Modifier) {
     fun enabled() = NotificationManagerCompat.from(context).areNotificationsEnabled()
     var on by remember { mutableStateOf(enabled()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { on = enabled() }
-    fun openSettings() = context.startActivity(
+    fun openSettings() = context.open(
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
     )
     // Po odmowie system już nie pyta, więc zostają ustawienia

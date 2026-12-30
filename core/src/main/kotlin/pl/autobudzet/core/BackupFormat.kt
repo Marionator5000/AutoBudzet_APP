@@ -100,6 +100,7 @@ object BackupFormat {
         reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
         oldCategories = formatVersion < TWO_LEVELS,
         loan = loan?.run {
+            require(day in 1..31 && count in 1..600 && added in 0..count && amountGr > 0)
             val credit = creditGr?.let { Credit(it, LocalDate.parse(requireNotNull(creditFrom)), rateNano, bank.map { balance -> BankBalance(balance.number, balance.leftGr, balance.paidGr) }) }
             Loan(carId, amountGr, YearMonth.parse(firstMonth), day, count, added, credit)
         },

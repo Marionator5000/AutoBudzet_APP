@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
@@ -29,6 +30,7 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.FontUpTo
 import pl.autobudzet.app.ui.theme.RoundIcon
 import pl.autobudzet.core.BuiltInCategories
 
@@ -69,9 +71,10 @@ fun AddArc(below: Dp, modifier: Modifier, onPick: (QuickAdd) -> Unit) {
                 Arrangement.Top, Alignment.CenterHorizontally,
             ) {
                 RoundIcon(item.icon, CategoryLook.of(item.mainId), iconSize)
-                Text(
-                    item.label, color = App.colors.ink, autoSize = TextAutoSize.StepBased(10.sp, 13.sp, 0.5.sp), fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-                )
+                // Na łuku nie ma miejsca na większe litery
+                FontUpTo(1.3f) {
+                    Text(item.label, color = App.colors.ink, autoSize = TextAutoSize.StepBased(10.sp, 13.sp, 0.5.sp), lineHeight = 1.2.em, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                }
             }
         }
     }

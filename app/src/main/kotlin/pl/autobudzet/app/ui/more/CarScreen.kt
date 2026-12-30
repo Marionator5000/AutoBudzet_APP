@@ -36,6 +36,7 @@ import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Former
 import pl.autobudzet.core.FuelType
@@ -50,7 +51,7 @@ fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit, onDe
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
     FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save) {
-        if (!state.ready) return@FormScaffold
+        if (!state.ready) return@FormScaffold Waiting()
         val form = state.form
         FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
         FieldBox("Przebieg na początku, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, keyboard = KeyboardType.Number, big = true)

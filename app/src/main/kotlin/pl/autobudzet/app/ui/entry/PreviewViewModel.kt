@@ -4,18 +4,24 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import pl.autobudzet.app.data.CarEntries
 import pl.autobudzet.app.data.EntryRepository
+import pl.autobudzet.core.Category
 import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.History
 import pl.autobudzet.core.HistoryRow
 import pl.autobudzet.core.InstallmentDetails
 import pl.autobudzet.core.ItemGroup
+import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Refuel
 import pl.autobudzet.core.RefuelDetails
 import pl.autobudzet.core.details
@@ -35,24 +41,31 @@ data class Preview(
 data class PreviewUiState(val preview: Preview? = null, val gone: Boolean = false)
 
 /** Zapisany wpis do obejrzenia; strzałki przechodzą po historii w tej samej kolejności co lista. */
-class PreviewViewModel(private val saved: SavedStateHandle, repository: EntryRepository, id: Long) : ViewModel() {
+@OptIn(ExperimentalCoroutinesApi::class)
+class PreviewViewModel(private val saved: SavedStateHandle, private val repository: EntryRepository, id: Long) : ViewModel() {
     private val shown = saved.getStateFlow(SHOWN, id)
 
-    val state: StateFlow<PreviewUiState> = combine(shown, repository.current, repository.categories, repository.loan) { id, current, categories, loan ->
-        val (car, entries) = current ?: return@combine PreviewUiState()
+    val state: StateFlow<PreviewUiState> = shown.flatMapLatest { id ->
+        repository.currentFor(id).flatMapLatest { current ->
+            if (current == null) flowOf(PreviewUiState()) else combine(repository.categories, repository.loan(current.car.id)) { categories, loan -> preview(id, current, categories, loan) }
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PreviewUiState())
+
+    private fun preview(id: Long, current: CarEntries, categories: List<Category>, loan: Loan?): PreviewUiState {
+        val (car, entries) = current
         val rows = History.build(entries, categories, loan).flatMap { it.rows }
         val at = rows.indexOfFirst { it.entry.id == id }
-        if (at < 0) return@combine PreviewUiState(gone = true)
+        if (at < 0) return PreviewUiState(gone = true)
         val row = rows[at]
         val name = categories.find { it.id == (row.mainId ?: row.categoryId) }?.name.orEmpty()
         val preview = Preview(row, name, older = rows.getOrNull(at + 1)?.entry?.id, newer = rows.getOrNull(at - 1)?.entry?.id)
-        PreviewUiState(
+        return PreviewUiState(
             when (val entry = row.entry) {
                 is Refuel -> preview.copy(refuel = entry.details(entries), tankMl = car.tankMl)
                 is Expense -> if (entry.isLoanPayment) preview.copy(installment = entry.installmentDetails(entries, loan)) else preview.copy(groups = entry.groups(categories))
             },
         )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PreviewUiState())
+    }
 
     fun show(id: Long) {
         saved[SHOWN] = id

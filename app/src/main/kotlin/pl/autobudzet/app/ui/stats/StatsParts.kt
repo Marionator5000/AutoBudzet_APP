@@ -45,6 +45,8 @@ import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.FontUpTo
+import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.GroupCost
@@ -73,9 +75,6 @@ internal fun Hero(value: String?, unit: String, note: @Composable () -> Unit = {
     }
 }
 
-@Composable
-internal fun Note(text: String, color: Color = App.colors.secondary) = Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp)
-
 /** Porównanie ze strzałką: w dół, gdy wydano mniej, i w górę, gdy więcej. */
 @Composable
 internal fun Compared(text: String, more: Boolean?) {
@@ -101,9 +100,11 @@ internal fun Tiles(vararg figures: Figure) {
                         Modifier.weight(1f).background(App.colors.card, AppShape).semantics(mergeDescendants = true) {}.padding(CARD_PADDING, 12.dp),
                         Arrangement.spacedBy(3.dp),
                     ) {
-                        Text(
-                            figure.label, color = App.colors.secondary, autoSize = TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp), lineHeight = 1.3.em, maxLines = 1, softWrap = false,
-                        )
+                        FontUpTo(1.5f) {
+                            Text(
+                                figure.label, color = App.colors.secondary, autoSize = TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp), lineHeight = 1.3.em, maxLines = 1, softWrap = false,
+                            )
+                        }
                         Text(
                             figure.value?.let { withUnit(it, figure.unit, 0.58f) } ?: nothing, color = App.colors.ink,
                             autoSize = TextAutoSize.StepBased(16.sp, 24.sp, 1.sp), lineHeight = 1.15.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
