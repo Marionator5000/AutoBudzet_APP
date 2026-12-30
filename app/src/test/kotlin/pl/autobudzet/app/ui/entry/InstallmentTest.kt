@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui.entry
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
@@ -20,8 +21,8 @@ import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.expense
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
-import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
+import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Credit
 import pl.autobudzet.core.Divide
@@ -163,9 +164,10 @@ class InstallmentTest : FormTest() {
         model.setWhole("1200,47")
         model.now()
         rule.show { EntryScreen(EntryKind.EXPENSE, model, FakeCamera(), speech, {}, {}, january) }
-        listOf("Rata 13 z 60", "Od teraz taka rata co miesiąc", "Dotąd 1\u00a0245,00\u00a0zł. Następna, 10.02.2027, będzie za 1\u00a0200,47\u00a0zł.", "W tym odsetki, zł").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Rata 13 z 60", "Od teraz taka rata co miesiąc", "Dotąd 1\u00a0245,00\u00a0zł. Następna, 10.02.2027, będzie za 1\u00a0200,47\u00a0zł.", "Z czego się składa").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.onNodeWithContentDescription("W tym odsetki, zł").assertIsDisplayed()
         rule.photo("rata-nowa-kwota")
-        rule.onNodeWithText("47 rat, do 10.12.2030").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("47, do 10.12.2030").performScrollTo().assertIsDisplayed()
         rule.photo("rata-nowa-kwota-dol")
     }
 }

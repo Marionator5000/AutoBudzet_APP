@@ -2,10 +2,12 @@ package pl.autobudzet.app.ui
 
 import android.content.Intent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -19,7 +21,6 @@ import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Car
 import pl.autobudzet.core.FuelType
-import java.time.LocalDate
 
 /** Aplikacja nie działa, a uruchamia ją dopiero dotknięcie powiadomienia. */
 @RunWith(RobolectricTestRunner::class)
@@ -39,7 +40,7 @@ class OpenFromNotificationTest {
 
     @Test fun `otwiera ratę, a „Wróć” prowadzi do historii`() {
         ActivityScenario.launch<MainActivity>(intent()).use {
-            rule.waitUntil(5_000) { rule.countText("Rata 13 z 60") == 1 && rule.countText("Usuń") == 1 }
+            rule.waitUntil(5_000) { rule.countText("Rata 13 z 60") == 1 && rule.onAllNodesWithContentDescription("Usuń").fetchSemanticsNodes().size == 1 }
             rule.onNodeWithContentDescription("Wróć").performClick()
             rule.waitUntil(5_000) { rule.countText("Statystyki") == 1 }
         }
@@ -48,7 +49,7 @@ class OpenFromNotificationTest {
     @Test fun `powrót z listy ostatnich aplikacji nie otwiera jej drugi raz`() {
         ActivityScenario.launch<MainActivity>(intent(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)).use {
             rule.waitUntil(5_000) { rule.countText("Statystyki") == 1 }
-            assertEquals(0, rule.countText("Usuń"))
+            assertEquals(0, rule.onAllNodesWithContentDescription("Usuń").fetchSemanticsNodes().size)
         }
     }
 }
