@@ -411,9 +411,12 @@ fun AppNav(app: AutoBudzetApp) {
 /** Historia bez możliwości cofnięcia się do pierwszego uruchomienia albo odtwarzania. */
 private fun NavController.startOver() = navigate(HistoryRoute) { popUpTo(graph.id) { inclusive = true } }
 
-/** Zakładka wraca tam, gdzie ją zostawiono. Statystyki otwarte z podsumowania w historii są wyjątkiem: dolny pasek ma pokazać znowu bieżący rok. */
+/**
+ * Zakładka wraca tam, gdzie ją zostawiono. Nie pamiętają się statystyki otwarte z podsumowania w historii, bo dolny pasek ma
+ * pokazać znowu bieżący rok, ani „Więcej”, bo zostałby w nim komunikat o czymś, co już się zmieniło.
+ */
 private fun NavController.openTab(tab: AppTab) {
-    val fromSummary = currentBackStackEntry?.run { destination.hasRoute<StatsRoute>() && toRoute<StatsRoute>().period != null } == true
+    val forgotten = currentBackStackEntry?.run { destination.hasRoute<MoreRoute>() || destination.hasRoute<StatsRoute>() && toRoute<StatsRoute>().period != null } == true
     val route: Any = when (tab) {
         AppTab.HISTORY -> HistoryRoute
         AppTab.STATS -> StatsRoute()
@@ -421,7 +424,7 @@ private fun NavController.openTab(tab: AppTab) {
         AppTab.MORE -> MoreRoute
     }
     navigate(route) {
-        popUpTo<HistoryRoute> { saveState = !fromSummary }
+        popUpTo<HistoryRoute> { saveState = !forgotten }
         launchSingleTop = true
         restoreState = true
     }

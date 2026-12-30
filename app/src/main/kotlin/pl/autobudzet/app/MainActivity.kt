@@ -1,5 +1,6 @@
 package pl.autobudzet.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private var stopped = false
 
     /** Kalendarz, zegar i opisy dla czytnika biorą język z telefonu, a reszta aplikacji jest po polsku. */
+    @SuppressLint("AppBundleLocaleChanges") // Aplikacja wychodzi jako jeden plik APK ze wszystkimi językami
     override fun attachBaseContext(base: Context) {
         applyOverrideConfiguration(Configuration().apply { setLocale(Locale.forLanguageTag("pl-PL")) })
         super.attachBaseContext(base)

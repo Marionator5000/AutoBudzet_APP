@@ -2,6 +2,7 @@ package pl.autobudzet.app.ui
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -99,7 +100,8 @@ class PromisesFlowTest : FlowTest() {
         type("Przebieg, km", "80100"); type("Cena za litr, zł", "6,00"); type("Kwota, zł", "240"); waitFor("Litry (policzone)")
         rule.mainClock.autoAdvance = false
         val save = rule.onNodeWithText("Zapisz")
-        save.performClick(); runCatching { save.performClick() }; runCatching { save.performClick() }
+        // Następne dotknięcia mogą już nie trafić w przycisk, bo po pierwszym formularz się zamyka
+        repeat(3) { val _ = runCatching { save.performClick() } }
         rule.mainClock.autoAdvance = true
         waitForPlus()
         assertEquals(1, entries().size)
@@ -130,9 +132,9 @@ class PromisesFlowTest : FlowTest() {
         setUpCar(); add("Tankowanie")
         type("Przebieg, km", "80100"); type("Cena za litr, zł", "9999999999"); type("Litry", "9999999999")
         rule.waitForIdle(); rule.photo("ogromne")
-        rule.onNodeWithText("Zapisz").performClick()
-        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
-        assertTrue(entries().all { it.amountGr > 0 })
+        waitFor("Za duża liczba w polu „Cena za litr”")
+        rule.onNodeWithText("Zapisz").assertIsNotEnabled()
+        assertEquals(0, entries().size)
     }
 
     @Test fun `obrót w trakcie wpisywania niczego nie gubi`() {
@@ -140,7 +142,6 @@ class PromisesFlowTest : FlowTest() {
         type("Przebieg, km", "80100"); type("Cena za litr, zł", "6,00"); type("Kwota, zł", "240"); waitFor("Litry (policzone)")
         rule.activityRule.scenario.recreate()
         waitFor("240"); waitFor("80100")
-        assertTrue(rule.countText("240") > 0 && rule.countText("80100") > 0)
     }
 
     @Test fun `obrót na ekranie kategorii nie gubi wpisywanej nazwy`() {
@@ -151,9 +152,8 @@ class PromisesFlowTest : FlowTest() {
         type("Nazwa", "Moja nowa")
         rule.waitForIdle()
         rule.activityRule.scenario.recreate()
-        runCatching { waitFor("Moja nowa") }
+        waitFor("Moja nowa")
         rule.photo("kategoria-po-obrocie")
-        assertTrue("okno z nazwą zniknęło", rule.countText("Moja nowa") > 0)
     }
 
     @Test fun `usunięcie wpłaty otwartej z zakupu auta da się od razu cofnąć`() {
@@ -189,9 +189,8 @@ class PromisesFlowTest : FlowTest() {
         waitFor("Zacznij od nowa"); tap("Zacznij od nowa"); waitFor("Wpisz nazwę auta")
         type("Nazwa", "Moje auto"); waitGone("Wpisz nazwę auta")
         rule.activityRule.scenario.recreate()
-        runCatching { waitFor("Moje auto") }
+        waitFor("Moje auto")
         rule.photo("kreator-po-obrocie")
-        assertTrue("nazwa zniknęła z pola", rule.countText("Moje auto") > 0)
     }
 
     @Test fun `zakładka wraca tam, gdzie ją zostawiono`() {
