@@ -10,7 +10,7 @@ class OdometerReaderTest {
     @Test
     fun `różne zapisy tej samej liczby`() {
         for (text in listOf("84320 km", "84 320 km", "84.320", "ODO 84320", "84320km", "8432O km", "B4320")) assertEquals(text, 84320, read(text))
-        assertEquals("poniżej dziesięciu tysięcy", 9140, read("9140 km", last = 9033))
+        assertEquals("poniżej dziesięciu tysięcy", 9140, read("9140 km", last = 9050))
         assertEquals("sześć cyfr", 184320, read("184 320 km", last = 184000))
     }
 
@@ -25,15 +25,15 @@ class OdometerReaderTest {
     fun `licznik dzienny ze zgubioną kropką to nie przebieg`() {
         fun both(trip: String, last: Int?) = OdometerReader(last).read(listOf(line(trip, 17), line("9140 km", 15)))
         for (trip in listOf("trip 9140.6 km", "trip 91406 km", "trip 9140 6 km", "Trlp 91406 km", "91406 km")) {
-            assertEquals(trip, 9140, both(trip, 9033))
+            assertEquals(trip, 9140, both(trip, 9050))
             assertEquals("$trip, pierwszy wpis", 9140, both(trip, null))
         }
-        assertEquals("skasowany kilometry temu, a pasuje do przebiegu", 9140, both("trip 9412 km", 9033))
+        assertEquals("skasowany kilometry temu, a pasuje do przebiegu", 9140, both("trip 9412 km", 9050))
         assertEquals("kropka i cyfra jako litera", 9140, both("59140A km", null))
-        assertEquals("z literą A albo B", 9140, both("TRIP A 9412 km", 9033))
-        assertEquals("w jednym wierszu z odstępem w przebiegu", 9140, OdometerReader(9033).read(listOf(line("trip 412.6 9 140 km"))))
+        assertEquals("z literą A albo B", 9140, both("TRIP A 9412 km", 9050))
+        assertEquals("w jednym wierszu z odstępem w przebiegu", 9140, OdometerReader(9050).read(listOf(line("trip 412.6 9 140 km"))))
         assertEquals("zasięg dziesięć razy mniejszy od przebiegu", 12000, OdometerReader(11800).read(listOf(line("1200 km"), line("12000 km"))))
-        assertEquals("inna litera zamiast „km”", 9140, OdometerReader(9033).read(listOf(line("9140Rm"))))
+        assertEquals("inna litera zamiast „km”", 9140, OdometerReader(9050).read(listOf(line("9140Rm"))))
         assertEquals("sam licznik dzienny", null, OdometerReader(null).read(listOf(line("trip 91406 km"))))
         assertEquals("w jednym wierszu", 9140, OdometerReader(null).read(listOf(line("trip 91406 km 9140 km"))))
     }

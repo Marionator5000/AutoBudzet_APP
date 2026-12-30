@@ -3,20 +3,18 @@ package pl.autobudzet.app.ui.scan
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Point
-import android.graphics.Rect
+import android.graphics.Rect as AndroidRect
 import android.util.Size
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.FocusMeteringResult
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -31,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -44,6 +43,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -72,8 +72,12 @@ class Lens(val first: Float) {
     var most by mutableFloatStateOf(first)
         internal set
 
-    /** Miejsce, na które się celuje, jako część szerokości i wysokości obrazu. */
-    var aim by mutableStateOf(Offset(0.5f, 0.5f))
+    /** Ramka, w której szuka się tekstu, jako część szerokości i wysokości obrazu; pusta, gdy liczy się cały. */
+    @Volatile
+    var frame: Rect? = null
+
+    /** Miejsce, na które się celuje. */
+    val aim: Offset get() = frame?.center ?: Offset(0.5f, 0.5f)
     internal var wanted = first
         private set
     internal var zoom: ((Float) -> Unit)? = null
@@ -120,20 +124,29 @@ object PhoneCamera : TextCamera {
                 this.controller = controller
             }
         }
+        val current by rememberUpdatedState(lens)
         DisposableEffect(controller, owner) {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val main = ContextCompat.getMainExecutor(context)
-            controller.setImageAnalysisAnalyzer(
-                main,
-                MlKitAnalyzer(listOf(recognizer), ImageAnalysis.COORDINATE_SYSTEM_VIEW_REFERENCED, main) { result ->
-                    val lines = result.getValue(recognizer)?.textBlocks.orEmpty().flatMap { it.lines }
-                    report(lines.mapNotNull { line -> line.cornerPoints?.let { scannedLine(line.text, it) } })
-                },
-            )
+            val reading = Executors.newSingleThreadExecutor()
+            // Gotowy MlKitAnalyzer podaje miejsca tekstu obrócone o ćwierć obrotu względem podglądu, więc przebieg wypadał poza ramką
+            controller.setImageAnalysisAnalyzer(reading) { picture ->
+                val part = try {
+                    LivePart.of(picture.upright(), current.frame)
+                } catch (_: IllegalArgumentException) {
+                    return@setImageAnalysisAnalyzer picture.close()
+                }
+                // Następna klatka przychodzi dopiero po zamknięciu tej
+                recognizer.process(InputImage.fromBitmap(part.image, 0)).addOnCompleteListener(main) { done ->
+                    picture.close()
+                    if (done.isSuccessful && view.width > 0) report(part.lines(done.result.textBlocks.flatMap { it.lines }.scanned(), view.width, view.height))
+                }
+            }
             controller.bindToLifecycle(owner)
             onDispose {
                 controller.unbind()
                 controller.clearImageAnalysisAnalyzer()
+                reading.shutdown()
                 recognizer.close()
             }
         }
@@ -186,7 +199,7 @@ object PhoneCamera : TextCamera {
         val shot = controller.picture(main) ?: return null
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
-            withContext(Dispatchers.Default) { readPhoto(shot.upright(), aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines } } }
+            withContext(Dispatchers.Default) { readPhoto(shot.use { it.upright() }, aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines } } }
         } catch (_: MlKitException) {
             null
         } finally {
@@ -207,11 +220,11 @@ object PhoneCamera : TextCamera {
         )
     }
 
-    /** Zdjęcie postawione prosto i przycięte do tego, co było widać w podglądzie. */
-    private fun ImageProxy.upright(): Bitmap = use {
+    /** Obraz postawiony prosto i przycięty do tego, co widać w podglądzie. */
+    private fun ImageProxy.upright(): Bitmap {
         val whole = toBitmap()
-        val part = Rect(0, 0, whole.width, whole.height).apply { if (!intersect(cropRect)) set(0, 0, whole.width, whole.height) }
-        Bitmap.createBitmap(whole, part.left, part.top, part.width(), part.height(), Matrix().apply { postRotate(imageInfo.rotationDegrees.toFloat()) }, true)
+        val part = AndroidRect(0, 0, whole.width, whole.height).apply { if (!intersect(cropRect)) set(0, 0, whole.width, whole.height) }
+        return Bitmap.createBitmap(whole, part.left, part.top, part.width(), part.height(), Matrix().apply { postRotate(imageInfo.rotationDegrees.toFloat()) }, true)
     }
 }
 

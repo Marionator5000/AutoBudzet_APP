@@ -174,7 +174,7 @@ private fun View(scan: Scan, camera: TextCamera, torch: Boolean, lens: Lens) {
         { lines -> scan.onText(if (scan.step == ScanStep.ODOMETER) lines.inside(odometerFrame(size, density)) else lines) },
         Modifier.fillMaxSize().onSizeChanged {
             size = it
-            if (odometer && it.height > 0) lens.aim = odometerFrame(it, density).center.let { middle -> Offset(middle.x / it.width, middle.y / it.height) }
+            if (odometer && it.height > 0) lens.frame = odometerFrame(it, density).let { frame -> Rect(frame.left / it.width, frame.top / it.height, frame.right / it.width, frame.bottom / it.height) }
         },
     )
     Canvas(Modifier.fillMaxSize()) {

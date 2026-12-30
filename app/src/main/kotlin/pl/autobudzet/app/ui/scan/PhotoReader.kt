@@ -2,8 +2,9 @@ package pl.autobudzet.app.ui.scan
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.graphics.Rect
+import android.graphics.Rect as AndroidRect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import com.google.mlkit.vision.text.Text
 import kotlin.math.roundToInt
 import pl.autobudzet.core.ScannedLine
@@ -23,24 +24,46 @@ private const val CLOSER = 2f
  */
 suspend fun readPhoto(photo: Bitmap, aim: Offset, recognize: suspend (Bitmap) -> List<Text.Line>): Photo {
     val scale = minOf(1f, SHOWN_SIDE.toFloat() / maxOf(photo.width, photo.height))
-    val shown = photo.resized(Rect(0, 0, photo.width, photo.height), scale)
+    val shown = photo.resized(AndroidRect(0, 0, photo.width, photo.height), scale)
     val part = around(photo, aim)
     val closer = photo.resized(part, CLOSER).also(::stretchContrast)
-    val whole = recognize(shown).toLines(0f, 0f, 1f)
-    val middle = recognize(closer).toLines(part.left * scale, part.top * scale, scale / CLOSER)
+    val whole = recognize(shown).scanned()
+    val middle = recognize(closer).scanned().moved(part.left * scale, part.top * scale, scale / CLOSER)
     return Photo(shown, listOf(whole, middle))
 }
 
 /** Połowa szerokości i ćwierć wysokości wokół miejsca, na które celowano. */
-private fun around(photo: Bitmap, aim: Offset): Rect {
+private fun around(photo: Bitmap, aim: Offset): AndroidRect {
     val width = photo.width / 2
     val height = photo.height / 4
     val left = (photo.width * aim.x - width / 2).roundToInt().coerceIn(0, photo.width - width)
     val top = (photo.height * aim.y - height / 2).roundToInt().coerceIn(0, photo.height - height)
-    return Rect(left, top, left + width, top + height)
+    return AndroidRect(left, top, left + width, top + height)
 }
 
-private fun Bitmap.resized(part: Rect, scale: Float): Bitmap {
+/** Wycinek jednej klatki z podglądu: sama ramka, powiększona i z mocniejszym kontrastem, albo cały obraz. [x], [y], [width] i [height] mówią, jaką częścią podglądu jest. */
+internal class LivePart private constructor(val image: Bitmap, private val x: Float, private val y: Float, private val width: Float, private val height: Float) {
+    /** Wiersze w pikselach podglądu. */
+    fun lines(read: List<ScannedLine>, viewWidth: Int, viewHeight: Int): List<ScannedLine> = read.moved(x * viewWidth, y * viewHeight, width * viewWidth / image.width)
+
+    companion object {
+        /** Cyfry na samym brzegu ramki też muszą być widoczne w całości. */
+        private const val MARGIN = 0.35f
+
+        fun of(picture: Bitmap, frame: Rect?): LivePart {
+            if (frame == null) return LivePart(picture, 0f, 0f, 1f, 1f)
+            val margin = frame.height * MARGIN
+            val left = (frame.left * picture.width).toInt().coerceIn(0, picture.width - 1)
+            val top = ((frame.top - margin) * picture.height).toInt().coerceIn(0, picture.height - 1)
+            val right = (frame.right * picture.width).toInt().coerceIn(left + 1, picture.width)
+            val bottom = ((frame.bottom + margin) * picture.height).toInt().coerceIn(top + 1, picture.height)
+            val image = picture.resized(AndroidRect(left, top, right, bottom), CLOSER).also(::stretchContrast)
+            return LivePart(image, left.toFloat() / picture.width, top.toFloat() / picture.height, (right - left).toFloat() / picture.width, (bottom - top).toFloat() / picture.height)
+        }
+    }
+}
+
+private fun Bitmap.resized(part: AndroidRect, scale: Float): Bitmap {
     val small = Bitmap.createBitmap(this, part.left, part.top, part.width(), part.height(), Matrix().apply { postScale(scale, scale) }, true)
     // Bez zmiany rozmiaru system oddaje ten sam obraz, a wycinek zaraz się przerabia
     return if (small === this || !small.isMutable) small.copy(Bitmap.Config.ARGB_8888, true) else small
@@ -70,8 +93,9 @@ internal fun stretchContrast(image: Bitmap) {
     image.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
 }
 
-private fun List<Text.Line>.toLines(left: Float, top: Float, scale: Float): List<ScannedLine> = mapNotNull { line ->
-    line.cornerPoints?.let { corners -> scannedLine(line.text, corners) }?.let {
-        it.copy(left = (left + it.left * scale).roundToInt(), top = (top + it.top * scale).roundToInt(), height = (it.height * scale).roundToInt(), width = (it.width * scale).roundToInt())
-    }
+internal fun List<Text.Line>.scanned(): List<ScannedLine> = mapNotNull { line -> line.cornerPoints?.let { scannedLine(line.text, it) } }
+
+/** Miejsca z wycinka przeliczone na obraz, z którego go wzięto. */
+private fun List<ScannedLine>.moved(left: Float, top: Float, scale: Float): List<ScannedLine> = map {
+    it.copy(left = (left + it.left * scale).roundToInt(), top = (top + it.top * scale).roundToInt(), height = (it.height * scale).roundToInt(), width = (it.width * scale).roundToInt())
 }

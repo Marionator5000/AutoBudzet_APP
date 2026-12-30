@@ -80,7 +80,7 @@ class OdometerReader(private val last: Int?) {
 
     private fun numbers(text: String): List<Int> = NUMBER.findAll(digits(text)).map { it.value.filter(Char::isDigit).toInt() }.toList()
 
-    /** Wyświetlacz bywa czytany jak litery: „9O28” to 9028. Poprawia tylko słowa, w których cyfr jest większość. */
+    /** Wyświetlacz bywa czytany jak litery: „8O15” to 8015. Poprawia tylko słowa, w których cyfr jest większość. */
     private fun digits(text: String): String = text.split(' ').joinToString(" ") { word ->
         val fixed = word.map { LOOKALIKE[it] ?: it }.joinToString("")
         if (word.count(Char::isDigit) * 2 > word.length && fixed.all { it.isDigit() || it == '.' }) fixed else word
