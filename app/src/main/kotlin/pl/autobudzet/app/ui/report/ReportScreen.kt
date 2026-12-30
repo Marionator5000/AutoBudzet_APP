@@ -71,9 +71,11 @@ class ReportViewModel(private val saved: SavedStateHandle, private val repositor
     /** Null, dopóki baza nie odpowie. */
     val state: StateFlow<ReportUiState?> = combine(repository.car, repository.allEntries, repository.categories) { car, all, categories ->
         car?.let {
-            val whole = saleReport(it, all.filter { entry -> entry.carId == it.id }, categories, emptyList(), unpack(BooleanArray(7) { true }), today())
+            val everything = ReportChoice(ids = true, places = true, notes = true)
+            fun report(choice: ReportChoice) = saleReport(it, all.filter { entry -> entry.carId == it.id }, categories, emptyList(), choice, today())
+            val whole = report(everything)
             ReportUiState(
-                whole.works.size, whole.fuel?.figures?.first()?.value?.toInt() ?: 0, whole.costs != null, whole.ids.isNotEmpty(), whole.works.any { work -> work.place != null }, whole.works.any { work -> work.notes != null },
+                whole.works.size, whole.fuel?.figures?.first()?.value?.toInt() ?: 0, whole.costs != null, whole.ids.isNotEmpty(), whole.works.any { work -> work.place != null }, whole.works != report(everything.copy(notes = false)).works,
             )
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -128,7 +130,7 @@ fun ReportScreen(car: CarLine?, model: ReportViewModel, onBack: () -> Unit) {
                     SwitchRow("Koszty jazdy", "Tabele i wykresy, bez zakupu auta", choice.costs && has.costs, has.costs) { on -> model.choose { copy(costs = on) } }
                     SwitchRow("Spalanie", if (has.refuels == 0) "Potrzebne są dwa tankowania do pełna" else "Z ostatniego roku: " + plural(has.refuels, "tankowanie", "tankowania", "tankowań"), choice.fuel && has.refuels > 0, has.refuels > 0) { on -> model.choose { copy(fuel = on) } }
                     val works = choice.works && has.works > 0
-                    SwitchRow("Kwoty przy naprawach", "Kupujący zobaczy, ile kosztowały", choice.amounts && works, works) { on -> model.choose { copy(amounts = on) } }
+                    SwitchRow("Kwoty przy naprawach", "Przy każdej pracy; sumy lat są w kosztach jazdy", choice.amounts && works, works) { on -> model.choose { copy(amounts = on) } }
                 }
                 Column(Modifier.padding(top = 14.dp)) {
                     SectionTitle("Tylko gdy chcesz")

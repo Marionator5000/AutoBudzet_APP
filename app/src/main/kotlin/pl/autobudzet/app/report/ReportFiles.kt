@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.time.Duration
@@ -37,7 +38,8 @@ class ReportFiles(private val context: Context) {
                     pages.draw(i, page.canvas)
                     document.finishPage(page)
                 }
-                file.outputStream().use(document::writeTo)
+                // PDF pisany prosto do pliku nie mówi, że zabrakło miejsca, i zostawia go uciętego
+                file.writeBytes(ByteArrayOutputStream().also(document::writeTo).toByteArray())
             } finally {
                 document.close()
             }

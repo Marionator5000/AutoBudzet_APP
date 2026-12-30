@@ -300,7 +300,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         worksHeader()
         report.works.groupBy { it.date.year }.forEach { (year, inYear) ->
             // Rok nie zostaje sam na dole kartki
-            if (y + 54 + 36 > BOTTOM) nextWorks()
+            if (y + 48 + Row(inYear.first()).height > BOTTOM) nextWorks()
             val at = y
             val sum = inYear.sumOf { it.amountGr ?: 0 }.takeIf { it > 0 }?.let { ", ${Numbers.zloty(it)} zł" }.orEmpty()
             draw { canvas ->
@@ -334,12 +334,21 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         y += 24
     }
 
-    private fun work(work: ReportWork) {
+    /** Praca rozłożona na wiersze; najdłuższe opisy są ucięte, bo jedna praca nie może zająć całej kartki. */
+    private inner class Row(work: ReportWork) {
         val cost = work.amountGr?.let { "${Numbers.money(it)} zł" }
         val width = RIGHT - KM_END - 19 - if (cost == null) 0f else text(15).measureText(cost) + 16
-        val names = wrap(work.names.mapIndexed { i, name -> if (i == 0) name else name.replaceFirstChar { if (name.getOrNull(1)?.isLowerCase() == true) it.lowercase() else it.toString() } }.joinToString(), text(15, weight = 500), width)
-        val more = listOfNotNull(work.place, work.notes).flatMap { wrap(it, text(13), width) }
+        val names = wrap(work.names.mapIndexed { i, name -> if (i == 0) name else name.replaceFirstChar { if (name.getOrNull(1)?.isLowerCase() == true) it.lowercase() else it.toString() } }.joinToString(), text(15, weight = 500), width).upTo(MOST_ROWS)
+        val more = listOfNotNull(work.place, work.notes).flatMap { wrap(it, text(13), width).upTo(MOST_ROWS) }
         val height = 16f + names.size * 20 + more.size * 17
+    }
+
+    private fun List<String>.upTo(most: Int) = if (size <= most) this else take(most - 1) + (this[most - 1].dropLast(1) + "…")
+
+    private fun work(work: ReportWork) {
+        val row = Row(work)
+        val (names, more, cost) = Triple(row.names, row.more, row.cost)
+        val height = row.height
         if (y + height > BOTTOM) nextWorks()
         val at = y
         draw { canvas ->
@@ -403,7 +412,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         val chart = Chart(y, 176f, 52f, chartScale(0, months.maxOf { it.amountGr }, ZLOTY), period, Numbers::zloty)
         draw { canvas ->
             chart.grid(canvas)
-            chart.months(canvas)
+            chart.months(canvas, bars = true)
             val slot = (RIGHT - LEFT - 52) / months.size
             val width = minOf(slot * 0.65f, 34f)
             months.forEachIndexed { i, month ->
@@ -463,18 +472,23 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         }
 
         /** Styczeń jest podpisany rokiem, a z pozostałych miesięcy tyle, ile się zmieści. */
-        fun months(canvas: Canvas) {
+        fun months(canvas: Canvas, bars: Boolean = false) {
             val all = generateSequence(YearMonth.from(period.from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(period.to) }.toList()
             if (all.size == 1) return
             val slot = (RIGHT - left) / all.size
             val step = listOf(1, 2, 3, 6, 12).first { slot * it >= 34 || it == 12 }
             // Przy bardzo długiej historii nie każdy styczeń ma miejsce na rok
             val years = listOf(1, 2, 5, 10).first { slot * 12 * it >= 38 || it == 10 }
+            var last = Float.NEGATIVE_INFINITY
             all.forEachIndexed { i, month ->
                 val january = month.monthValue == 1
                 if ((month.monthValue - 1) % step != 0 || january && month.year % years != 0) return@forEachIndexed
                 val label = if (january) month.year.toString() else Dates.monthShort(month)
-                canvas.drawText(label, left + slot * (i + 0.5f), base + 19, text(12, GREY, align = Paint.Align.CENTER))
+                // Punkty leżą według dni, więc nazwa stoi pod środkiem widocznej części miesiąca
+                val at = if (bars) left + slot * (i + 0.5f) else (x(maxOf(period.from, month.atDay(1))) + x(minOf(period.to, month.atEndOfMonth()))) / 2
+                if (at - last < 30) return@forEachIndexed
+                last = at
+                canvas.drawText(label, at, base + 19, text(12, GREY, align = Paint.Align.CENTER))
             }
         }
     }
@@ -483,5 +497,6 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         const val DATE_END = LEFT + 128
         const val KM_END = DATE_END + 108
         const val COLUMN = 82f
+        const val MOST_ROWS = 8
     }
 }

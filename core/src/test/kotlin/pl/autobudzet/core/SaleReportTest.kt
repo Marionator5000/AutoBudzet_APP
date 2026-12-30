@@ -26,17 +26,17 @@ class SaleReportTest {
 
     @Test
     fun `pierwsza strona - auto, przebieg i to, o co kupujący pyta najpierw`() {
-        val report = report(reminders = listOf(Reminder(1, 1, "Badanie techniczne", LocalDate.of(2027, 10, 12), null, 12, null, time = LocalTime.of(18, 0)), Reminder(2, 1, "Olej", null, 28_000, null, 15_000)))
+        val report = report(reminders = listOf(Reminder(1, 1, "Badanie techniczne", LocalDate.of(2027, 10, 12), null, 12, null, time = LocalTime.of(18, 0)), Reminder(2, 1, " olej i filtr", null, 28_000, null, 15_000)))
         assertEquals("Marka Model, 2019" to "Benzyna", report.title to report.subtitle)
-        assertEquals(listOf("Przebieg: 15 000 km", "U właściciela od: lis 2025", "Przejechane: 5 100 km", "Średnio na rok: 6 650 km"), report.figures.texts())
+        assertEquals(listOf("Przebieg: 15 000 km", "U właściciela od: lis 2025", "Przejechane od sty 2026: 5 100 km", "Średnio na rok: 6 650 km"), report.figures.texts())
         assertEquals(
             listOf(
                 "Ostatni olej: 14.04.2026, 13 000 km", "Ostatnie badanie techniczne: 12.10.2026, 15 000 km", "Ostatnia zmiana opon: 10.11.2026",
-                "Następny termin: Badanie techniczne: 12.10.2027", "Następny termin: Olej: 28 000 km",
+                "Termin: Badanie techniczne: 12.10.2027", "Termin: Olej i filtr: 28 000 km",
             ),
             report.facts.texts(),
         )
-        assertEquals(listOf("Serwis i opony: 699 zł", "Średnie spalanie: 6,8 l/100 km", "Koszt kilometra: 0,73 zł", "Koszt miesiąca: 319 zł"), report.summary.texts())
+        assertEquals(listOf("Prace przy aucie: 699 zł", "Średnie spalanie: 6,8 l/100 km", "Koszt kilometra: 0,73 zł", "Koszt miesiąca: 319 zł"), report.summary.texts())
         assertEquals("zmiana opon po ostatnim odczycie licznika jest tylko na liście", 2, report.odometer!!.events.size)
     }
 
@@ -52,7 +52,7 @@ class SaleReportTest {
         )
         assertEquals(ReportWork(day("04-14"), 13_000, listOf("Wymiana oleju", "Filtr oleju"), WorkKind.SERVICE, 39_000, "Warsztat Róg", "5W30"), report(everything).works.last())
         assertEquals(listOf(null, null, null), report(ReportChoice(amounts = false)).works.map { it.amountGr })
-        assertFalse("bez kwot nie ma też ich sumy", report(ReportChoice(amounts = false)).summary.any { it.label == "Serwis i opony" })
+        assertFalse("bez kwot nie ma też ich sumy", report(ReportChoice(amounts = false)).summary.any { it.label == "Prace przy aucie" })
     }
 
     @Test
@@ -66,6 +66,36 @@ class SaleReportTest {
         assertEquals("sam odczyt licznika z tych dni zostaje", listOf(9_900, 10_000, 11_000), report(everything).odometer!!.readings.map { it.km }.take(3))
         assertEquals("a bez odczytu nie zostaje nic", 1, report(everything, entries = entries.take(1) + expense(11, "03-01", 123_456, BuiltInCategories.INSTALLMENT)).months.count { it.amountGr > 0 })
         assertFalse(report(everything).costs!!.rows.any { it.mainId == BuiltInCategories.PURCHASE })
+    }
+
+    @Test
+    fun `wolny tekst właściciela wychodzi tylko z notatkami, a o kredycie nigdy`() {
+        val own = listOf(
+            expense(20, "05-05", 60_000, BuiltInCategories.SERVICE, km = 13_500, description = "Po stłuczce, u Jana, tel. 600"), expense(21, "05-06", 77_700, BuiltInCategories.OTHER, description = "Rata za auto"),
+            expense(22, "05-07", 88_800, 9001, description = null), expense(23, "05-08", 99_900, BuiltInCategories.OTHER, description = "odsetki, 5 rat"), expense(24, "05-09", 4_200, BuiltInCategories.OTHER, description = "Kratka i narty"),
+        )
+        val categories = BuiltInCategories.all + Category(9001, "Kredyt stary", false, BuiltInCategories.OTHER)
+        val terms = listOf("Rata kredytu 1 234 zł", "Olej u Jana 600", "Leasing").mapIndexed { i, name -> Reminder(i + 1L, 1, name, day("12-31"), null, null, null) }
+        fun report(choice: ReportChoice) = saleReport(car, entries + own, categories, terms, choice, today)
+        val usual = report(ReportChoice())
+        for (secret in listOf("stłuczce", "Jana", "tel.", "Rata", "Kredyt", "odsetki", "Leasing", "77700", "88800", "99900")) assertFalse(secret, secret in usual.toString())
+        assertEquals("sama nazwa kategorii", listOf("Serwis i naprawy"), usual.works.first { it.date == day("05-05") }.names)
+        assertEquals("zwykłe „Inne” zostaje", 4_200L, usual.costs!!.rows.single { it.name == "Inne" }.totalGr)
+        val all = report(everything)
+        assertEquals(listOf("Po stłuczce, u Jana, tel. 600"), all.works.first { it.date == day("05-05") }.names)
+        for (secret in listOf("Rata", "Kredyt", "odsetki", "Leasing", "77700", "88800", "99900")) assertFalse(secret, secret in all.toString())
+    }
+
+    @Test
+    fun `terminy bez żadnej pracy, faktura z samą sumą i praca bez ceny`() {
+        val term = listOf(Reminder(1, 1, "Opony", day("12-31"), null, null, null))
+        assertEquals("bez prac przełącznik jest wyłączony, więc terminów też nie ma", emptyList<ReportFigure>(), report(entries = entries.take(3), reminders = term).facts)
+        val bulbs = Expense(30, 1, day("06-01"), 13_900, listOf(ExpenseItem(6003, 0), ExpenseItem(6004, 0), ExpenseItem(BuiltInCategories.UPKEEP, 12_000, ServiceJobs.UNDIVIDED)))
+        assertEquals(listOf("Wycieraczki", "Żarówki") to 12_000L, report(entries = listOf(entries[0], bulbs)).works.single().let { it.names to it.amountGr })
+        assertEquals("zero to brak ceny", null, report(entries = listOf(entries[0], expense(31, "06-01", 0, BuiltInCategories.OIL))).works.single().amountGr)
+        assertEquals("bez daty zakupu nie wiadomo, od kiedy auto jest u właściciela", "Wpisy od: sty 2026", report(car = car.copy(bought = null)).figures.texts()[1])
+        val mixed = report(entries = entries.map { if (it.id == 3L) (it as Refuel).copy(fuel = FuelType.LPG) else it })
+        assertFalse("benzyna i gaz nie mają wspólnego najlepszego baku", mixed.fuel?.figures.orEmpty().any { "bak" in it.label })
     }
 
     @Test

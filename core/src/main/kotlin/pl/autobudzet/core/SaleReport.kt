@@ -35,8 +35,11 @@ private const val YEAR_COLUMNS = 4
 
 private const val ENOUGH_KM = 100
 
-/** Terminy na pierwszej stronie; więcej by się nie zmieściło. */
-private const val MOST_REMINDERS = 4
+/** Terminy, które mówią coś kupującemu. Inne mają nazwy wpisane przez właściciela, a w nich może być wszystko, także rata. */
+private val publicReminders = listOf("Badanie techniczne", "Ubezpieczenie", "Olej i filtr", "Olej", "Przegląd serwisowy", "Przegląd techniczny", "Przegląd", "Opony", "Rozrząd").associateBy { it.lowercase() }
+
+/** Dawne wpisy o kredycie bywają pod „Inne” albo własną podkategorią, więc poza „Zakupem i finansowaniem” liczą się też słowa. */
+private val financing = Regex("""(?<!\p{L})(?:rat(?:a|ą|ę|y|om|ach|ami|aln\p{L}*)?|kredyt\p{L}*|leasing\p{L}*|odset\p{L}*|pożyczk\p{L}*|prowizj\p{L}*)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
 /** [entries] i [reminders] są tylko tego auta. */
 fun saleReport(car: Car, entries: List<Entry>, categories: List<Category>, reminders: List<Reminder>, choice: ReportChoice, today: LocalDate): SaleReport {
@@ -44,7 +47,8 @@ fun saleReport(car: Car, entries: List<Entry>, categories: List<Category>, remin
     val past = entries.filter { it.date <= until }
     // Od tego miejsca nie ma już zakupu, kredytu ani rat, więc nie mogą trafić na żadną stronę
     val own = past.mapNotNull { it.withoutPurchase(categories) }
-    val odometer = odometerHistory(car, own, categories)
+    // Nazw i kwot przy kropkach na wykresie nie widać, więc nie ma ich też w danych raportu
+    val odometer = odometerHistory(car, own, categories)?.let { history -> history.copy(events = history.events.map { it.copy(title = "", amountGr = 0) }) }
     val since = car.bought?.date ?: own.minOfOrNull { it.date }
     val whole = own.minOfOrNull { it.date }?.let { Statistics.build(own, categories, Period(it, until), until) }
     val works = if (choice.works) works(own, categories, choice) else emptyList()
@@ -55,14 +59,15 @@ fun saleReport(car: Car, entries: List<Entry>, categories: List<Category>, remin
         made = today,
         figures = listOfNotNull(
             ReportFigure("Przebieg", Numbers.km(car.former?.km ?: lastKm(car, own)), "km"),
-            since?.let { ReportFigure("U właściciela od", "${Dates.monthShort(YearMonth.from(it))} ${it.year}") },
-            odometer?.let { ReportFigure("Przejechane", Numbers.km(it.km), "km") },
+            // Pierwszy wpis nie musi być z dnia zakupu
+            since?.let { ReportFigure(if (car.bought != null) "U właściciela od" else "Wpisy od", monthOf(it)) },
+            odometer?.let { ReportFigure(it.readings.first().date.let { first -> if (since != null && YearMonth.from(first) == YearMonth.from(since)) "Przejechane" else "Przejechane od ${monthOf(first)}" }, Numbers.km(it.km), "km") },
             odometer?.perYear?.let { ReportFigure("Średnio na rok", Numbers.km(it), "km") },
         ),
         odometer = odometer,
-        facts = if (choice.works) facts(own, if (car.former == null) reminders else emptyList()) else emptyList(),
+        facts = if (works.isEmpty()) emptyList() else facts(own, if (car.former == null) reminders else emptyList()),
         summary = listOfNotNull(
-            works.takeIf { choice.amounts }?.sumOf { it.amountGr ?: 0 }?.takeIf { it > 0 }?.let { ReportFigure("Serwis i opony", Numbers.zloty(it), "zł") },
+            works.takeIf { choice.amounts }?.sumOf { it.amountGr ?: 0 }?.takeIf { it > 0 }?.let { ReportFigure("Prace przy aucie", Numbers.zloty(it), "zł") },
             whole?.mlPer100Km?.takeIf { choice.fuel }?.let { ReportFigure("Średnie spalanie", Numbers.consumption(it), "l/100 km") },
             whole?.grPerKm?.takeIf { choice.costs }?.let { ReportFigure("Koszt kilometra", Numbers.money(it), "zł") },
             whole?.grPerMonth?.takeIf { choice.costs }?.let { ReportFigure("Koszt miesiąca", Numbers.zloty(it), "zł") },
@@ -77,20 +82,30 @@ fun saleReport(car: Car, entries: List<Entry>, categories: List<Category>, remin
 /** Z wpisu tylko o zakupie auta albo jego spłacaniu zostaje sam odczyt licznika, bo potwierdza przebieg; bez niego nie zostaje nic. */
 private fun Entry.withoutPurchase(categories: List<Category>): Entry? {
     if (this !is Expense) return this
-    val left = items.filter { mainId(it.categoryId, categories) != BuiltInCategories.PURCHASE }
+    val names = categories.associateBy { it.id }
+    val left = items.filter { item ->
+        val words = listOfNotNull(names[item.categoryId]?.name, item.description)
+        mainId(item.categoryId, categories) != BuiltInCategories.PURCHASE && (item.workKind(categories) != null || words.none { financing.containsMatchIn(it) })
+    }
     return if (left.isEmpty() && odometerKm == null) null else copy(items = left)
 }
 
 private fun works(entries: List<Entry>, categories: List<Category>, choice: ReportChoice): List<ReportWork> {
     val names = categories.associateBy { it.id }
     return entries.filterIsInstance<Expense>().sortedWith(entryOrder.reversed()).mapNotNull { entry ->
-        val work = entry.items.filter { it.workKind(categories) != null }.ifEmpty { return@mapNotNull null }
+        val named = entry.items.filter { it.workKind(categories) != null && it.description != ServiceJobs.UNDIVIDED }
+            .ifEmpty { entry.items.filter { it.workKind(categories) != null } }.ifEmpty { return@mapNotNull null }
         // Reszta z sumy na fakturze nie jest rzeczą, którą zrobiono, ale do kosztu się liczy
-        val named = work.filterNot { it.description == ServiceJobs.UNDIVIDED }.ifEmpty { work }
-        val lines = named.map { item -> entry.copy(items = listOf(item)).let { History.title(it, names) to it.groups(categories).single().lines.single().note } }
+        val work = entry.items.filter { it.workKind(categories) != null || it.description == ServiceJobs.UNDIVIDED }
+        val lines = named.map { item ->
+            // Bez podkategorii nazwą jest opis właściciela, a on należy do notatek
+            val own = item.takeIf { names[it.categoryId]?.parentId == null && it.description != null && ServiceJobs.nameOf(it) == null }
+            if (own != null && !choice.notes) (names[item.categoryId]?.name ?: "Praca przy aucie") to null
+            else entry.copy(items = listOf(item)).let { History.title(it, names) to it.groups(categories).single().lines.single().note }
+        }
         ReportWork(
-            entry.date, entry.odometerKm, lines.map { it.first }.distinct(), work.groupBy({ it.workKind(categories)!! }, { it.amountGr }).maxBy { it.value.sum() }.key,
-            amountGr = if (choice.amounts) work.sumOf { it.amountGr } else null,
+            entry.date, entry.odometerKm, lines.map { it.first }.distinct(), named.groupBy({ it.workKind(categories)!! }, { it.amountGr }).maxBy { it.value.sum() }.key,
+            amountGr = work.sumOf { it.amountGr }.takeIf { choice.amounts && it > 0 },
             place = entry.place?.trim()?.takeIf { choice.places && it.isNotEmpty() },
             notes = lines.mapNotNull { it.second?.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { choice.notes && it.isNotEmpty() },
         )
@@ -107,8 +122,12 @@ private fun facts(entries: List<Entry>, reminders: List<Reminder>): List<ReportF
         entries.filterIsInstance<Expense>().filter { entry -> entry.items.any { it.categoryId == category } }.maxWithOrNull(entryOrder)
             ?.let { ReportFigure(label, listOfNotNull(Dates.full(it.date), it.odometerKm?.let { km -> "${Numbers.km(km)} km" }).joinToString(", ")) }
     }
-    return done + reminders.sortedWith(compareBy(nullsLast()) { it.date }).take(MOST_REMINDERS).map { ReportFigure("Następny termin: ${it.name}", it.copy(time = null).whenText()) }
+    val next = reminders.mapNotNull { one -> publicReminders[one.name.trim().lowercase()]?.let { name -> ReportFigure("Termin: $name", one.copy(time = null).whenText()) to one.date } }
+    return done + next.sortedWith(compareBy(nullsLast()) { it.second }).map { it.first }
 }
+
+/** „lis 2025” */
+private fun monthOf(date: LocalDate) = "${Dates.monthShort(YearMonth.from(date))} ${date.year}"
 
 private fun costTable(entries: List<Entry>, categories: List<Category>, whole: Stats): CostTable? {
     if (whole.groups.isEmpty()) return null
@@ -131,12 +150,14 @@ private fun fuel(entries: List<Entry>, categories: List<Category>, until: LocalD
     val stats = Statistics.build(entries, categories, period, until)
     val fuel = stats.fuel ?: return null
     val average = stats.mlPer100Km ?: return null
+    // Benzyny i gazu nie ma co porównywać ze sobą
+    val single = entries.filterIsInstance<Refuel>().filter { it.date in period }.distinctBy { it.fuel }.size == 1
     val values = stats.consumption.map { it.value }
     return ReportFuel(
         period, stats.consumption.sortedBy { it.date }, average,
         listOfNotNull(
             ReportFigure("Tankowania", fuel.count.toString()), ReportFigure("Zatankowane", Numbers.zloty(fuel.volumeMl / 10), "l"),
-            ReportFigure("Najlepszy bak", Numbers.consumption(values.min()), "l/100 km").takeIf { values.size > 1 }, ReportFigure("Najgorszy bak", Numbers.consumption(values.max()), "l/100 km").takeIf { values.size > 1 },
+            ReportFigure("Najlepszy bak", Numbers.consumption(values.min()), "l/100 km").takeIf { single && values.size > 1 }, ReportFigure("Najgorszy bak", Numbers.consumption(values.max()), "l/100 km").takeIf { single && values.size > 1 },
         ),
     )
 }

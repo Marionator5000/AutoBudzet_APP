@@ -631,6 +631,44 @@ class StatsScreenTest : FormTest() {
         rule.onNodeWithContentDescription("Stan licznika: od 52 520 do", substring = true).performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun `dwie prace jednego dnia wybiera się po kolei, a czytnik ekranu ma każdą`() {
+        val model = model()
+        runBlocking {
+            repo.save(expense(3001, LocalDate.of(2026, 11, 20), 15000, BuiltInCategories.TYRE_CHANGE))
+            repo.save(expense(3002, LocalDate.of(2026, 11, 20), 22000, BuiltInCategories.INSPECTION))
+        }
+        model.await { it.odometer?.events?.size == 3 }
+        open(model)
+        tab("Przebieg")
+        val chart = rule.onNodeWithContentDescription("Stan licznika: od ", substring = true).performScrollTo()
+        // 20 listopada to prawie połowa drogi między 22 października a 21 grudnia
+        chart.performTouchInput { click(center) }
+        rule.onNodeWithText("Wymiana sezonowa, 150,00 zł").performScrollTo().assertIsDisplayed()
+        chart.performScrollTo().performTouchInput { click(center) }
+        rule.onNodeWithText("Badanie techniczne, 220,00 zł").performScrollTo().assertIsDisplayed()
+        val actions = chart.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("20 listopada 2026, Wymiana sezonowa", "20 listopada 2026, Badanie techniczne", "3 grudnia 2026, Olej i filtr"), actions.map { it.label })
+        rule.runOnIdle { actions[2].action() }
+        rule.onNodeWithText("Olej i filtr, 309,30 zł").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `duży wykres zostaje otwarty po przejściu do miesiąca bez kosztów`() {
+        val model = model()
+        twoYears()
+        runBlocking { entries().filter { it.date.year == 2026 && it.date.monthValue == 5 }.forEach { repo.delete(it.id) } }
+        model.showMonth(YearMonth.of(2026, 7))
+        model.await { it.label == "Lipiec 2026" && it.chart.months.any { month -> month.amountGr == 0L } && it.chart.months.size == 12 }
+        open(model)
+        tab("Koszty")
+        rule.onNodeWithContentDescription("Powiększ wykres: Na tle innych miesięcy, zł").performScrollTo().performClick()
+        model.showMonth(YearMonth.of(2026, 5))
+        model.await { it.label == "Maj 2026" && it.stats.totalGr == 0L }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Zamknij").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Brak wpisów w tym okresie.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("0,00 zł").assertIsDisplayed()
+    }
+
     @Test fun `każdy wykres otwiera się na całym ekranie i wraca`() {
         val model = model()
         twoYears()

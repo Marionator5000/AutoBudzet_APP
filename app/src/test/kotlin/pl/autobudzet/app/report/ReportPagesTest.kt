@@ -60,7 +60,7 @@ fun yearsOfEntries(years: Int = 3): List<Entry> {
 }
 
 val reportDay: LocalDate = LocalDate.of(2026, 12, 30)
-val nextTimes = listOf(Reminder(1, 1, "Badanie techniczne", LocalDate.of(2027, 10, 12), null, 12, null), Reminder(2, 1, "Olej i filtry", LocalDate.of(2027, 2, 12), 98_000, 12, 15_000))
+val nextTimes = listOf(Reminder(1, 1, "Badanie techniczne", LocalDate.of(2027, 10, 12), null, 12, null), Reminder(2, 1, "Olej i filtr", LocalDate.of(2027, 2, 12), 98_000, 12, 15_000))
 
 fun sampleReport(choice: ReportChoice = ReportChoice(), car: Car = soldCar, entries: List<Entry> = yearsOfEntries()): SaleReport = saleReport(car, entries, BuiltInCategories.all, nextTimes, choice, reportDay)
 
@@ -102,6 +102,13 @@ class ReportPagesTest {
         val pages = pages(report)
         assertEquals("lista prac zaczyna się tam, gdzie skończyło się podsumowanie, więc żadna kartka nie jest prawie pusta", 5, pages.count)
         repeat(pages.count) { assertMargins(pages.image(it, "raport-dlugi-${it + 1}"), "długi, strona ${it + 1}") }
+    }
+
+    @Test fun `bardzo długa notatka nie zajmuje całej kartki ani nie wchodzi na stopkę`() {
+        val huge = yearsOfEntries().map { entry -> if (entry is Expense) entry.copy(items = entry.items.map { it.copy(description = "Długi opis bez końca i spacji${"x".repeat(200)} ".repeat(60)) }) else entry }
+        val pages = pages(sampleReport(everything, entries = huge))
+        assertTrue("stron: ${pages.count}", pages.count in 5..12)
+        repeat(pages.count) { assertMargins(pages.image(it), "długa notatka, strona ${it + 1}") }
     }
 
     @Test fun `prawie puste auto daje jedną stronę`() {

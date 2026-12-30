@@ -282,18 +282,16 @@ private fun Biggest(state: StatsUiState, onOpen: (Long) -> Unit) {
 internal fun CostsTab(state: StatsUiState, model: StatsViewModel, onOpen: (Long) -> Unit) {
     val stats = state.stats
     var picked by rememberSaveable { mutableStateOf<Long?>(null) }
-    if (stats.groups.isEmpty()) {
-        Hero(Numbers.money(0), "zł")
-        PurchaseCheck(state, model)
-        return Nothing(state)
-    }
     PurchaseCheck(state, model)
-    Section("Podział kosztów", { Side(if (state.several) together(state) else state.label) }) {
+    if (stats.groups.isEmpty()) {
+        Hero(Numbers.money(0), "zł") { Nothing(state) }
+    } else Section("Podział kosztów", { Side(if (state.several) together(state) else state.label) }) {
         Ring(stats.groups, stats.totalGr, Modifier.align(Alignment.CenterHorizontally))
         Column { stats.groups.forEach { group -> ShareRow(group, stats.totalGr, stats.days, group.id == picked) { picked = if (group.id == picked) null else group.id } } }
         Note("Dotknij kategorii, żeby zobaczyć, co się na nią złożyło, i jej koszty w miesiącach.")
     }
-    CategoryMonths(state, model, stats.groups.find { it.id == picked } ?: stats.groups.first())
+    // W pustym miesiącu zostaje tło innych, bo po jego słupku właśnie tu się przeszło
+    (stats.groups + state.chart.groups).ifEmpty { null }?.let { groups -> CategoryMonths(state, model, groups.find { it.id == picked } ?: groups.first()) }
     stats.km?.takeIf { it >= 100 }?.let { PerDistance(stats, it) }
     Biggest(state, onOpen)
 }
@@ -532,7 +530,7 @@ private fun Odometer(state: StatsUiState, odometer: OdometerHistory, today: Loca
         val red = App.colors.accent
         LinePlot(
             listOf(PlotLine(red, points, emptyList(), fill = red.copy(alpha = 0.07f))), description, Period(first.date, last.date), lineScale(points.map { it.value }, 1), { Numbers.km(it.toInt()) },
-            picked = picked, onPick = if (events.isEmpty()) null else ({ touch(it.toString()) }), marks = events.map { PlotMark(CategoryLook.of(it.kind.mainId).ink, ChartPoint(it.date, it.km.toLong())) },
+            picked = picked, onPick = if (events.isEmpty()) null else ({ touch(it.toString()) }), marks = events.map { PlotMark(CategoryLook.of(it.kind.mainId).ink, ChartPoint(it.date, it.km.toLong()), "${Dates.long(it.date)}, ${it.title}") },
         )
     }
 }
