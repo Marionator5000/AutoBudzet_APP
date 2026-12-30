@@ -35,7 +35,7 @@ object VoiceReader {
     fun best(versions: List<String>, score: (String) -> Int): String = versions.maxBy(score)
 
     fun refuel(text: String, stations: List<String> = emptyList()): SpokenRefuel {
-        val full = FULL.findAll(text).lastOrNull()?.let { it.groups[1] == null }
+        val full = FULL.findAll(text).lastOrNull()?.let { it.groups[1] == null && it.groups[2] == null }
         val tokens = SpokenNumbers.read(text.replace(FULL, " "))
         return values(REFUEL.read(tokens)).copy(station = station(tokens, stations), full = full)
     }
@@ -49,8 +49,28 @@ object VoiceReader {
 
     /** [known] to nazwy pozycji, które już są w formularzu. */
     fun invoice(text: String, known: List<String> = emptyList()): SpokenInvoice {
-        val named = named(SpokenNumbers.read(text), invoice = true)
+        val named = named(mileageNamed(SpokenNumbers.read(text)), invoice = true)
         return InvoiceReader(known).read(SpokenNumbers.joined(SpokenNumbers.multiplied(named.rest))).copy(place = named.place)
+    }
+
+    /** W fakturze nazwą pozycji może być wszystko, więc „miałem 84320” musi najpierw stać się przebiegiem, a „przejechane 15000 km” obok przebiegu zniknąć. */
+    private fun mileageNamed(tokens: List<Spoken>): List<Spoken> {
+        val known = tokens.any { it is SpokenWord && SpokenKinds.isMileage(it.plain) }
+        val out = mutableListOf<Spoken>()
+        var i = 0
+        while (i < tokens.size) {
+            val token = tokens[i++]
+            val numbers = tokens.drop(i).takeWhile { it is SpokenNumber }.map { it as SpokenNumber }
+            val unit = (tokens.getOrNull(i + numbers.size) as? SpokenWord)?.plain.orEmpty()
+            val plain = (token as? SpokenWord)?.plain.orEmpty()
+            val far = numbers.isNotEmpty() && numbers.all { it.fraction.isEmpty() } && (numbers[0].whole >= 1000 || numbers.size == 2 && numbers[1].whole in 100..999) && !SpokenNumbers.isZloty(unit)
+            when {
+                known && plain.startsWith("przejech") && numbers.isNotEmpty() && SpokenNumbers.isKilometre(unit) -> i += numbers.size + 1
+                !known && far && (plain == "mialem" || plain == "mialam") -> out += SpokenWord("przebieg", "przebieg")
+                else -> out += token
+            }
+        }
+        return out
     }
 
     /** Ostatnia liczba o tym znaczeniu; ta bez żadnego słowa obok nie poprawia tej, przy której ono padło. */
@@ -146,15 +166,15 @@ object VoiceReader {
         return (tokens.getOrNull(at + 1) as? SpokenWord)?.let { isUnit(it.plain) } != true && tokens.indices.any { i -> i != at && tokens[i] is SpokenNumber && isMoney(tokens, i) }
     }
 
-    private val STREET = setOf("ul", "ulicy", "alei", "placu")
+    private val STREET = setOf("ul", "ulica", "ulicy", "aleja", "alei", "plac", "placu")
     private val BESIDE = setOf("przy", "kolo", "obok", "naprzeciwko")
     private val AFTER_PLACE = setOf("za", "i", "a", "oraz", "na", "mam", "bo", "ale", "z", "to", "zl", "wczoraj", "przedwczoraj", "dzisiaj", "dzis", "rano", "wieczorem", "parking", "myjnia") + SpokenDay.WEEKDAYS.keys
     private val NOT_PLACE = listOf("okazj", "tym", "kasie", "zaplac", "koszt", "wydal", "dalem", "dalam", "godzin", "moim", "mojej", "stanie", "opis", "wymian", "przeglad", "odbior", "tankow", "zakup", "kupn", "napraw", "zapas", "dojazd", "felg")
     private const val MAX_PLACE_WORDS = 4
 
-    /** Pierwsza grupa zaprzecza: „nie do pełna”, „nie był pełny bak”, „prawie do pełna”. „Nie, jednak do pełna” już nie. */
+    /** Obie grupy zaprzeczają: „nie do pełna”, „nie był pełny bak”, „prawie do pełna”, „bak nie był pełny”. „Nie, jednak do pełna” już nie. */
     private val FULL = Regex(
-        """(?<!\p{L})((?:nie|prawie)(?:\s+(?!(?:jednak|tylko|ale|poprawka)(?!\p{L}))\p{L}+){0,2}\s+|nie)?(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek|pe[łl]ny\s+(?:bak|zbiornik))""",
+        """(?<!\p{L})((?:nie|prawie)(?:\s+(?!(?:jednak|tylko|ale|poprawka)(?!\p{L}))\p{L}+){0,2}\s+|nie)?(?:do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek|pe[łl](?:ny|en)\s+(?:bak|zbiornik)|(?:bak|zbiornik)(?:\s+(?:był|jest|mam))?\s+(nie\s+(?:(?:był|jest)\s+)?|nie|prawie\s+)?pe[łl](?:ny|en)(?!\p{L}))""",
         RegexOption.IGNORE_CASE,
     )
 
