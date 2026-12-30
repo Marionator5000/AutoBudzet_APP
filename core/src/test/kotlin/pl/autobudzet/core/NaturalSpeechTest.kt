@@ -106,7 +106,7 @@ class NaturalSpeechTest {
     @Test fun `„miałem” to też przebieg, o ile nie padł drugi`() {
         val fuel = SpokenRefuel(84320, 6080, 40000)
         listOf(
-            "wczoraj zatankowałem 40 litrów po 6,08 miałem 84320", "miałam 84320 zatankowałam 40 litrów po 6,08", "zatankowałem 40 litrów po 6,08 jak miałem 84320", "ostatnio 84320 zatankowałem 40 litrów po 6,08",
+            "wczoraj zatankowałem 40 litrów po 6,08 miałem 84320", "miałam 84320 zatankowałam 40 litrów po 6,08", "zatankowałem 40 litrów po 6,08 jak miałem 84320", "ostatnio 84320 zatankowałem 40 litrów po 6,08", "miałem 84320 litrów 40 po 6,08",
             "przebieg 84320 zatankowałem 40 litrów po 6,08 zostało mi 200 zł", "przebieg 84320 zatankowałem 40 litrów po 6,08 zostały 2 litry", "wcześniej miałem 83700 a teraz 84320, 40 litrów po 6,08", "mam 84320 a miałem 83700, 40 litrów po 6,08",
         ).forEach { assertEquals(it, fuel, refuel(it)) }
     }
@@ -165,5 +165,42 @@ class NaturalSpeechTest {
         assertEquals(SpokenExpense(amountGr = 16000, place = "ul. Lipowej 12"), VoiceReader.expense("warsztat przy ulicy Lipowej 12 160 zł").copy(description = null, place = "ul. Lipowej 12"))
         assertEquals("jedyna liczba to kwota", SpokenExpense(amountGr = 2500, place = "ul. Długiej"), VoiceReader.expense("myjnia na ulicy Długiej 25"))
         assertEquals(SpokenExpense(amountGr = 120000, place = "ul. Długiej"), VoiceReader.expense("naprawa na ulicy Długiej 1 200 zł"))
+    }
+
+    @Test fun `litry i kwota nie zamieniają się miejscami, gdy między litrami a ceną coś stoi`() {
+        val fuel = SpokenRefuel(priceMilli = 6080, volumeMl = 40000)
+        listOf(
+            "zatankowałem 40 litrów na stacji 6,08", "zatankowałem 40 litrów wczoraj 6,08", "zatankowałem 40 litrów rano 6,08", "zatankowałem 40 litrów benzyny bezołowiowej 6,08",
+            "zatankowałem 40 litrów na Shellu 6,08", "zatankowałem 40 litrów w Krakowie 6,08", "zatankowałem 40 litrów diesla 6,08",
+        ).forEach { assertEquals(it, fuel, refuel(it).copy(station = null)) }
+        assertEquals(fuel.copy(station = "Orlen"), refuel("zatankowałem 40 litrów na Orlenie 6,08"))
+        assertEquals(fuel.copy(km = 8450, station = "Orlen"), refuel("przebieg mam 8450 zatankowałem 40 litrów na Orlenie 6,08"))
+        // Ceny nie da się być pewnym, ale 40 to na pewno litry
+        listOf("zatankowałem 40 litrów i jeszcze coś tam 8,50", "zatankowałem 40 litrów 6,1", "zatankowałem 40 litrów spalanie 7,20", "zatankowałem 40 litrów kawa 8,50").forEach { assertEquals(it, SpokenRefuel(volumeMl = 40000), refuel(it)) }
+        assertEquals("hasła w odwrotnej kolejności dalej działają", SpokenRefuel(84320, null, 40000, 24320), refuel("kwota 243,20 litrów 40 przebieg 84320"))
+    }
+
+    @Test fun `małe liczby po „mam” i „miałem” to nie przebieg`() {
+        listOf("miałem jeszcze 10 litrów zatankowałem 40 litrów po 6,08", "miałem 3 kreski zatankowałem 40 litrów po 6,08", "mam jeszcze 100 km zasięgu zatankowałem 40 litrów po 6,08").forEach {
+            assertEquals(it, null, refuel(it).km)
+            assertEquals(it, 40000L to 6080L, refuel(it).run { volumeMl to priceMilli })
+        }
+    }
+
+    @Test fun `niepełny bak powiedziany na różne sposoby`() {
+        listOf("nie pełen bak 40 litrów", "niepełen bak 40 litrów", "bak niepełny 40 litrów", "bak nie był pełny 40 litrów", "bak nie jest pełen 40 litrów", "zbiornik prawie pełny 40 litrów").forEach { assertEquals(it, false, refuel(it).full) }
+        listOf("pełen bak 40 litrów", "bak pełny 40 litrów", "bak był pełen 40 litrów").forEach { assertEquals(it, true, refuel(it).full) }
+        assertEquals(null, refuel("w baku miałem 5 litrów").full)
+    }
+
+    @Test fun `przebieg w fakturze opowiedzianej zwykłym zdaniem`() {
+        val invoice = VoiceReader.invoice("miałem 84320 olej 200 zł filtr 50 zł")
+        assertEquals(84320 to listOf(20000L, 5000L), invoice.km to invoice.items.map { it.amountGr })
+        assertEquals(84320 to listOf<Long?>(20000L), VoiceReader.invoice("przebieg 84320 przejechane 15000 km olej 200 zł").run { km to items.map { it.amountGr } })
+    }
+
+    @Test fun `numer domu także po „ulica” i „plac”`() {
+        assertEquals(SpokenExpense(amountGr = 2500, place = "ul. Długa 5"), VoiceReader.expense("myjnia ulica Długa 5 25 zł"))
+        assertEquals(SpokenExpense(amountGr = 1200, place = "Plac Wolności 3"), VoiceReader.expense("parking plac Wolności 3 12 zł"))
     }
 }

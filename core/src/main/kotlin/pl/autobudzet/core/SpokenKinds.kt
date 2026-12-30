@@ -3,7 +3,7 @@ package pl.autobudzet.core
 /** Co może znaczyć powiedziana liczba. */
 internal enum class Kind { KM, PRICE, VOLUME, AMOUNT, NONE }
 
-/** Liczba z jej znaczeniem. [named]: wynika ono ze słowa obok, a nie tylko z samej liczby. [afterLitres]: stoi zaraz za litrami, bez innych słów pomiędzy. */
+/** Liczba z jej znaczeniem. [named]: wynika ono ze słowa obok, a nie tylko z samej liczby. [afterLitres]: stoi za litrami, a pomiędzy jest najwyżej paliwo, dzień albo miejsce. */
 internal data class Meant(val number: SpokenNumber, val kind: Kind, val named: Boolean, val afterLitres: Boolean = false)
 
 /**
@@ -48,24 +48,34 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
         return paths.mapNotNull { path ->
             val part = divide(cues.last(), path.kinds.lastOrNull(), null, null)
             val support = path.support.withLast(part.left)
-            val meant = numbers.mapIndexed { i, number -> Meant(number, path.kinds[i], support[i] > 0, i > 0 && gaps[i].any(SpokenNumbers::isLitre) && gaps[i].all { SpokenNumbers.isLitre(it) || it in EDGES || FUELS.any(it::startsWith) }) }
+            val meant = numbers.mapIndexed { i, number -> Meant(number, path.kinds[i], support[i] > 0, i > 0 && onlyAroundFuel(gaps[i])) }
             sense(meant)?.let { meant to path.score + part.score + it }
         }.maxByOrNull { it.second }
     }
 
-    /** Co o słowach w danym miejscu mówią liczby: [twoMileages], gdy przebieg mogą znaczyć dwie, a [trip], gdy ta obok „przejechane” to trasa. */
-    private class Hint(val twoMileages: Boolean = false, val trip: Boolean = false)
+    /** „Litrów benzyny wczoraj na Orlenie”: słowa, po których może stać już tylko cena litra. „Litrów i jeszcze coś tam” już nie. */
+    private fun onlyAroundFuel(words: List<String>): Boolean {
+        val rest = words.dropWhile { !SpokenNumbers.isLitre(it) }.drop(1).ifEmpty { return words.any(SpokenNumbers::isLitre) }
+        val place = rest.indexOfFirst { it in PLACES }.let { if (it < 0) rest.size else it }
+        return rest.take(place).all { isAroundFuel(it) }
+    }
+
+    private fun isAroundFuel(word: String) = word in EDGES || word in DAYS || FUELS.any(word::startsWith)
+
+    /** Co o słowach w danym miejscu mówią liczby: [mileage], gdy następna może być przebiegiem, [twoMileages], gdy takich jest więcej, a [trip], gdy ta obok „przejechane” to trasa. */
+    private class Hint(val mileage: Boolean = false, val twoMileages: Boolean = false, val trip: Boolean = false)
 
     private fun hints(numbers: List<SpokenNumber>, gaps: List<List<String>>): List<Hint> {
         fun unit(i: Int) = gaps[i + 1].firstOrNull().orEmpty()
         fun otherUnit(i: Int) = SpokenNumbers.isZloty(unit(i)) || SpokenNumbers.isLitre(unit(i))
-        val mileages = numbers.indices.filter { i -> numbers[i].grouped().run { fraction.isEmpty() && whole >= 1000 } && !otherUnit(i) }.map { numbers[it].grouped().whole }
+        // Tysiąca litrów nikt nie tankuje, więc w „miałem 84320 litrów 40” litry należą już do następnej liczby
+        val mileages = numbers.indices.filter { i -> numbers[i].grouped().run { fraction.isEmpty() && whole >= 1000 } && !SpokenNumbers.isZloty(unit(i)) }.associateWith { numbers[it].grouped().whole }
         fun trip(i: Int): Boolean {
             val number = numbers.getOrNull(i)?.grouped() ?: return false
             if (number.fraction.isNotEmpty() || otherUnit(i)) return false
-            return if (number.whole < 1000) number.whole >= 100 || SpokenNumbers.isKilometre(unit(i)) else mileages.any { it > number.whole }
+            return if (number.whole < 1000) number.whole >= 100 || SpokenNumbers.isKilometre(unit(i)) else mileages.values.any { it > number.whole }
         }
-        return gaps.indices.map { Hint(mileages.size > 1, trip(it) || trip(it - 1)) }
+        return gaps.indices.map { Hint(it in mileages, mileages.size > 1, trip(it) || trip(it - 1)) }
     }
 
     private fun List<Double>.withLast(more: Double) = if (isEmpty()) this else dropLast(1) + (last() + more)
@@ -97,7 +107,7 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
                 word == "za" && next == "litr" || SpokenNumbers.isZloty(word) && next == "litr" -> { if (word != "za") out += MONEY; out += PER_LITRE; i++ }
                 SpokenNumbers.isZloty(word) -> out += MONEY
                 // Przy wydatku „5 litrów płynu” to ilość, a nie kwota
-                SpokenNumbers.isLitre(word) -> out += if (Kind.VOLUME !in kinds) QUANTITY else if (word == "litr") ONE_LITRE else LITRES
+                SpokenNumbers.isLitre(word) -> out += if (Kind.VOLUME !in kinds) QUANTITY else if (word == "litr") ONE_LITRE else if (words.drop(i).any { !isAroundFuel(it) && cues(listOf(it), false).isEmpty() }) LITRES_SAID else LITRES
                 SpokenNumbers.isKilometre(word) -> out += KILOMETRES
                 word == "przebiegu" -> out += OF_MILEAGE
                 isMileage(word) -> out += MILEAGE
@@ -112,10 +122,10 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
                 // „Mam przejechane 8450” to stan licznika, a „przejechałem 540” i „przejechane 540” to trasa
                 word.startsWith("przejechan") -> out += if (hint.trip) TRIP else DRIVEN
                 word.startsWith("przejech") || word.startsWith("zrobil") -> out += TRIP
-                word == "mam" || word == "ma" || word == "teraz" || word == "obecnie" || word == "aktualnie" -> out += NOW
+                word == "mam" || word == "ma" || word == "teraz" || word == "obecnie" || word == "aktualnie" -> if (hint.mileage) out += NOW
                 word.startsWith("poprzedni") -> out += BEFORE
                 // „Wczoraj miałem 8450” to przebieg z tamtego dnia, a „miałem 8200, teraz 8450” już nie
-                word == "ostatnio" || word == "wczesniej" || word == "mialem" || word == "mialam" -> out += if (hint.twoMileages) BEFORE else NOW
+                word == "ostatnio" || word == "wczesniej" || word == "mialem" || word == "mialam" -> out += if (hint.twoMileages || !hint.mileage) BEFORE else NOW
                 Kind.VOLUME in kinds && (word.startsWith("zosta") || word.startsWith("brak")) -> out += REMAINING
                 isDiscount(word) || Kind.VOLUME in kinds && EXTRAS.any(word::startsWith) -> out += OTHER
             }
@@ -129,7 +139,10 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
         private val MONEY = Cue(mapOf(Kind.AMOUNT to 0.2, Kind.PRICE to 0.1), mapOf(Kind.AMOUNT to 3.0, Kind.PRICE to 2.0), 4.0)
         private val PER_LITRE = Cue(mapOf(Kind.PRICE to 2.5), mapOf(Kind.PRICE to 4.0), 4.0)
         private val ONE_LITRE = Cue(mapOf(Kind.PRICE to 2.5), mapOf(Kind.PRICE to 1.5, Kind.VOLUME to 1.5), 4.0)
-        private val LITRES = Cue(mapOf(Kind.VOLUME to 2.0), mapOf(Kind.VOLUME to 3.0), 4.0)
+        private val LITRES = Cue(mapOf(Kind.VOLUME to 1.5), mapOf(Kind.VOLUME to 3.0), 4.0)
+
+        /** „40 litrów na Orlenie 6,08”: dalej jest już o czym innym, więc litry to liczba przed tym słowem. */
+        private val LITRES_SAID = Cue(emptyMap(), mapOf(Kind.VOLUME to 3.0), 4.0)
         private val KILOMETRES = Cue(mapOf(Kind.KM to 1.5), mapOf(Kind.KM to 3.0), 4.0)
         private val MILEAGE = Cue(mapOf(Kind.KM to 3.0), mapOf(Kind.KM to 1.0), 4.0)
         private val OF_MILEAGE = Cue(mapOf(Kind.KM to 1.5), mapOf(Kind.KM to 2.0), 4.0)
@@ -160,8 +173,10 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
 
         /** „Rabat 12 zł” i „kawa 12 zł” nie mają pola w formularzu tankowania. */
         private val OTHER = Cue(emptyMap(), emptyMap(), 4.0, unknown = 4.0, alone = 1.5)
-        private val EXTRAS = listOf("kaw", "hot", "myjni", "plyn", "napoj", "wode", "woda", "przekask", "papieros", "lody", "batonik", "zakup", "spal", "zuzy", "srednio", "parking", "autostrad")
-        private val FUELS = listOf("benzyn", "paliw", "diesl", "rop", "gaz")
+        private val EXTRAS = listOf("kaw", "hot", "myjni", "plyn", "napoj", "wode", "woda", "przekask", "papieros", "lody", "batonik", "zakup", "spal", "zuzy", "zasieg", "srednio", "parking", "autostrad")
+        private val FUELS = listOf("benzyn", "bezolow", "etylin", "paliw", "dies", "rop", "gaz", "lpg", "naped", "verva")
+        private val PLACES = setOf("na", "w", "we", "przy", "kolo", "obok", "stacja", "stacji")
+        private val DAYS = SpokenDay.WEEKDAYS.keys + setOf("wczoraj", "przedwczoraj", "dzisiaj", "dzis", "rano", "wieczorem", "poludniu")
 
         private val PIECES = Cue(emptyMap(), emptyMap(), 2.0, alone = 2.0, unknown = 1.0)
 
