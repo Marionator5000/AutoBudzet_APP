@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,7 +160,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
         return if (due.entries.isEmpty() && due.added == loan.added) emptyList() else changingCars(carId) { dao.addDueInstallments(carId, today) }
     }
 
-    suspend fun stations(): List<String> = dao.stations(carId())
+    /** Stacje auta, do którego należy wpis [entryId]; bez numeru: wybranego. */
+    suspend fun stations(entryId: Long? = null): List<String> = dao.stations(entryId?.let { entry(it) }?.carId ?: carId())
 
     /** Nowa podkategoria. Null, gdy nazwa jest pusta albo zajęta w tej samej kategorii. */
     suspend fun addCategory(name: String, parentId: Long): Category? {
@@ -204,7 +206,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
      */
     private suspend fun <T> changing(uids: Set<String>, change: suspend () -> T): T {
         mark(uids)
-        return change().also { mark(uids) }
+        // Po zapisie w bazie znacznik musi powstać, choćby ekran już zniknął
+        return change().also { withContext(NonCancellable) { mark(uids) } }
     }
 
     private suspend fun mark(uids: Set<String>) = withContext(Dispatchers.IO) { uids.forEach { settings.of(it).markChanged(now()) } }

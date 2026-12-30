@@ -27,12 +27,13 @@ import pl.autobudzet.core.FuelType
 @Config(application = OfflineApp::class)
 class DamagedDatabaseTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val settings = SettingsStore(context)
     private val file: File get() = context.getDatabasePath("autobudzet.db")
     private val kept get() = file.parentFile!!.listFiles().orEmpty().filter { it.name.startsWith("uszkodzona-") && it.name.endsWith(".db") }
 
     private fun fill() {
         val db = AppDatabase.open(context)
-        val repo = EntryRepository(db, SettingsStore(context))
+        val repo = EntryRepository(db, settings)
         runBlocking {
             repo.saveCar(Car(0, "Auto", FuelType.BENZYNA, 0, uid = "a"))
             repeat(30) { repo.save(Expense(0, 1, LocalDate.of(2026, 12, 1), null, listOf(ExpenseItem(BuiltInCategories.CAR_WASH, 100L + it, "x".repeat(200))))) }
@@ -45,18 +46,30 @@ class DamagedDatabaseTest {
         File(file.path + "-wal").delete()
     }
 
-    private fun cars(): Int = AppDatabase.open(context).let { db -> runBlocking { EntryRepository(db, SettingsStore(context)).cars.first().size }.also { db.close() } }
+    private fun cars(): Int = AppDatabase.open(context).let { db -> runBlocking { EntryRepository(db, settings).cars.first().size }.also { db.close() } }
 
     @Test fun `uszkodzony plik zostaje obok, a aplikacja zaczyna z pustą bazą`() {
         fill()
-        assertFalse(KeepDamaged.happened(context))
+        assertFalse(KeepDamaged.happened(context, settings))
         damage()
         val bytes = file.readBytes()
         assertEquals(0, cars())
-        assertTrue(KeepDamaged.happened(context))
+        assertTrue(KeepDamaged.happened(context, settings))
         assertArrayEquals("ten sam plik, bajt w bajt", bytes, kept.single().readBytes())
         assertEquals("następne otwarcie jest już zwykłe", 0, cars())
         assertEquals(1, kept.size)
+    }
+
+    @Test fun `gdy auto znowu jest, o dawnym uszkodzeniu już nie słychać, a o nowym tak`() {
+        fill(); damage()
+        assertEquals(0, cars())
+        KeepDamaged.settle(context, settings)
+        assertFalse(KeepDamaged.happened(context, settings))
+        assertEquals("plik zostaje", 1, kept.size)
+        Thread.sleep(3)
+        damage()
+        assertEquals(0, cars())
+        assertTrue(KeepDamaged.happened(context, settings))
     }
 
     @Test fun `odłożone są najwyżej trzy uszkodzone pliki`() {

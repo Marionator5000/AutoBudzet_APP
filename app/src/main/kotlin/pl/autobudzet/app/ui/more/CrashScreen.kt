@@ -35,6 +35,7 @@ import pl.autobudzet.app.crash.CrashLog
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.open
 import pl.autobudzet.core.Dates
 
 /** Wiadomość po wyłączeniu przez błąd; znika po obejrzeniu opisu albo ukryciu. */
@@ -74,4 +75,4 @@ fun Context.copyReport(text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Opis błędów AutoBudżetu", text))
 
 private fun Context.shareReport(text: String) =
-    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

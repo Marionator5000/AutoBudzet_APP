@@ -98,7 +98,7 @@ fun Expense.numbered(number: Int, count: Int): Expense? =
 
 /** Rata, przy której po nadpłacie zostanie tyle samo rat, ile było do końca. Null, gdy żadna nie została. */
 fun Loan.lowerAmountGr(entries: List<Entry>, after: EarlyRepayment): Long? =
-    forecast(entries)!!.installments.takeIf { it > 0 && after.leftGr > 0 }?.let { installmentGr(after.leftGr, after.rateNano, it) }
+    forecast(entries)!!.installments.takeIf { it > 0 && after.leftGr > 0 }?.let { installmentGr(after.leftGr, after.rateNano, it).coerceAtLeast(1) }
 
 /** Odsetki od ostatniej raty do dnia [date], licząc dni; bank może policzyć trochę inaczej. */
 fun Loan.accruedGr(entries: List<Entry>, date: LocalDate): Long {

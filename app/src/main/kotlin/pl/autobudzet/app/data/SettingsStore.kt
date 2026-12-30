@@ -41,6 +41,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(DAILY, null)?.let(LocalDate::parse)
         set(value) = write { putString(DAILY, value?.toString()) }
 
+    /** Nazwa odłożonego uszkodzonego pliku, po którym aplikacja ma już znowu auto. */
+    var settledDamage: String?
+        get() = prefs.getString(DAMAGE, null)
+        set(value) = write { putString(DAMAGE, value) }
+
     inner class CarSettings internal constructor(private val uid: String) {
         /** Kiedy powstała najstarsza zmiana, której nie ma w kopii. Null, gdy kopia jest aktualna. */
         val dirtySince: Instant? get() = instant(key(DIRTY))
@@ -92,5 +97,6 @@ class SettingsStore(context: Context) {
         const val CHANGE = "numer-zmiany"
         const val CONSENT = "dysk-wymaga-zgody"
         const val UPDATE = "ostatnie-sprawdzenie-wersji"
+        const val DAMAGE = "zalatwione-uszkodzenie"
     }
 }

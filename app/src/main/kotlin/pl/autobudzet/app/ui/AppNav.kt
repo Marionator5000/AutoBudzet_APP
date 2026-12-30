@@ -32,9 +32,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import pl.autobudzet.app.AutoBudzetApp
 import pl.autobudzet.app.daily.Notifications
@@ -180,6 +182,10 @@ fun AppNav(app: AutoBudzetApp) {
         }
     }
     LaunchedEffect(app) { app.crashes.refresh() }
+    LaunchedEffect(app) {
+        app.repository.car.first { it != null }
+        withContext(Dispatchers.IO) { KeepDamaged.settle(app, app.settings) }
+    }
     // Cofnięcie usunięcia nie może trafić do historii innego auta
     val pickCar = { id: Long -> app.trash.clear(); app.repository.select(id) }
     LaunchedEffect(nav) {
@@ -390,7 +396,7 @@ fun AppNav(app: AutoBudzetApp) {
             ScheduleScreen(state) { nav.popBackStack() }
         }
         composable<StartRoute> {
-            StartScreen(damaged = remember { KeepDamaged.happened(app) }, onNew = { nav.navigate(CarRoute(0)) }, onRestore = { nav.navigate(RestoreRoute) })
+            StartScreen(damaged = remember { KeepDamaged.happened(app, app.settings) }, onNew = { nav.navigate(CarRoute(0)) }, onRestore = { nav.navigate(RestoreRoute) })
         }
         composable<RestoreRoute> {
             RestoreScreen(viewModel { RestoreViewModel(app.backups, app.repository, app.settings) }, app::driveToken, onBack = { nav.popBackStack() }) { nav.startOver() }
@@ -426,7 +432,8 @@ private fun NavController.openTab(tab: AppTab) {
     navigate(route) {
         popUpTo<HistoryRoute> { saveState = !forgotten }
         launchSingleTop = true
-        restoreState = true
+        // Historia nigdy nie schodzi ze stosu, więc pod jej nazwą mógłby czekać tylko cudzy ekran
+        restoreState = tab != AppTab.HISTORY
     }
 }
 

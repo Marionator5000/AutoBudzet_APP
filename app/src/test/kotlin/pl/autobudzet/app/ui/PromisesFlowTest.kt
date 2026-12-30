@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
@@ -204,6 +205,24 @@ class PromisesFlowTest : FlowTest() {
         tap("Historia"); waitFor("123,00")
     }
 
+    /** Zapamiętany ekran nie może wrócić w miejsce historii, do której wchodzi się z dolnego paska. */
+    @Test fun `z podsumowania i z podglądu „Historia” zawsze wraca do historii`() {
+        setUpCar()
+        save(1, 12300, BuiltInCategories.CAR_WASH)
+        fun history() { tap("Historia"); waitFor("Wpisy nie mają jeszcze kopii") }
+        for (tab in listOf("Więcej" to "Dane auta", "Terminy" to "Dodaj termin", "Statystyki" to "Zakres")) {
+            waitFor("123,00 zł"); tap("123,00 zł"); waitFor("Ogółem")
+            tap(tab.first); waitFor(tab.second)
+            history()
+            tap(tab.first); waitFor(tab.second)
+            history()
+        }
+        tap("Myjnia"); waitForIcon("Popraw")
+        app.openFromNotification.value = Notifications.REMINDERS
+        waitFor("Dodaj termin")
+        history()
+    }
+
     @Test fun `poprawiając wpis drugiego auta, widać jego bak i przebieg, a nie wybranego`() {
         setUpCar(); secondCar()
         runBlocking {
@@ -220,6 +239,10 @@ class PromisesFlowTest : FlowTest() {
         waitFor("80%")
         icon("Popraw").performClick(); waitForIcon("Data")
         waitFor("80%")
+        // Podpowiedzi stacji też są z tego auta
+        rule.onNodeWithContentDescription("Stacja").performTextClearance()
+        waitFor("Moja stacja")
+        rule.onAllNodesWithText("Moja stacja").onFirst().performScrollTo().performClick()
         rule.onNodeWithContentDescription("Przebieg, km").performTextClearance()
         type("Przebieg, km", "80600")
         rule.waitForIdle()

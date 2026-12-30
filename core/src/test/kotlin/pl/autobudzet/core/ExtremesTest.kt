@@ -36,6 +36,19 @@ class ExtremesTest {
         }
     }
 
+    /** Tak zapisywały się raty po nadpłacie, która zostawiła kilka groszy kredytu. */
+    @Test fun `kopia z ratą zero złotych dalej się wczytuje`() {
+        val read = assertIs<ReadResult.Ok>(backup { it.replace("\"amountGr\": ${loan.amountGr}", "\"amountGr\": 0") })
+        assertEquals(loan.copy(amountGr = 0), read.content.loan)
+    }
+
+    @Test fun `obniżona rata nigdy nie wynosi zero`() {
+        val big = loan.copy(count = 60, amountGr = 20000, added = 0, firstMonth = YearMonth.of(2027, 1))
+        val shorter = big.overpay(999_990, day, emptyList(), day)
+        assertEquals(10, shorter.leftGr)
+        assertEquals(1, big.lowerAmountGr(emptyList(), shorter))
+    }
+
     @Test fun `ucięty, pusty i cudzy plik to uszkodzona kopia, a nie awaria`() {
         val bytes = BackupFormat.write(car, BuiltInCategories.all, listOf(Expense(1, 1, day, null, listOf(ExpenseItem(BuiltInCategories.CAR_WASH, 100)))), 35, Instant.EPOCH)
         for (size in 0..bytes.size - 3 step 97) assertEquals(ReadResult.Damaged, BackupFormat.read(bytes.copyOf(size)), "bajtów: $size")

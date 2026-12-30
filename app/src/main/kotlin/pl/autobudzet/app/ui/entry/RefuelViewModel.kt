@@ -107,7 +107,7 @@ class RefuelViewModel(
     private var car: Car? = null
 
     val state: StateFlow<RefuelUiState> = combine(
-        form, repository.currentFor(entryId), flow { emit(repository.stations()) }, saving,
+        form, repository.currentFor(entryId), flow { emit(repository.stations(entryId)) }, saving,
     ) { form, current, stations, saving ->
         val car = current?.car
         val entries = current?.entries.orEmpty()

@@ -12,8 +12,15 @@ internal object KeepDamaged : SupportSQLiteOpenHelper.Factory {
     private const val PREFIX = "uszkodzona-"
     private const val KEPT = 3
 
-    /** Czy obok bazy leży odłożony uszkodzony plik. */
-    fun happened(context: Context): Boolean = damaged(context.getDatabasePath("x").parentFile).isNotEmpty()
+    /** Czy od ostatniego uszkodzenia bazy nie ma jeszcze żadnego auta. */
+    fun happened(context: Context, settings: SettingsStore): Boolean = newest(context)?.let { it != settings.settledDamage } == true
+
+    /** Auto znowu jest, więc o uszkodzeniu nie trzeba już mówić; plik zostaje. */
+    fun settle(context: Context, settings: SettingsStore) {
+        newest(context)?.let { if (it != settings.settledDamage) settings.settledDamage = it }
+    }
+
+    private fun newest(context: Context): String? = damaged(context.getDatabasePath("x").parentFile).lastOrNull()?.name
 
     private fun damaged(folder: File?) = folder?.listFiles { file -> file.name.startsWith(PREFIX) && file.name.endsWith(".db") }.orEmpty().sortedBy { it.name }
 
