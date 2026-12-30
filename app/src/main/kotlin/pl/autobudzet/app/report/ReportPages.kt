@@ -94,6 +94,11 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         if (y + height > BOTTOM) newPage()
     }
 
+    /** Duża część zaczyna się od nowej kartki, chyba że na tej jest jeszcze więcej niż połowa miejsca. */
+    private fun section() {
+        if (y > TOP + (BOTTOM - TOP) * 0.45f) newPage()
+    }
+
     private fun draw(step: (Canvas) -> Unit) {
         pages.last() += step
     }
@@ -154,13 +159,16 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
 
     private fun first() {
         val at = y
-        val name = wrap(report.title, text(36, weight = 500), RIGHT - LEFT - 170).take(2)
+        // Bardzo długa nazwa jest mniejsza, żeby nie zabrała połowy kartki
+        val size = if (wrap(report.title, text(36, weight = 500), RIGHT - LEFT).size <= 2) 36 else 22
+        val step = if (size == 36) 40 else 28
+        val name = wrap(report.title, text(size, weight = 500), RIGHT - LEFT)
         draw { canvas ->
             canvas.drawText("Historia auta", LEFT, at + 15, text(15, ACCENT, 600))
-            name.forEachIndexed { i, row -> canvas.drawText(row, LEFT, at + 57 + i * 40, text(36, weight = 500)) }
+            name.forEachIndexed { i, row -> canvas.drawText(row, LEFT, at + 57 + i * step, text(size, weight = 500)) }
             canvas.drawText(Dates.long(report.made), RIGHT, at + 15, text(15, GREY, align = Paint.Align.RIGHT))
         }
-        y += 57 + (name.size - 1) * 40
+        y += 57 + (name.size - 1) * step
         val details = wrap((listOf(report.subtitle) + report.ids).joinToString("  ·  "), text(15), RIGHT - LEFT)
         details.forEach { row ->
             y += 24
@@ -229,7 +237,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         y = chart.bottom + 8
         if (odometer.events.isNotEmpty()) {
             val at = y + 13
-            val where = if (report.works.isEmpty()) "" else " Pełna lista jest na następnej stronie."
+            val where = if (report.works.isEmpty()) "" else " Pełna lista jest dalej w raporcie."
             draw { it.drawText("Każda kropka to praca przy aucie.$where", LEFT, at, text(13, GREY)) }
             y += 20
         }
@@ -286,7 +294,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
     }
 
     private fun works() {
-        newPage()
+        section()
         heading("Co i kiedy było robione", plural(report.works.size, "wpis", "wpisy", "wpisów"))
         legend(report.works.map { it.kind }.distinct().sorted())
         worksHeader()
@@ -330,7 +338,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         val cost = work.amountGr?.let { "${Numbers.money(it)} zł" }
         val width = RIGHT - KM_END - 19 - if (cost == null) 0f else text(15).measureText(cost) + 16
         val names = wrap(work.names.mapIndexed { i, name -> if (i == 0) name else name.replaceFirstChar { if (name.getOrNull(1)?.isLowerCase() == true) it.lowercase() else it.toString() } }.joinToString(), text(15, weight = 500), width)
-        val more = listOfNotNull(work.place, work.notes).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { wrap(it, text(13), width) }.orEmpty()
+        val more = listOfNotNull(work.place, work.notes).flatMap { wrap(it, text(13), width) }
         val height = 16f + names.size * 20 + more.size * 17
         if (y + height > BOTTOM) nextWorks()
         val at = y
@@ -347,7 +355,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
     }
 
     private fun costs(table: CostTable, months: List<MonthCost>) {
-        newPage()
+        section()
         heading("Koszty użytkowania", "bez ceny zakupu")
         // Od prawej: na kilometr, razem i lata
         val columns = table.years + "Razem" + "Na kilometr"
@@ -358,7 +366,7 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
             val height = 16f + name.size * 20
             room(height)
             val at = y
-            val values = row.byYearGr.map { "${Numbers.zloty(it)} zł" } + "${Numbers.zloty(row.totalGr)} zł" + (row.perKmGr?.let { "${Numbers.money(it)} zł" } ?: "–")
+            val values = row.byYearGr.map { "${Numbers.zloty(it)} zł" } + "${Numbers.zloty(row.totalGr)} zł" + perKm(row)
             draw { canvas ->
                 if (!bold) canvas.drawCircle(LEFT + 5, at + 18, 5f, fill(CategoryLook.of(row.mainId).ink.toArgb()))
                 name.forEachIndexed { i, line -> canvas.drawText(line, if (bold) LEFT else LEFT + 19, at + 23 + i * 20, text(15, weight = if (bold) 600 else 500)) }
@@ -380,6 +388,12 @@ class ReportPages(private val report: SaleReport, private val inter: Typeface?) 
         row(table.total, bold = true)
         y += 28
         if (months.size > 1) monthBars(months)
+    }
+
+    private fun perKm(row: CostRow) = when (val gr = row.perKmGr) {
+        null -> "–"
+        0L -> if (row.totalGr > 0) "< 0,01 zł" else "0,00 zł"
+        else -> "${Numbers.money(gr)} zł"
     }
 
     private fun monthBars(months: List<MonthCost>) {

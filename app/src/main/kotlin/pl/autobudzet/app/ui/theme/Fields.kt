@@ -19,7 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -39,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -210,6 +214,31 @@ fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modif
             if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         }
         CheckMark(checked, 26.dp)
+    }
+}
+
+/** Przełącznik z objaśnieniem. Wyłączony ([enabled]) mówi w [detail], dlaczego nie ma czego włączyć. */
+@Composable
+fun SwitchRow(label: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().toggleable(checked, enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(vertical = 8.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(label, color = if (enabled) App.colors.ink else App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                Text(detail, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
+            }
+            val off = App.colors.line
+            Switch(
+                checked, onCheckedChange = null, enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White, checkedTrackColor = App.colors.accent, uncheckedThumbColor = chartQuiet, uncheckedTrackColor = App.colors.background, uncheckedBorderColor = chartQuiet,
+                    disabledUncheckedThumbColor = off, disabledUncheckedTrackColor = App.colors.background, disabledUncheckedBorderColor = off,
+                ),
+            )
+        }
+        HorizontalDivider(color = App.colors.line)
     }
 }
 

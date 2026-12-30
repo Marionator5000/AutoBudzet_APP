@@ -63,6 +63,7 @@ fun MoreScreen(
     onCrashes: () -> Unit,
     export: ExportViewModel,
     onImport: () -> Unit,
+    onReport: () -> Unit,
 ) {
     val update by updates.state.collectAsStateWithLifecycle()
     val exported by export.message.collectAsStateWithLifecycle()
@@ -75,6 +76,7 @@ fun MoreScreen(
             MoreRow(AppIcons.Car, BuiltInCategories.SERVICE, "Dane auta", "Nazwa, paliwo, przebieg początkowy", onCarData)
             MoreRow(AppIcons.Plus, BuiltInCategories.FUEL, "Dodaj auto", "Następne auto obok obecnego", onAddCar)
             MoreRow(AppIcons.Wallet, BuiltInCategories.PURCHASE, "Zakup auta i raty", loanText(purchase), onPurchase)
+            MoreRow(AppIcons.Page, BuiltInCategories.ACCESSORIES, "Raport do sprzedaży", "PDF dla kupującego: historia i koszty", onReport)
             MoreRow(AppIcons.Tag, BuiltInCategories.ROADS, "Kategorie", "Podkategorie i własne nazwy", onCategories)
             MoreRow(AppIcons.File, BuiltInCategories.INSURANCE, "Plik CSV", exported ?: "Zapisz albo wczytaj wpisy", { csvOpen = !csvOpen }, open = csvOpen)
             if (csvOpen) {

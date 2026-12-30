@@ -113,10 +113,11 @@ private fun Shade(onClose: () -> Unit) {
     )
 }
 
+/** Auto, o którym jest ekran. Z [onClick] otwiera listę aut. */
 @Composable
-private fun CarBar(car: CarLine?, open: Boolean, onClick: () -> Unit) {
+internal fun CarBar(car: CarLine?, open: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().background(App.colors.surface).clickable(onClickLabel = if (open) "Zamknij listę aut" else "Zmień auto", onClick = onClick)
+        Modifier.fillMaxWidth().background(App.colors.surface).then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = if (open) "Zamknij listę aut" else "Zmień auto", onClick = onClick))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 38.dp).padding(horizontal = MARGIN),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -127,7 +128,7 @@ private fun CarBar(car: CarLine?, open: Boolean, onClick: () -> Unit) {
                 car?.name.orEmpty(), Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Icon(AppIcons.Forward, contentDescription = null, Modifier.size(15.dp).rotate(if (open) -90f else 90f), App.colors.secondary)
+            if (onClick != null) Icon(AppIcons.Forward, contentDescription = null, Modifier.size(15.dp).rotate(if (open) -90f else 90f), App.colors.secondary)
         }
         if (car != null) Text(if (car.former) "dawne auto" else "${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 15.sp, maxLines = 1)
     }

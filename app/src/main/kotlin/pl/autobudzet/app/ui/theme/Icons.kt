@@ -41,6 +41,7 @@ object AppIcons {
     val Car = icon("M4 17v-4.5l2-5.5h12l2 5.5V17zM4 17v2M20 17v2M7.5 13.5v.1M16.5 13.5v.1M5 11.5h14")
     val Cloud = icon("M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.5 1.5A3.3 3.3 0 0 1 17 18z")
     val File = icon("M7 3.5h7l4 4V20.500H7zM14 3.500v4h4")
+    val Page = icon("M7 3.5h7l4 4V20.500H7zM14 3.500v4h4M10 12h5M10 15.500h5")
     val Up = icon("M12 19V6M6 11.5L12 5.5l6 6")
     val Rows = icon("M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1", 2.2f)
     val Chart = icon("M4 20h16M6.5 16v-5M12 16V6M17.5 16v-8", 2.2f)

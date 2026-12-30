@@ -42,6 +42,7 @@ import pl.autobudzet.app.AutoBudzetApp
 import pl.autobudzet.app.daily.Notifications
 import pl.autobudzet.app.data.KeepDamaged
 import pl.autobudzet.app.data.quietly
+import pl.autobudzet.app.report.ReportFiles
 import pl.autobudzet.app.ui.car.NewCarScreen
 import pl.autobudzet.app.ui.car.NewCarViewModel
 import pl.autobudzet.app.ui.entry.CategoryPicker
@@ -91,6 +92,8 @@ import pl.autobudzet.app.ui.reminders.ReminderScreen
 import pl.autobudzet.app.ui.reminders.ReminderViewModel
 import pl.autobudzet.app.ui.reminders.RemindersScreen
 import pl.autobudzet.app.ui.reminders.RemindersViewModel
+import pl.autobudzet.app.ui.report.ReportScreen
+import pl.autobudzet.app.ui.report.ReportViewModel
 import pl.autobudzet.app.ui.start.StartScreen
 import pl.autobudzet.app.ui.stats.StatsScreen
 import pl.autobudzet.app.ui.stats.StatsStart
@@ -126,6 +129,9 @@ import pl.autobudzet.core.Refuel
 @Serializable internal object ImportRoute
 
 @Serializable internal object ReviewRoute
+
+/** Raport o aucie dla kupującego. */
+@Serializable internal object ReportRoute
 
 /** Dlaczego aplikacja się wyłączała. */
 @Serializable internal object CrashRoute
@@ -330,6 +336,7 @@ fun AppNav(app: AutoBudzetApp) {
                 onPurchase = { nav.navigate(PurchaseRoute) { launchSingleTop = true } },
                 onCategories = { nav.navigate(CategoriesRoute) }, onCrashes = { nav.navigate(CrashRoute) { launchSingleTop = true } },
                 export = viewModel { ExportViewModel(app.repository, app.contentResolver::writeCsv) }, onImport = { nav.navigate(ImportRoute) },
+                onReport = { nav.navigate(ReportRoute) { launchSingleTop = true } },
             )
         }
         composable<CarRoute> { entry ->
@@ -407,6 +414,9 @@ fun AppNav(app: AutoBudzetApp) {
         }
         composable<ImportRoute> {
             ImportScreen(viewModel { ImportViewModel(app.repository, app.backups::keepOnPhone, { app.settings.of(it).reviewCategories = true }) }, onBack = { nav.popBackStack() }) { nav.startOver() }
+        }
+        composable<ReportRoute> {
+            ReportScreen(cars.current, viewModel { ReportViewModel(createSavedStateHandle(), app.repository, ReportFiles(app)::write) }) { nav.popBackStack() }
         }
         composable<CrashRoute> { CrashScreen(app.crashes) { nav.popBackStack() } }
     }

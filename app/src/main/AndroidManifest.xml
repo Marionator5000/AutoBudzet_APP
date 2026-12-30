@@ -58,6 +58,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Raport PDF: inna aplikacja dostaje do odczytu tylko ten plik, który właściciel jej poda -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.pliki"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Odczyt tekstu z aparatu chciałby wysyłać do Google statystyki działania; bez tego wpisu nie ma dokąd -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" android:exported="false">
             <meta-data android:name="backend:com.google.android.datatransport.cct.CctBackendFactory" tools:node="remove" />

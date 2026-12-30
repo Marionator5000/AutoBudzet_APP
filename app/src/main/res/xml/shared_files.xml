@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jedyny folder, z którego coś może wyjść z aplikacji: gotowe raporty PDF -->
+<paths>
+    <cache-path name="raport" path="raport/" />
+</paths>
