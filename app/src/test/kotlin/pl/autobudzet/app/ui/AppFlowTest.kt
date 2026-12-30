@@ -47,6 +47,8 @@ class AppFlowTest : FlowTest() {
         waitFor("Usunąć ten wpis?")
         tap("Usuń")
         waitFor("240,00 zł")
+        // Pasek pokazuje się chwilę po tym, jak wpis zniknie z listy
+        waitFor("Wpis usunięty")
         rule.onNodeWithText("Wpis usunięty").assertIsDisplayed()
         tap("Cofnij")
         waitFor("450,00 zł")
