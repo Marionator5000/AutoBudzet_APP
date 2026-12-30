@@ -2,6 +2,14 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.040
+
+- Raport PDF do sprzedaży auta: „Więcej” → „Raport do sprzedaży”. Pokazuje, co i kiedy było robione, przebieg w czasie, koszty i spalanie. Wybierasz, co ma w nim być, a potem oglądasz plik albo go wysyłasz. Zakup, kredyt i raty do niego nie trafiają, a rejestracja, VIN, warsztaty i notatki tylko po włączeniu.
+- „Koszty” pokazują podział na kole i ile każda kategoria kosztuje na dzień.
+- W „Paliwie” są wydatki w miesiącach z prognozą na następny, ostatni bak na tle roku i liczba tankowań do pełna.
+- „Przebieg” pokazuje stan licznika od początku. Dotknij kropki, żeby zobaczyć, co wtedy zrobiono przy aucie.
+- Każdy wykres można otworzyć na całym ekranie, poziomo.
+
 ## 0.039
 
 - Poprawka odczytu przebiegu: aplikacja źle liczyła, w którym miejscu ekranu jest liczba, więc pomijała ją i pokazywała „Szukam przebiegu…”.
