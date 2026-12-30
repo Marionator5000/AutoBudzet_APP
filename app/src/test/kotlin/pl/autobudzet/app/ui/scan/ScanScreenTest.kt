@@ -317,6 +317,22 @@ class ScanScreenTest {
         rule.onNodeWithText("Zdjęcie się nie udało. Spróbuj jeszcze raz.").assertIsDisplayed()
     }
 
+    @Test fun `szybkie drugie dotknięcie „Zrób nowe” nie pomija licznika`() {
+        open()
+        shoot(dashboard(odometer))
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Zrób nowe").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Pomiń").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Szukam przebiegu…").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Pomiń").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithText("Krok 2 z 2. Pokaż cały paragon.").assertIsDisplayed()
+    }
+
     @Test fun `przybliżenie wybiera się przyciskiem, a za duże dla telefonu się nie pokazuje`() {
         open()
         rule.onNodeWithContentDescription("Przybliżenie 4 razy").assertIsSelected()

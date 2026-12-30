@@ -97,6 +97,8 @@ class OdometerReaderTest {
         assertEquals("pasuje tylko jeden odczyt", 84320, place("64320 km", "64320 km", "84320 km").best!!.km)
         assertEquals("większość", 84320, place("84320 km", "84820 km", "84320 km").best!!.km)
         assertEquals(1, place("84320 km", "84820 km").numbers.size)
+        assertEquals("spór o jedną cyfrę rozstrzyga właściciel", null, place("84320 km", "84820 km").best)
+        assertEquals("ucięta na brzegu to ta sama liczba", 184320, place("84320 km", "184320 km", last = null).best!!.km)
         assertEquals("bez ostatniego przebiegu", 84320, place("84320 km", "84320 km", "64320 km", last = null).best!!.km)
     }
 
@@ -109,5 +111,12 @@ class OdometerReaderTest {
         val trip = OdometerReader(null).photo(listOf(listOf(printed("trip 9140 6 km", 0, 500), printed("91406 km", 0, 600), printed("9140 km", 600, 500))))
         assertEquals("licznik dzienny ze zgubioną kropką", 9140, trip.best!!.km)
         assertEquals("nic nie widać", PhotoReading(null, emptyList()), OdometerReader(84000).photo(listOf(emptyList(), listOf(printed("km/h", 0, 0)))))
+    }
+
+    @Test
+    fun `zdjęcie - skala prędkościomierza i długie ciągi cyfr nie są jedną liczbą`() {
+        fun seen(text: String) = OdometerReader(84000).photo(listOf(listOf(printed(text, 0, 100), printed("84320 km", 0, 500))))
+        for (text in listOf("100 120 140 160", "80 100 120 140", "48 600 700 800", "12345678901234", "0.000.000.000")) assertEquals(text, 84320, seen(text).best!!.km)
+        assertEquals("zasięg w tym samym wierszu", listOf(84320, 512), OdometerReader(84000).photo(listOf(listOf(printed("84 320 512", 0, 500)))).run { kms().also { assertEquals(84320, best!!.km) } })
     }
 }

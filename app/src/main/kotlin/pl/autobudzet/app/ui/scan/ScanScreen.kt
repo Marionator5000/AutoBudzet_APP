@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +51,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,6 +67,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
@@ -96,15 +102,23 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
     KeepOrientation()
     // Aparat gaśnie w tle razem z lampą
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { torch = false }
+    // Drugie szybkie dotknięcie „Zrób nowe” trafiłoby w „Pomiń” w tym samym miejscu
+    var returned by remember { mutableStateOf(false) }
+    LaunchedEffect(returned) {
+        delay(DOUBLE_TAP_MS)
+        returned = false
+    }
+    val wide = LocalWindowInfo.current.containerSize.run { width > height }
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
-        Header(scan, torch, leave) { torch = !torch }
+        // Poziomo klawiatura zostawia miejsce tylko na pole i przyciski
+        if (!wide || !typing) Header(scan, torch, leave) { torch = !torch }
         val picture = @Composable { modifier: Modifier ->
             Box(modifier.clip(AppShape).background(App.colors.ink), Alignment.Center) {
                 if (photo != null) PhotoView(photo, scan.numbers, scan.chosen, lens.aim, scan::pick, Modifier.fillMaxSize())
                 else if (allowed.granted) View(scan, camera, torch, lens) else NoCamera(allowed)
             }
         }
-        val wide = LocalWindowInfo.current.containerSize.run { width > height }
         // W telefonie trzymanym poziomo wynik stoi obok obrazu, bo pod nim zabrakłoby miejsca na jedno i drugie
         if (wide) {
             Row(Modifier.weight(1f).padding(horizontal = MARGIN), Arrangement.spacedBy(12.dp)) {
@@ -118,9 +132,9 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
             // Bez zgody nie ma czego odczytać
             if (allowed.granted && !wide) Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (photo != null) PillButton("Zrób nowe", scan::retake, Modifier.weight(1.3f), primary = false, minHeight = 62.dp)
-                else if (scan.choices.isEmpty()) PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 62.dp)
-                else PillButton("Anuluj", onBack, Modifier.weight(1f), primary = false, minHeight = 62.dp)
+                if (photo != null) PillButton("Zrób nowe", { returned = true; scan.retake() }, Modifier.weight(1.3f), primary = false, minHeight = 62.dp)
+                else if (scan.choices.isEmpty()) PillButton("Pomiń", { if (!returned) scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 62.dp)
+                else PillButton("Anuluj", { if (!returned) onBack() }, Modifier.weight(1f), primary = false, minHeight = 62.dp)
                 PillButton("Zatwierdź", scan::confirm, Modifier.weight(2f), enabled = scan.found, minHeight = 62.dp)
             }
         }
@@ -217,7 +231,7 @@ private fun BoxScope.Controls(scan: Scan, lens: Lens, low: Boolean) {
         ) { Box(Modifier.size(56.dp).background(Color.White.copy(alpha = if (busy) 0.35f else 1f), CircleShape)) }
     }
     val message = if (busy) "Czytam zdjęcie…" else if (failed) "Zdjęcie się nie udało. Spróbuj jeszcze raz." else null
-    if (message != null) Text(message, Modifier.align(Alignment.TopCenter).padding(12.dp).background(App.colors.ink.copy(alpha = 0.8f), AppShape).padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
+    if (message != null) Text(message, Modifier.align(Alignment.TopCenter).semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp).background(App.colors.ink.copy(alpha = 0.8f), AppShape).padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
     if (low) {
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { zooms(); shutter() }
     } else {
@@ -225,6 +239,7 @@ private fun BoxScope.Controls(scan: Scan, lens: Lens, low: Boolean) {
     }
 }
 
+private const val DOUBLE_TAP_MS = 500L
 private val ZOOMS = listOf(1f, 2f, 4f, 8f)
 
 /** Kierownica nie pozwala podejść bliżej, a cyfry przebiegu bywają kilka razy mniejsze niż reszta wskaźników. */

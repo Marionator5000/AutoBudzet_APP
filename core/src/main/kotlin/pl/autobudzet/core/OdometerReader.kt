@@ -29,7 +29,7 @@ class OdometerReader(private val last: Int?) {
 
     /**
      * Zdjęcie, czytane kilka razy w różnym powiększeniu ([passes], zawsze w pikselach całego zdjęcia). Ta sama liczba w tym samym miejscu liczy się raz,
-     * a gdy odczyty się różnią, wygrywa pasująca do ostatniego przebiegu, a potem częstsza.
+     * a gdy odczyty się różnią, wygrywa pasująca do ostatniego przebiegu, a potem częstsza. Gdy dwie są tak samo dobre, przebieg wskazuje właściciel.
      */
     fun photo(passes: List<List<ScannedLine>>): PhotoReading {
         val seen = passes.flatten().flatMap(::seen)
@@ -37,13 +37,17 @@ class OdometerReader(private val last: Int?) {
         fun fits(one: Seen) = !one.trip && one.whole && !lostPoint(one.number.km) && if (last == null) one.number.km >= SMALLEST else one.number.km in last..last + LONGEST_TRIP
         val places = mutableListOf<MutableList<Seen>>()
         seen.sortedByDescending { it.number.width }.forEach { one -> places.find { it[0].number.overlaps(one.number) }?.add(one) ?: places.add(mutableListOf(one)) }
+        val doubtful = mutableSetOf<Seen>()
         val chosen = places.map { place ->
             val votes = place.groupingBy { it.number.km }.eachCount()
-            place.maxWith(compareBy({ fits(it) }, { votes.getValue(it.number.km) }, { it.whole }, { it.number.km }))
+            place.maxWith(compareBy({ fits(it) }, { votes.getValue(it.number.km) }, { it.whole }, { it.number.km })).also { best ->
+                // „84320” i „84820” to spór o cyfrę, a „4320” obok „84320” to ta sama liczba ucięta na brzegu
+                if (place.any { fits(it) && votes[it.number.km] == votes[best.number.km] && "${it.number.km}" !in "${best.number.km}" }) doubtful += best
+            }
         }
         val fitting = chosen.filter(::fits)
         // Bez ostatniego przebiegu każda duża liczba może nim być, więc przy kilku różnych decyduje właściciel
-        val best = if (last == null && fitting.distinctBy { it.number.km }.size > 1) null else fitting.maxWithOrNull(compareBy({ it.number.height }, { -it.number.km }))
+        val best = if (last == null && fitting.distinctBy { it.number.km }.size > 1) null else fitting.maxWithOrNull(compareBy({ it.number.height }, { -it.number.km }))?.takeIf { it !in doubtful }
         return PhotoReading(best?.number, chosen.map { it.number }.sortedWith(compareBy({ it.middle }, { it.left })))
     }
 
@@ -108,8 +112,8 @@ class OdometerReader(private val last: Int?) {
         /** Cała liczba, także zapisana „84 320” albo „84.320”; nie fragment godziny, daty ani liczby z przecinkiem, także zlanym z następną cyfrą w „A”. */
         val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-A]|\.\d)""")
 
-        /** Wszystko, co można pokazać na zdjęciu do wyboru, także licznik dzienny. */
-        val ANY_NUMBER = Regex("""(?<![\d.,])(?:\d{1,3}(?:[ .]\d{3})+(?!\d)|\d{3,6})(?!\d)""")
+        /** Wszystko, co można pokazać na zdjęciu do wyboru, także licznik dzienny. Najwyżej sześć cyfr, bo skala prędkościomierza „100 120 140 160” to nie jedna liczba. */
+        val ANY_NUMBER = Regex("""(?<![\d.,])(?:\d{1,3}[ .]\d{3}|\d{3,6})(?!\d)""")
         const val SMALLEST_SHOWN = 100
         val LOOKALIKE = mapOf('O' to '0', 'o' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'l' to '1', '|' to '1', 'S' to '5', 'B' to '8', 'Z' to '2')
     }
