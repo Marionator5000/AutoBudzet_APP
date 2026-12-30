@@ -1,5 +1,14 @@
 package pl.autobudzet.core
 
+/** Liczba na zdjęciu licznika, w jego pikselach. */
+data class SeenNumber(val km: Int, val left: Int, val top: Int, val width: Int, val height: Int) {
+    val center: Int get() = left + width / 2
+    val middle: Int get() = top + height / 2
+}
+
+/** [best] to przebieg; jest puste, gdy nie wiadomo, która z [numbers] nim jest. */
+data class PhotoReading(val best: SeenNumber?, val numbers: List<SeenNumber>)
+
 /** Szuka przebiegu wśród liczb z deski rozdzielczej. [last] to ostatni znany przebieg, który odsiewa godzinę, zasięg i licznik dzienny. */
 class OdometerReader(private val last: Int?) {
     private val fitting = Repeated()
@@ -17,6 +26,49 @@ class OdometerReader(private val last: Int?) {
 
     /** Największa z pasujących liczb, bo przebieg jest w ramce na środku; null, gdy żadna nie pasuje. */
     fun read(lines: List<ScannedLine>): Int? = biggest(lines) { if (last == null) it >= SMALLEST else it in last..last + LONGEST_TRIP }
+
+    /**
+     * Zdjęcie, czytane kilka razy w różnym powiększeniu ([passes], zawsze w pikselach całego zdjęcia). Ta sama liczba w tym samym miejscu liczy się raz,
+     * a gdy odczyty się różnią, wygrywa pasująca do ostatniego przebiegu, a potem częstsza.
+     */
+    fun photo(passes: List<List<ScannedLine>>): PhotoReading {
+        val seen = passes.flatten().flatMap(::seen)
+        fun lostPoint(km: Int) = last == null && seen.any { !it.trip && it.number.km >= SMALLEST && it.number.km == km / 10 }
+        fun fits(one: Seen) = !one.trip && one.whole && !lostPoint(one.number.km) && if (last == null) one.number.km >= SMALLEST else one.number.km in last..last + LONGEST_TRIP
+        val places = mutableListOf<MutableList<Seen>>()
+        seen.sortedByDescending { it.number.width }.forEach { one -> places.find { it[0].number.overlaps(one.number) }?.add(one) ?: places.add(mutableListOf(one)) }
+        val chosen = places.map { place ->
+            val votes = place.groupingBy { it.number.km }.eachCount()
+            place.maxWith(compareBy({ fits(it) }, { votes.getValue(it.number.km) }, { it.whole }, { it.number.km }))
+        }
+        val fitting = chosen.filter(::fits)
+        // Bez ostatniego przebiegu każda duża liczba może nim być, więc przy kilku różnych decyduje właściciel
+        val best = if (last == null && fitting.distinctBy { it.number.km }.size > 1) null else fitting.maxWithOrNull(compareBy({ it.number.height }, { -it.number.km }))
+        return PhotoReading(best?.number, chosen.map { it.number }.sortedWith(compareBy({ it.middle }, { it.left })))
+    }
+
+    /** [whole]: cała liczba, a nie początek ułamka albo daty; [trip]: licznik dzienny. */
+    private class Seen(val number: SeenNumber, val whole: Boolean, val trip: Boolean)
+
+    private fun seen(line: ScannedLine): List<Seen> {
+        val text = digits(line.text)
+        val trips = TRIP.findAll(line.text).map { it.range }.toList()
+        val whole = NUMBER.findAll(text).map { it.range }.toList()
+        return ANY_NUMBER.findAll(text).mapNotNull { found ->
+            val km = found.value.filter(Char::isDigit).toInt().takeIf { it >= SMALLEST_SHOWN } ?: return@mapNotNull null
+            val left = line.width * found.range.first / text.length
+            val right = line.width * (found.range.last + 1) / text.length
+            // Przekrzywiony wiersz: liczba z jego końca leży niżej albo wyżej niż środek
+            val top = line.top + (line.slope * ((left + right) / 2 - line.width / 2)).toInt()
+            Seen(SeenNumber(km, line.left + left, top, right - left, line.height), found.range in whole, trips.any { found.range.first in it })
+        }.toList()
+    }
+
+    /** Środek jednej leży w drugiej. */
+    private fun SeenNumber.overlaps(other: SeenNumber): Boolean {
+        fun SeenNumber.holds(one: SeenNumber) = one.center in left..left + width && one.middle in top..top + height
+        return holds(other) || other.holds(this)
+    }
 
     private fun biggest(lines: List<ScannedLine>, fits: (Int) -> Boolean): Int? {
         val found = lines.flatMap { line -> numbers(line.text.replace(TRIP, " ")).map { it to line.height } }
@@ -55,6 +107,10 @@ class OdometerReader(private val last: Int?) {
 
         /** Cała liczba, także zapisana „84 320” albo „84.320”; nie fragment godziny, daty ani liczby z przecinkiem, także zlanym z następną cyfrą w „A”. */
         val NUMBER = Regex("""(?<![\d:,.\-])(?:\d{1,3}(?:[ .]\d{3})|\d{4,6})(?![\d:,\-A]|\.\d)""")
+
+        /** Wszystko, co można pokazać na zdjęciu do wyboru, także licznik dzienny. */
+        val ANY_NUMBER = Regex("""(?<![\d.,])(?:\d{1,3}(?:[ .]\d{3})+(?!\d)|\d{3,6})(?!\d)""")
+        const val SMALLEST_SHOWN = 100
         val LOOKALIKE = mapOf('O' to '0', 'o' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'l' to '1', '|' to '1', 'S' to '5', 'B' to '8', 'Z' to '2')
     }
 }

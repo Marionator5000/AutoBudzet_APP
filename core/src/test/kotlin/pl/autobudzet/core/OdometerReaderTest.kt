@@ -69,4 +69,45 @@ class OdometerReaderTest {
         assertEquals(95000, reader.strange)
         assertEquals("zwykłe klatki nie są podejrzane", null, OdometerReader(84000).apply { repeat(3) { add(listOf(line("84320"), line("540 km"))) } }.strange)
     }
+
+    /** Wiersz na zdjęciu: litera ma połowę wysokości. */
+    private fun printed(text: String, left: Int, top: Int, height: Int = 40) = ScannedLine(text, left, top, height)
+    private fun PhotoReading.kms() = numbers.map { it.km }
+
+    @Test
+    fun `zdjęcie - przebieg obok licznika dziennego i jego miejsce`() {
+        val reading = OdometerReader(84000).photo(listOf(listOf(printed("trip 941.2 km", 100, 500), printed("84320 km", 600, 500), printed("14:18", 300, 100), printed("540 km", 100, 200))))
+        // „84320 km” ma 8 znaków po 20 pikseli
+        assertEquals(SeenNumber(84320, 600, 500, 100, 40), reading.best)
+        assertEquals("do wyboru jest też licznik dzienny i zasięg, a godzina nie", listOf(540, 941, 84320), reading.kms())
+    }
+
+    @Test
+    fun `zdjęcie - liczby zlane w jeden wiersz mają osobne miejsca`() {
+        val reading = OdometerReader(9000).photo(listOf(listOf(printed("trip 9140.6 km 9140 km", 0, 500))))
+        assertEquals(SeenNumber(9140, 300, 500, 80, 40), reading.best)
+        assertEquals(2, reading.numbers.size)
+        assertEquals("przekrzywione zdjęcie", 517, OdometerReader(9000).photo(listOf(listOf(ScannedLine("km 9140", 0, 500, 40, 400, 0.2)))).best!!.top)
+    }
+
+    @Test
+    fun `zdjęcie - ta sama liczba z kilku odczytów jest jedna, a różnice rozstrzyga ostatni przebieg i większość`() {
+        fun place(vararg texts: String, last: Int? = 84000) = OdometerReader(last).photo(texts.map { listOf(printed(it, 600, 500)) })
+        assertEquals(84320, place("84320 km", "84320 km", "64320 km").run { best!!.km })
+        assertEquals("pasuje tylko jeden odczyt", 84320, place("64320 km", "64320 km", "84320 km").best!!.km)
+        assertEquals("większość", 84320, place("84320 km", "84820 km", "84320 km").best!!.km)
+        assertEquals(1, place("84320 km", "84820 km").numbers.size)
+        assertEquals("bez ostatniego przebiegu", 84320, place("84320 km", "84320 km", "64320 km", last = null).best!!.km)
+    }
+
+    @Test
+    fun `zdjęcie - bez pewności wybiera właściciel`() {
+        val unknown = OdometerReader(null).photo(listOf(listOf(printed("12000 km", 0, 100), printed("84320 km", 0, 500))))
+        assertEquals(null to listOf(12000, 84320), unknown.best to unknown.kms())
+        val strange = OdometerReader(90000).photo(listOf(listOf(printed("84320 km", 0, 500))))
+        assertEquals("nie pasuje do ostatniego wpisu, ale można jej dotknąć", null to listOf(84320), strange.best to strange.kms())
+        val trip = OdometerReader(null).photo(listOf(listOf(printed("trip 9140 6 km", 0, 500), printed("91406 km", 0, 600), printed("9140 km", 600, 500))))
+        assertEquals("licznik dzienny ze zgubioną kropką", 9140, trip.best!!.km)
+        assertEquals("nic nie widać", PhotoReading(null, emptyList()), OdometerReader(84000).photo(listOf(emptyList(), listOf(printed("km/h", 0, 0)))))
+    }
 }

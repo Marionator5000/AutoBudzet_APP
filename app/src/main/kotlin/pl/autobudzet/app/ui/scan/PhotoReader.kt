@@ -1,0 +1,77 @@
+package pl.autobudzet.app.ui.scan
+
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.Rect
+import androidx.compose.ui.geometry.Offset
+import com.google.mlkit.vision.text.Text
+import kotlin.math.roundToInt
+import pl.autobudzet.core.ScannedLine
+
+/** Zdjęcie, które widać na ekranie, i wiersze odczytane z niego kilka razy, zawsze w jego pikselach. */
+class Photo(val image: Bitmap, val passes: List<List<ScannedLine>>)
+
+/** Dłuższy bok zdjęcia na ekranie; tyle wystarcza też do odczytu całości. */
+private const val SHOWN_SIDE = 2000
+
+/** Ile razy powiększa się wycinek ze środka, zanim się go odczyta. */
+private const val CLOSER = 2f
+
+/**
+ * Czyta zdjęcie w całości, a potem jeszcze raz sam środek wokół [aim], powiększony i z mocniejszym kontrastem: cyfry przebiegu są drobne,
+ * a wyświetlacz świeci w ciemności. [photo] stoi już prosto. [recognize] zwraca wiersze z rogami w pikselach obrazu, który dostało.
+ */
+suspend fun readPhoto(photo: Bitmap, aim: Offset, recognize: suspend (Bitmap) -> List<Text.Line>): Photo {
+    val scale = minOf(1f, SHOWN_SIDE.toFloat() / maxOf(photo.width, photo.height))
+    val shown = photo.resized(Rect(0, 0, photo.width, photo.height), scale)
+    val part = around(photo, aim)
+    val closer = photo.resized(part, CLOSER).also(::stretchContrast)
+    val whole = recognize(shown).toLines(0f, 0f, 1f)
+    val middle = recognize(closer).toLines(part.left * scale, part.top * scale, scale / CLOSER)
+    return Photo(shown, listOf(whole, middle))
+}
+
+/** Połowa szerokości i ćwierć wysokości wokół miejsca, na które celowano. */
+private fun around(photo: Bitmap, aim: Offset): Rect {
+    val width = photo.width / 2
+    val height = photo.height / 4
+    val left = (photo.width * aim.x - width / 2).roundToInt().coerceIn(0, photo.width - width)
+    val top = (photo.height * aim.y - height / 2).roundToInt().coerceIn(0, photo.height - height)
+    return Rect(left, top, left + width, top + height)
+}
+
+private fun Bitmap.resized(part: Rect, scale: Float): Bitmap {
+    val small = Bitmap.createBitmap(this, part.left, part.top, part.width(), part.height(), Matrix().apply { postScale(scale, scale) }, true)
+    // Bez zmiany rozmiaru system oddaje ten sam obraz, a wycinek zaraz się przerabia
+    return if (small === this || !small.isMutable) small.copy(Bitmap.Config.ARGB_8888, true) else small
+}
+
+/** Szary obraz, w którym najciemniejsze miejsca są czarne, a najjaśniejsze białe; po jednym procencie z obu stron się nie liczy. */
+internal fun stretchContrast(image: Bitmap) {
+    val pixels = IntArray(image.width * image.height)
+    image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+    val counts = IntArray(256)
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        val grey = ((p shr 16 and 0xFF) * 77 + (p shr 8 and 0xFF) * 150 + (p and 0xFF) * 29) shr 8
+        counts[grey]++
+        pixels[i] = grey
+    }
+    val margin = pixels.size / 100
+    var sum = 0
+    val low = counts.indices.first { sum += counts[it]; sum > margin }
+    sum = 0
+    val high = counts.indices.reversed().first { sum += counts[it]; sum > margin }
+    val range = maxOf(high - low, 1)
+    for (i in pixels.indices) {
+        val grey = ((pixels[i] - low) * 255 / range).coerceIn(0, 255)
+        pixels[i] = 0xFF shl 24 or (grey shl 16) or (grey shl 8) or grey
+    }
+    image.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+}
+
+private fun List<Text.Line>.toLines(left: Float, top: Float, scale: Float): List<ScannedLine> = mapNotNull { line ->
+    line.cornerPoints?.let { corners -> scannedLine(line.text, corners) }?.let {
+        it.copy(left = (left + it.left * scale).roundToInt(), top = (top + it.top * scale).roundToInt(), height = (it.height * scale).roundToInt(), width = (it.width * scale).roundToInt())
+    }
+}

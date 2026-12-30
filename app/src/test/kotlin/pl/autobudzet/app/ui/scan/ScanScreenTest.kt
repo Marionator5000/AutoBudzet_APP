@@ -6,6 +6,8 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Point
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -13,13 +15,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import java.time.LocalDate
 import java.time.LocalTime
@@ -53,10 +62,10 @@ class ScanScreenTest {
     private var ended = 0
     private var left = 0
 
-    private fun open(receipts: Boolean = true, allowed: Boolean = true) {
+    private fun open(receipts: Boolean = true, allowed: Boolean = true, last: Int? = 83790) {
         if (allowed) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
-        val scan = Scan(83790, if (receipts) ReceiptReader(today, listOf("Przy obwodnicy")) else null, onKm = { km = it }, onReceipt = { read = it }, onEnd = { ended++ })
-        rule.setContent { AppTheme { ScanScreen(scan, camera, 83790) { left++ } } }
+        val scan = Scan(last, if (receipts) ReceiptReader(today, listOf("Przy obwodnicy")) else null, onKm = { km = it }, onReceipt = { read = it }, onEnd = { ended++ })
+        rule.setContent { AppTheme { ScanScreen(scan, camera, last) { left++ } } }
         rule.waitForIdle()
     }
 
@@ -70,11 +79,11 @@ class ScanScreenTest {
 
     @Test fun `licznik, zatwierdzenie, od razu paragon, zatwierdzenie i wynik`() {
         open()
-        rule.onNodeWithText("Krok 1 z 2. Nakieruj ramkę na przebieg.").assertIsDisplayed()
+        rule.onNodeWithText("Krok 1 z 2. Nakieruj ramkę na przebieg albo zrób zdjęcie.").assertIsDisplayed()
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
-        assertEquals("cyfry przebiegu są małe", 2f, camera.zoom)
+        assertEquals("cyfry przebiegu są małe", 4f to true, camera.lens.ratio to camera.searching)
         rule.photo("skan-start")
-        camera.see(listOf(at(0.1f, "14:18"), at(0.2f, "zasięg 540 km"), at(0.5f, "84320 km")))
+        camera.see(listOf(at(0.1f, "14:18"), at(0.2f, "zasięg 540 km"), at(FRAME, "84320 km")))
         rule.onNodeWithText("84 320 km").assertIsDisplayed()
         rule.onNodeWithText("530 km od ostatniego wpisu").assertIsDisplayed()
         rule.photo("skan-licznik")
@@ -87,7 +96,7 @@ class ScanScreenTest {
         rule.onNodeWithText("Odczytano 21.12.2026, 17:42").assertIsDisplayed()
         rule.onNodeWithText("268,13 zł").assertIsDisplayed()
         rule.onNodeWithText("44,10 l × 6,08 zł, zgadza się\nPrzy obwodnicy").assertIsDisplayed()
-        assertEquals("cały paragon ma się zmieścić", 1f, camera.zoom)
+        assertEquals("cały paragon ma się zmieścić", 1f to false, camera.lens.ratio to camera.searching)
         rule.photo("skan-paragon")
         assertEquals("bez zatwierdzenia nic się nie dzieje", null to 0, read to ended)
         rule.onNodeWithText("Zatwierdź").performClick()
@@ -97,13 +106,13 @@ class ScanScreenTest {
 
     @Test fun `liczba poza ramką się nie liczy`() {
         open()
-        camera.see(listOf(at(0.1f, "84320 km"), at(0.9f, "84500 km")))
+        camera.see(listOf(at(0.05f, "84320 km"), at(0.9f, "84500 km")))
         rule.onNodeWithText("Szukam przebiegu…").assertIsDisplayed()
     }
 
     @Test fun `pominięty krok nie wpisuje odczytanej liczby`() {
         open()
-        camera.see(listOf(at(0.5f, "84320 km")))
+        camera.see(listOf(at(FRAME, "84320 km")))
         rule.onNodeWithText("Pomiń").performClick()
         rule.onNodeWithText("Pomiń").performClick()
         assertEquals(listOf(null, null, 1), listOf(km, read, ended))
@@ -118,7 +127,7 @@ class ScanScreenTest {
 
     @Test fun `liczba, która nie pasuje do ostatniego przebiegu, jest wyjaśniona`() {
         open()
-        camera.see(listOf(at(0.5f, "95000 km")))
+        camera.see(listOf(at(FRAME, "95000 km")))
         rule.onNodeWithText("To nie pasuje do ostatniego wpisu").assertIsDisplayed()
         rule.onNodeWithText("Ostatnio było 83 790 km. Jeśli się zgadza, pomiń i wpisz ręcznie.").assertIsDisplayed()
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
@@ -152,8 +161,8 @@ class ScanScreenTest {
 
     @Test fun `przy wydatku jest tylko licznik`() {
         open(receipts = false)
-        rule.onNodeWithText("Nakieruj ramkę na przebieg.").assertIsDisplayed()
-        camera.see(listOf(at(0.5f, "84320 km")))
+        rule.onNodeWithText("Nakieruj ramkę na przebieg albo zrób zdjęcie.").assertIsDisplayed()
+        camera.see(listOf(at(FRAME, "84320 km")))
         rule.onNodeWithText("Zatwierdź").assertIsEnabled().performClick()
         assertEquals(84320 to 1, km to ended)
     }
@@ -218,9 +227,9 @@ class ScanScreenTest {
         rule.onNodeWithText("Galeria Przykład. Na bilecie wjazdowym nie ma kwoty, wpiszesz ją w formularzu.").assertIsDisplayed()
         rule.photo("bilet-bez-kwoty")
         rule.onNodeWithText("Licznik").performClick()
-        rule.onNodeWithText("Gdy się nie uda, wpisz go ręcznie.").assertIsDisplayed()
+        rule.onNodeWithText("Jeśli to trwa, zrób zdjęcie.").assertIsDisplayed()
         rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
-        camera.see(listOf(at(0.5f, "84320 km")))
+        camera.see(listOf(at(FRAME, "84320 km")))
         rule.photo("bilet-licznik")
         rule.onNodeWithText("Zatwierdź").performClick()
         assertEquals("bilet niezatwierdzony, więc go nie ma", listOf(84320, null, 1), listOf(km, ticket, ended))
@@ -231,5 +240,102 @@ class ScanScreenTest {
         camera.see(printed("PARKING", "21.12.2026 14:20", "OPŁATA 12,00 zł"))
         rule.onNodeWithText("Anuluj").performClick()
         assertEquals(listOf(null, 0, 1), listOf(ticket, ended, left))
+    }
+
+    private fun shoot(photo: Photo?) {
+        camera.shot = photo
+        rule.onNodeWithContentDescription("Zrób zdjęcie").performClick()
+        rule.waitForIdle()
+    }
+
+    private val odometer = Triple("84320 km", 860, 1100)
+    private val trip = Triple("trip 941.2 km", 420, 1100)
+
+    @Test fun `zdjęcie jak na makiecie - przebieg jest zaznaczony i czeka na zatwierdzenie`() {
+        open()
+        shoot(dashboard(trip, odometer, Triple("14:18", 700, 500)))
+        rule.onNodeWithText("Krok 1 z 2. Sprawdź, czy zaznaczona liczba to przebieg.").assertIsDisplayed()
+        rule.onNodeWithText("Odczytano ze zdjęcia").assertIsDisplayed()
+        rule.onNodeWithText("84 320 km").assertIsDisplayed()
+        rule.onNodeWithText("530 km od ostatniego wpisu").assertIsDisplayed()
+        rule.photo("skan-zdjecie")
+        assertEquals("nic się nie dzieje bez zatwierdzenia", null, km)
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals(84320, km)
+        rule.onNodeWithText("Krok 2 z 2. Pokaż cały paragon.").assertIsDisplayed()
+        assertEquals("przy paragonie nie ma zdjęcia licznika", 0, rule.onAllNodesWithContentDescription("Zrób zdjęcie").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `bez pewności przebieg wybiera się dotknięciem na zdjęciu`() {
+        open(last = null)
+        shoot(dashboard(Triple("12000 km", 420, 1100), odometer))
+        rule.onNodeWithText("Krok 1 z 2. Dotknij przebiegu. Zdjęcie powiększysz palcami.").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").assertIsNotEnabled()
+        rule.photo("skan-zdjecie-wybor")
+        val view = rule.onNodeWithContentDescription("Zdjęcie licznika. Liczby: 12 000, 84 320.")
+        // Obie liczby zajmują środek zdjęcia, więc druga jest w prawej części
+        view.performTouchInput { click(Offset(width * 0.75f, height / 2f)) }
+        rule.onNodeWithText("Wybrano na zdjęciu").assertIsDisplayed()
+        rule.onNodeWithText("84 320 km").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals(84320, km)
+    }
+
+    @Test fun `czytnik ekranu też może wybrać liczbę`() {
+        open(last = null)
+        shoot(dashboard(Triple("12000 km", 420, 1100), odometer))
+        val actions = rule.onNodeWithContentDescription("Zdjęcie licznika", substring = true).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Wybierz 12 000 km", "Wybierz 84 320 km"), actions.map { it.label })
+        rule.runOnIdle { actions[1].action() }
+        rule.onNodeWithText("84 320 km").assertIsDisplayed()
+    }
+
+    @Test fun `gdy na zdjęciu nie widać liczb, przebieg wpisuje się obok niego`() {
+        open()
+        shoot(dashboard())
+        rule.onNodeWithText("Krok 1 z 2. Powiększ zdjęcie palcami i wpisz przebieg.").assertIsDisplayed()
+        rule.photo("skan-zdjecie-wpisz")
+        rule.onNodeWithContentDescription("Przebieg, km").performTextInput("84320")
+        rule.onNodeWithText("530 km od ostatniego wpisu").assertIsDisplayed()
+        rule.onNodeWithText("Zatwierdź").performClick()
+        assertEquals(84320, km)
+    }
+
+    @Test fun `liczba, która nie pasuje, mówi, ile było ostatnio, a „Zrób nowe” i cofnięcie wracają do aparatu`() {
+        open()
+        shoot(dashboard(Triple("8432 km", 860, 1100)))
+        rule.onNodeWithContentDescription("Zdjęcie licznika. Liczby: 8 432.").performTouchInput { click(center) }
+        rule.onNodeWithText("Ostatnio było 83 790 km, czyli więcej.").assertIsDisplayed()
+        rule.onNodeWithText("Zrób nowe").performClick()
+        rule.onNodeWithContentDescription("Podgląd").assertIsDisplayed()
+        rule.onNodeWithText("Szukam przebiegu…").assertIsDisplayed()
+        shoot(dashboard(odometer))
+        rule.onNodeWithContentDescription("Wróć").performClick()
+        rule.onNodeWithContentDescription("Podgląd").assertIsDisplayed()
+        assertEquals("cofnięcie ze zdjęcia nie zamyka skanowania", 0, left)
+        shoot(null)
+        rule.onNodeWithText("Zdjęcie się nie udało. Spróbuj jeszcze raz.").assertIsDisplayed()
+    }
+
+    @Test fun `przybliżenie wybiera się przyciskiem, a za duże dla telefonu się nie pokazuje`() {
+        open()
+        rule.onNodeWithContentDescription("Przybliżenie 4 razy").assertIsSelected()
+        rule.onNodeWithContentDescription("Przybliżenie 8 razy").performClick().assertIsSelected()
+        assertEquals(8f, camera.lens.ratio)
+        rule.runOnIdle { camera.lens.most = 4f }
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithContentDescription("Przybliżenie 8 razy").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `wycinek ze zdjęcia ma pełny kontrast`() {
+        val image = Bitmap.createBitmap(100, 10, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 100) for (y in 0 until 10) image.setPixel(x, y, if (x < 50) Color.rgb(60, 60, 60) else Color.rgb(120, 120, 120))
+        stretchContrast(image)
+        assertEquals(Color.BLACK to Color.WHITE, image.getPixel(10, 5) to image.getPixel(90, 5))
+    }
+
+    private companion object {
+        /** Środek ramki licznika na zwykłym telefonie, jako część wysokości podglądu. */
+        const val FRAME = 0.36f
     }
 }

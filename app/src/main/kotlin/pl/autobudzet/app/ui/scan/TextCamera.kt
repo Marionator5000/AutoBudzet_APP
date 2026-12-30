@@ -1,10 +1,19 @@
 package pl.autobudzet.app.ui.scan
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Point
+import android.graphics.Rect
 import android.util.Size
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.FocusMeteringResult
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.mlkit.vision.MlKitAnalyzer
@@ -15,27 +24,68 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.Executor
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import pl.autobudzet.core.ScannedLine
 
 /** Podgląd z aparatu, który z każdej klatki oddaje odczytane wiersze, w pikselach podglądu. W testach zastępują go gotowe wiersze. */
 interface TextCamera {
-    /** [zoom] to przybliżenie na początek; palcami można je zmienić. */
+    /** [searching]: na liczniku jeszcze nic nie widać, więc aparat szuka ostrości i jasności, przy których widać świecące cyfry. */
     @Composable
-    fun Preview(torch: Boolean, zoom: Float, onText: (List<ScannedLine>) -> Unit, modifier: Modifier)
+    fun Preview(torch: Boolean, lens: Lens, searching: Boolean, onText: (List<ScannedLine>) -> Unit, modifier: Modifier)
+}
+
+/** Przybliżenie i spust. Ekran mówi, czego chce, a aparat, co da się zrobić. [first] to przybliżenie na początek; palcami można je zmienić. */
+class Lens(val first: Float) {
+    var ratio by mutableFloatStateOf(first)
+        internal set
+
+    /** Największe, na jakie pozwala telefon. */
+    var most by mutableFloatStateOf(first)
+        internal set
+
+    /** Miejsce, na które się celuje, jako część szerokości i wysokości obrazu. */
+    var aim by mutableStateOf(Offset(0.5f, 0.5f))
+    internal var wanted = first
+        private set
+    internal var zoom: ((Float) -> Unit)? = null
+    internal var shutter: (suspend () -> Photo?)? = null
+
+    fun zoomTo(ratio: Float) {
+        wanted = ratio
+        zoom?.invoke(ratio)
+    }
+
+    /** Null, gdy zdjęcie się nie udało. */
+    suspend fun shoot(): Photo? = shutter?.invoke()
 }
 
 /** Obraz nie opuszcza telefonu i nigdzie się nie zapisuje; model do odczytu jest w aplikacji. */
@@ -44,16 +94,30 @@ object PhoneCamera : TextCamera {
     private val resolution = ResolutionSelector.Builder()
         .setResolutionStrategy(ResolutionStrategy(Size(1600, 1200), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
 
+    /** O ile ciemniej niż zwykle: wokół świecących cyfr jest czarno, więc aparat sam rozjaśnia obraz, aż cyfry się rozlewają. */
+    private val DARKER = listOf(-0.7f, -1.7f, 0f)
+    private const val TRY_MS = 2_500L
+    private const val FOCUS_MS = 1_500L
+
     @Composable
-    override fun Preview(torch: Boolean, zoom: Float, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
+    override fun Preview(torch: Boolean, lens: Lens, searching: Boolean, onText: (List<ScannedLine>) -> Unit, modifier: Modifier) {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val report by rememberUpdatedState(onText)
         val controller = remember {
             LifecycleCameraController(context).apply {
                 cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-                setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+                setEnabledUseCases(CameraController.IMAGE_ANALYSIS or CameraController.IMAGE_CAPTURE)
                 imageAnalysisResolutionSelector = resolution
+                imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            }
+        }
+        val view = remember {
+            PreviewView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                // Zwykły widok zamiast osobnej powierzchni, żeby zaokrąglone rogi przycinały też obraz
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                this.controller = controller
             }
         }
         DisposableEffect(controller, owner) {
@@ -74,23 +138,80 @@ object PhoneCamera : TextCamera {
             }
         }
         LaunchedEffect(torch) { controller.enableTorch(torch) }
-        fun zoomIn() {
-            controller.setZoomRatio(minOf(zoom, controller.zoomState.value?.maxZoomRatio ?: zoom))
+        DisposableEffect(controller, owner, lens) {
+            fun zoom(ratio: Float) {
+                controller.setZoomRatio(minOf(ratio, controller.zoomState.value?.maxZoomRatio ?: ratio))
+            }
+            val seen = Observer<ZoomState> { lens.ratio = it.zoomRatio; lens.most = it.maxZoomRatio }
+            controller.zoomState.observe(owner, seen)
+            lens.zoom = ::zoom
+            lens.shutter = { shoot(controller, view, lens.aim, ContextCompat.getMainExecutor(context)) }
+            zoom(lens.wanted)
+            onDispose {
+                controller.zoomState.removeObserver(seen)
+                lens.zoom = null
+                lens.shutter = null
+            }
         }
-        LaunchedEffect(zoom) { zoomIn() }
         // Aparat wyłączony w tle wraca bez przybliżenia
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { zoomIn() }
-        AndroidView(
-            factory = {
-                PreviewView(it).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    // Zwykły widok zamiast osobnej powierzchni, żeby zaokrąglone rogi przycinały też obraz
-                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                    this.controller = controller
-                }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { lens.zoom?.invoke(lens.wanted) }
+        LaunchedEffect(controller, searching, lens) {
+            var step = 0
+            while (searching) {
+                controller.brightness(DARKER[step % DARKER.size])
+                // Ostrość szukana co chwilę sama by przeszkadzała
+                if (step % 2 == 0) controller.focus(view, lens.aim)
+                step++
+                delay(TRY_MS)
+            }
+        }
+        AndroidView(factory = { view }, modifier)
+    }
+
+    private fun CameraController.brightness(ev: Float) {
+        val state = cameraInfo?.exposureState?.takeIf { it.isExposureCompensationSupported } ?: return
+        val index = (ev / state.exposureCompensationStep.toFloat()).roundToInt().coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper)
+        cameraControl?.setExposureCompensationIndex(index)
+    }
+
+    /** Ostrzy tam, gdzie się celuje, bo sam z siebie aparat łapie kierownicę. Jasność zostaje, jaka była. */
+    private fun CameraController.focus(view: PreviewView, aim: Offset): ListenableFuture<FocusMeteringResult>? {
+        if (view.width == 0) return null
+        val point = view.meteringPointFactory.createPoint(view.width * aim.x, view.height * aim.y)
+        return cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).build())
+    }
+
+    private suspend fun shoot(controller: CameraController, view: PreviewView, aim: Offset, main: Executor): Photo? {
+        controller.focus(view, aim)?.let { withTimeoutOrNull(FOCUS_MS) { it.finished(main) } }
+        val shot = controller.picture(main) ?: return null
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return try {
+            withContext(Dispatchers.Default) { readPhoto(shot.upright(), aim) { image -> recognizer.process(InputImage.fromBitmap(image, 0)).await().textBlocks.flatMap { it.lines } } }
+        } catch (_: MlKitException) {
+            null
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    private suspend fun ListenableFuture<*>.finished(executor: Executor) = suspendCancellableCoroutine { waiting -> addListener({ if (waiting.isActive) waiting.resume(Unit) }, executor) }
+
+    private suspend fun CameraController.picture(executor: Executor): ImageProxy? = suspendCancellableCoroutine { waiting ->
+        takePicture(
+            executor,
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) = waiting.resume(image) { _, _, _ -> image.close() }
+
+                override fun onError(exception: ImageCaptureException) = waiting.resume(null)
             },
-            modifier,
         )
+    }
+
+    /** Zdjęcie postawione prosto i przycięte do tego, co było widać w podglądzie. */
+    private fun ImageProxy.upright(): Bitmap = use {
+        val whole = toBitmap()
+        val part = Rect(0, 0, whole.width, whole.height).apply { if (!intersect(cropRect)) set(0, 0, whole.width, whole.height) }
+        Bitmap.createBitmap(whole, part.left, part.top, part.width(), part.height(), Matrix().apply { postRotate(imageInfo.rotationDegrees.toFloat()) }, true)
     }
 }
 

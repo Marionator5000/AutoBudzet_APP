@@ -62,7 +62,7 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 54 | Mówienie zwykłymi zdaniami, bez podawania haseł | „Przebieg mam 8450, zatankowałem 19 litrów po 6,78”. Większość takich zdań działała już wcześniej, ale podpowiedź tego nie mówiła. Doszły „do pełna”, „wczoraj”, „w sobotę” i miejsce z samego zdania. Przy okazji zniknęła zamiana litrów z kwotą w zdaniach bez „po”, na przykład „40 litrów na Orlenie 6,08” | 9 | ✅ 0.038 |
 | 55 | Godzina przypomnienia przy dacie terminu | Wiersz „Godzina” pod datą, na początek 9:00. Telefon budzi aplikację dokładnie o tej porze, także po ponownym włączeniu | 9 | ✅ 0.038 |
 | 56 | Więcej statystyk, w tym koszt kilometra w czasie razem z kosztem auta; do tego przegląd statystyk w innych aplikacjach | Ekrany 50–53: nowa zakładka „Auto” z kosztem kilometra w czasie, prognozą, porównaniem lat i utratą wartości; w „Paliwie” odstępy między tankowaniami, lato i zima, stacje i rekordy; w „Ogółem” koszt na dzień, prognoza roku i koszt samego posiadania | 10 | ✅ 0.038 |
-| 57 | Aparat nadal nie odczytuje przebiegu, a zoom jest za mały; przycisk „zrób zdjęcie”, które program sam przeanalizuje | Makiety 54–56: zoom do 8 razy, zdjęcie z zaznaczoną liczbą, a gdy program nie jest pewien, dotknięcie liczby na zdjęciu albo wpisanie jej obok | 11 | 🔨 makiety czekają na zatwierdzenie |
+| 57 | Aparat nadal nie odczytuje przebiegu, a zoom jest za mały; przycisk „zrób zdjęcie”, które program sam przeanalizuje | Makiety 54–56: zoom do 8 razy, zdjęcie z zaznaczoną liczbą, a gdy program nie jest pewien, dotknięcie liczby na zdjęciu albo wpisanie jej obok | 11 | 🔨 w toku: kod gotowy, trwa sprawdzanie na wirtualnym aparacie |
 
 ## Uwaga 10: kategorie
 
