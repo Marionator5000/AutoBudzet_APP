@@ -5,6 +5,7 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import androidx.compose.ui.geometry.Offset
 import com.google.mlkit.vision.text.Text
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import pl.autobudzet.core.ScannedLine
 
@@ -81,6 +82,26 @@ internal fun stretchContrast(image: Bitmap) {
 }
 
 internal fun List<Text.Line>.scanned(): List<ScannedLine> = mapNotNull { line -> line.cornerPoints?.let { scannedLine(line.text, it) } }
+
+/** Wiersz ze zdjęcia podzielony tam, gdzie między słowami jest duża przerwa, więc ikona obok przebiegu nie przesuwa jego miejsca. */
+internal fun Text.Line.pieces(): List<ScannedLine> {
+    val line = cornerPoints?.let { scannedLine(text, it) } ?: return emptyList()
+    return line.pieces(elements.mapNotNull { word -> word.cornerPoints?.let { scannedLine(word.text, it) } })
+}
+
+internal fun ScannedLine.pieces(words: List<ScannedLine>): List<ScannedLine> {
+    // Wiersz stojący pionowo ma słowa jedno nad drugim
+    if (words.isEmpty() || abs(slope) > 1) return listOf(this)
+    val pieces = mutableListOf(mutableListOf(words.first()))
+    words.zipWithNext { word, next -> if (next.left - (word.left + word.width) > height * WIDE_GAP) pieces += mutableListOf(next) else pieces.last() += next }
+    return pieces.map { piece ->
+        val left = piece.first().left
+        ScannedLine(piece.joinToString(" ") { it.text }, left, piece.sumOf { it.top } / piece.size, height, piece.last().run { this.left + width } - left, slope)
+    }
+}
+
+/** Zwykły odstęp między słowami to około jednej trzeciej wysokości liter. */
+private const val WIDE_GAP = 0.8f
 
 /** Miejsca z wycinka przeliczone na obraz, z którego go wzięto. */
 internal fun List<ScannedLine>.moved(left: Float, top: Float, scale: Float): List<ScannedLine> = map {

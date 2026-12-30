@@ -78,6 +78,17 @@ class PictureTest {
     }
 
     @Test
+    fun `ikona obok przebiegu nie przesuwa jego miejsca`() {
+        fun word(text: String, left: Int, width: Int) = ScannedLine(text, left, 541, 34, width)
+        val line = word("feh 8 135 km", 366, 240)
+        assertEquals("ikona, szeroka przerwa i przebieg", listOf(word("feh", 366, 66), word("8 135 km", 476, 130)), line.pieces(listOf(word("feh", 366, 66), word("8", 476, 14), word("135", 500, 50), word("km", 564, 42))))
+        assertEquals("podpis licznika dziennego zostaje przy liczbie", listOf("trip 941.2 km"), word("trip 941.2 km", 0, 300).pieces(listOf(word("trip", 0, 60), word("941.2", 72, 110), word("km", 192, 40))).map { it.text })
+        assertEquals("bez słów", listOf(line), line.pieces(emptyList()))
+        val upright = line.copy(slope = 5.0)
+        assertEquals("wiersz pionowy", listOf(upright), upright.pieces(listOf(word("feh", 0, 66), word("km", 400, 42))))
+    }
+
+    @Test
     fun `bez wspolnej czesci z podgladem zostaje caly obraz`() {
         val image = sensor(800, 600, Rect(0, 0, 10, 10)).upright(Rect(900, 900, 950, 950), 90)
         assertEquals(600 to 800, image.width to image.height)

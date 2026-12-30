@@ -40,7 +40,7 @@ class OdometerReader(private val last: Int?) {
         val doubtful = mutableSetOf<Seen>()
         val chosen = places.map { place ->
             val votes = place.groupingBy { it.number.km }.eachCount()
-            place.maxWith(compareBy({ fits(it) }, { votes.getValue(it.number.km) }, { it.whole }, { it.number.km })).also { best ->
+            place.maxWith(compareBy({ fits(it) }, { votes.getValue(it.number.km) }, { it.whole }, { it.number.km }, { -it.letters })).also { best ->
                 // „84320” i „84820” to spór o cyfrę, a „4320” obok „84320” to ta sama liczba ucięta na brzegu
                 if (place.any { fits(it) && votes[it.number.km] == votes[best.number.km] && "${it.number.km}" !in "${best.number.km}" }) doubtful += best
             }
@@ -51,8 +51,8 @@ class OdometerReader(private val last: Int?) {
         return PhotoReading(best?.number, chosen.map { it.number }.sortedWith(compareBy({ it.middle }, { it.left })))
     }
 
-    /** [whole]: cała liczba, a nie początek ułamka albo daty; [trip]: licznik dzienny. */
-    private class Seen(val number: SeenNumber, val whole: Boolean, val trip: Boolean)
+    /** [whole]: cała liczba, a nie początek ułamka albo daty; [trip]: licznik dzienny; [letters]: długość wiersza, bo w krótszym miejsce liczby jest dokładniejsze. */
+    private class Seen(val number: SeenNumber, val whole: Boolean, val trip: Boolean, val letters: Int)
 
     private fun seen(line: ScannedLine): List<Seen> {
         val text = digits(line.text)
@@ -64,7 +64,7 @@ class OdometerReader(private val last: Int?) {
             val right = line.width * (found.range.last + 1) / text.length
             // Przekrzywiony wiersz: liczba z jego końca leży niżej albo wyżej niż środek
             val top = line.top + (line.slope * ((left + right) / 2 - line.width / 2)).toInt()
-            Seen(SeenNumber(km, line.left + left, top, right - left, line.height), found.range in whole, trips.any { found.range.first in it })
+            Seen(SeenNumber(km, line.left + left, top, right - left, line.height), found.range in whole, trips.any { found.range.first in it }, text.length)
         }.toList()
     }
 

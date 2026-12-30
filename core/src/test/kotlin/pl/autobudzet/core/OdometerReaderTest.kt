@@ -119,4 +119,15 @@ class OdometerReaderTest {
         for (text in listOf("100 120 140 160", "80 100 120 140", "48 600 700 800", "12345678901234", "0.000.000.000")) assertEquals(text, 84320, seen(text).best!!.km)
         assertEquals("zasięg w tym samym wierszu", listOf(84320, 512), OdometerReader(84000).photo(listOf(listOf(printed("84 320 512", 0, 500)))).run { kms().also { assertEquals(84320, best!!.km) } })
     }
+
+    @Test
+    fun `zdjęcie - z dwóch takich samych odczytów miejsce podaje ten bez obcych znaków`() {
+        val whole = ScannedLine("fA84320 km", 366, 541, 34, 240)
+        val closer = ScannedLine("84320 km", 476, 541, 34, 130)
+        for (passes in listOf(listOf(listOf(whole), listOf(closer)), listOf(listOf(closer), listOf(whole)))) {
+            val reading = OdometerReader(84000).photo(passes)
+            assertEquals(listOf(84320), reading.kms())
+            assertEquals(476, reading.best!!.left)
+        }
+    }
 }
