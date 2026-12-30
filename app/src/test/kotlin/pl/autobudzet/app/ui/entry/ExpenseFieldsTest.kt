@@ -272,7 +272,7 @@ class ExpenseFieldsTest : FormTest() {
         shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
         open(BuiltInCategories.CAR_WASH)
         rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
-        rule.waitUntil(5_000) { rule.countText("Nakieruj ramkę na przebieg.") == 1 }
+        rule.waitUntil(5_000) { rule.countText("Nakieruj ramkę na przebieg albo zrób zdjęcie.") == 1 }
         assertEquals(0, rule.countText("Bilet"))
     }
 }

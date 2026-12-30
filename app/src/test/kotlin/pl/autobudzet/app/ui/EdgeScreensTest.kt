@@ -76,7 +76,7 @@ class EdgeScreensTest {
         rule.photo("skan-poziomo")
         val height = rule.onNodeWithText("Pozwól na aparat").getUnclippedBoundsInRoot().height
         rule.onNodeWithText("Pozwól na aparat").assertIsDisplayed()
-        assertTrue("przycisk ma $height", height >= 48.dp)
+        assertEquals("przycisk", 48f, height.value, 0.01f)
     }
 
     @Config(qualifiers = "w914dp-h411dp-land-420dpi")

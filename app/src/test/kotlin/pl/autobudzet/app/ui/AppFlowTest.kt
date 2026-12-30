@@ -327,9 +327,10 @@ class AppFlowTest : FlowTest() {
         assertEquals("tytuł mówi, za co się płaci", 1, rule.countText("Myjnia"))
     }
 
+    /** Przebieg w ramce, która jest nad przyciskami, trochę powyżej środka podglądu. */
     private fun odometer(km: String): List<ScannedLine> {
         val view = rule.onNodeWithContentDescription("Podgląd").fetchSemanticsNode().size
-        return listOf(ScannedLine("$km km", view.width / 3, view.height / 2 - 20, 40))
+        return listOf(ScannedLine("$km km", view.width / 3, view.height * 35 / 100 - 20, 40))
     }
 
     @Test fun `tankowanie z aparatu - licznik, paragon, wypełnione pola i zapis`() {
@@ -338,7 +339,7 @@ class AppFlowTest : FlowTest() {
         add("Tankowanie")
         rule.photo("tankowanie-puste")
         rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
-        waitFor("Krok 1 z 2. Nakieruj ramkę na przebieg.")
+        waitFor("Krok 1 z 2. Nakieruj ramkę na przebieg albo zrób zdjęcie.")
         app.camera.see(odometer("80100"))
         waitFor("80 100 km")
         tap("Zatwierdź")
@@ -347,7 +348,7 @@ class AppFlowTest : FlowTest() {
         waitFor("Do pełna")
         rule.onNodeWithContentDescription("Przebieg, km").assertTextContains("80100")
         rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
-        waitFor("Krok 1 z 2. Nakieruj ramkę na przebieg.")
+        waitFor("Krok 1 z 2. Nakieruj ramkę na przebieg albo zrób zdjęcie.")
         tap("Pomiń")
         waitFor("Krok 2 z 2. Pokaż cały paragon.")
         val day = LocalDate.now().minusDays(1)
@@ -369,12 +370,12 @@ class AppFlowTest : FlowTest() {
         add("Myjnia")
         type("Kwota, zł", "35")
         rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
-        waitFor("Nakieruj ramkę na przebieg.")
+        waitFor("Nakieruj ramkę na przebieg albo zrób zdjęcie.")
         rule.onNodeWithContentDescription("Wróć").performClick()
         waitFor("Eksploatacja i czystość")
         rule.onNodeWithContentDescription("Kwota, zł").assertTextContains("35")
         rule.onNodeWithContentDescription("Odczytaj aparatem").performClick()
-        waitFor("Nakieruj ramkę na przebieg.")
+        waitFor("Nakieruj ramkę na przebieg albo zrób zdjęcie.")
         app.camera.see(odometer("80200"))
         waitFor("80 200 km")
         tap("Zatwierdź")
