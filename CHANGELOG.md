@@ -2,6 +2,20 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.036
+
+- Gdy plik z wpisami się uszkodzi, aplikacja odkłada go na bok, mówi, co się stało, i proponuje odtworzenie kopii z Dysku.
+- Pełna pamięć telefonu nie wyłącza już aplikacji przy dodawaniu podkategorii. Zobaczysz komunikat.
+- Podgląd otwiera także wydatek auta, które nie jest teraz wybrane, i pokazuje, gdzie był zrobiony.
+- „Cofnij” po usunięciu wpisu działa też w statystykach i na ekranie zakupu auta.
+- Aplikacja pyta przed zapisem, gdy cena za litr jest dziwna, na przykład 608 zł, a także przy „Zrobione” w terminie i przed usunięciem podkategorii.
+- Statystyki i terminy otwierają się tam, gdzie je zostawiono, a po północy same przechodzą na nowy dzień.
+- Przy największej czcionce i w telefonie trzymanym poziomo ważne napisy i przyciski mieszczą się na ekranie. Skaner w poziomie pokazuje wynik obok obrazu.
+- Obrót telefonu nie gubi wpisywanej nazwy podkategorii.
+- Kalendarz i zegar są po polsku, nawet gdy telefon ma inny język.
+- Po pierwszej odmowie dostępu do aparatu albo mikrofonu aplikacja może zapytać jeszcze raz, zamiast od razu odsyłać do ustawień.
+- Odczyt tekstu z aparatu nie wysyła już do Google statystyk działania.
+
 ## 0.035
 
 - Paragon za paliwo wypełnia też stację: sieć, ulicę i miasto, na przykład „Orlen, Kwiatowa 76, Miasto”. Z dwóch adresów na wydruku bierze adres stacji, a nie siedziby firmy. Zanim zatwierdzisz, widać go pod kwotą.
