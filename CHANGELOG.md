@@ -2,6 +2,10 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.041
+
+- „Wydane od zakupu” w statystykach auta liczy tylko pieniądze, które już wyszły: wkład, opłaty i zapłacone raty. Kredyt, który został do spłaty, jest osobno pod wykresem. Tak samo liczy się suma kilku aut.
+
 ## 0.040
 
 - Raport PDF do sprzedaży auta: „Więcej” → „Raport do sprzedaży”. Pokazuje, co i kiedy było robione, przebieg w czasie, koszty i spalanie. Wybierasz, co ma w nim być, a potem oglądasz plik albo go wysyłasz. Zakup, kredyt i raty do niego nie trafiają, a rejestracja, VIN, warsztaty i notatki tylko po włączeniu.
