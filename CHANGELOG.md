@@ -2,6 +2,13 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.039
+
+- Poprawka odczytu przebiegu: aplikacja źle liczyła, w którym miejscu ekranu jest liczba, więc pomijała ją i pokazywała „Szukam przebiegu…”.
+- Przy liczniku jest przycisk do zrobienia zdjęcia. Aplikacja czyta je sama i zaznacza przebieg na czerwono. Gdy zaznaczy złą liczbę, dotknij właściwej na zdjęciu albo wpisz ją obok.
+- Przybliżenie licznika do 8 razy: 1×, 2×, 4× i 8×. Aparat zaczyna od 4×.
+- Aparat ustawia ostrość na ramkę, a gdy długo szuka, sam przyciemnia i rozjaśnia obraz, bo świecące cyfry bywają prześwietlone.
+
 ## 0.038
 
 - Statystyki mają nową zakładkę „Auto”: koszt kilometra w czasie razem z ceną auta, prognoza na rok, 3 lata i 5 lat, porównanie lat i suma od zakupu. Możesz też wpisać, ile auto jest dziś warte, i zobaczyć, ile straciło.
