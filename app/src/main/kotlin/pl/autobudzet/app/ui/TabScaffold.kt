@@ -124,12 +124,12 @@ private fun CarBar(car: CarLine?, open: Boolean, onClick: () -> Unit) {
         Icon(AppIcons.Car, contentDescription = null, Modifier.size(20.dp), App.colors.ink)
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Text(
-                car?.name.orEmpty(), Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                car?.name.orEmpty(), Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(AppIcons.Forward, contentDescription = null, Modifier.size(15.dp).rotate(if (open) -90f else 90f), App.colors.secondary)
         }
-        if (car != null) Text(if (car.former) "dawne auto" else "${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 14.sp, maxLines = 1)
+        if (car != null) Text(if (car.former) "dawne auto" else "${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 15.sp, maxLines = 1)
     }
 }
 
@@ -144,7 +144,7 @@ private fun BottomBar(tab: AppTab, onTab: (AppTab) -> Unit, open: Boolean, onPlu
             AppTab.entries.forEachIndexed { i, item ->
                 // Miejsce na koło w środku
                 if (i == AppTab.entries.size / 2) Box(Modifier.width(plusSize + 4.dp))
-                val color = if (item == tab) App.colors.accentInk else App.colors.secondary
+                val color = if (item == tab) App.colors.accent else App.colors.secondary
                 Column(
                     Modifier.weight(1f).selectable(item == tab, role = Role.Tab) { onTab(item) }.heightIn(min = 75.dp).padding(top = 4.dp, bottom = 7.dp),
                     Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,

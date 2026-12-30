@@ -50,7 +50,7 @@ class PurchaseFlowTest : FlowTest() {
         type("Kwota, zł", "25000")
         waitGone("Wpisz kwotę")
         tap("Zapisz")
-        waitFor("25000,00 zł")
+        waitFor("25 000,00 zł")
         waitFor("Wpłata własna")
 
         tap("Dodaj same raty")
@@ -63,7 +63,7 @@ class PurchaseFlowTest : FlowTest() {
         // Kalendarz pokazuje dni w języku telefonu, więc daty wpisuje repozytorium; formularz ma własne testy
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(2), day = 1, count = 60), today) }
         waitFor("3 z 60 rat, zostało 70 965,00 zł")
-        waitFor("28735,00 zł")
+        waitFor("28 735,00 zł")
         rule.photo("zakup")
         assertEquals("za zaległe raty nie ma powiadomień", 0, notifications.size())
 
@@ -83,7 +83,7 @@ class PurchaseFlowTest : FlowTest() {
         tap("Zakończ raty")
         waitFor("Dodaj same raty")
         waitFor("3 wpisy w historii")
-        rule.onNodeWithText("28735,00 zł").assertExists()
+        rule.onNodeWithText("28 735,00 zł").assertExists()
         assertEquals("wpisy zostają", 4, entries().size)
     }
 
@@ -98,7 +98,7 @@ class PurchaseFlowTest : FlowTest() {
         assertEquals("Inna kwota albo nowy przebieg? Dotknij, żeby poprawić.", shadowOf(notification).contentText)
         waitFor("Rata 13 z 60")
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, shadowOf(notification.contentIntent).savedIntent) }
-        waitFor("Usuń")
+        waitForIcon("Usuń")
         rule.photo("rata")
         assertEquals("przy racie nie ma kategorii do zmiany", 0, rule.countText("Zmień"))
         assertEquals("otwarta rata zdejmuje powiadomienie", 0, notifications.size())
@@ -154,7 +154,7 @@ class PurchaseFlowTest : FlowTest() {
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
         waitFor("Rata 13 z 60")
         edit("Rata 13 z 60")
-        waitFor("374,63 zł")
+        waitFor("374,63")
         waitFor("870,37 zł")
         rule.photo("rata-podzial")
         rule.onNodeWithContentDescription("W tym odsetki, zł").performTextClearance()
@@ -196,22 +196,22 @@ class PurchaseFlowTest : FlowTest() {
         runBlocking { app.repository.save(Loan(1, 124500, YearMonth.from(today).minusMonths(12), 1, count = 60, credit = credit), today) }
         waitFor("Rata 13 z 60")
         edit("Rata 13 z 60")
-        waitFor("374,63 zł")
+        waitFor("374,63")
         assertEquals("dopóki kwota jest ta sama, nie ma o co pytać", 0, rule.countText("Od teraz taka rata co miesiąc"))
         rule.onNodeWithContentDescription("Kwota, zł").performTextClearance()
         type("Kwota, zł", "1210")
         waitFor("Od teraz taka rata co miesiąc")
-        waitFor("47 rat, do ${Dates.full(YearMonth.from(today).plusMonths(47).atDay(1))}")
+        waitFor("47, do ${Dates.full(YearMonth.from(today).plusMonths(47).atDay(1))}")
         rule.photo("rata-zmiana")
         tap("Zapisz")
         waitForIcon("Popraw")
-        waitFor("1210,00 zł")
+        waitFor("1 210,00 zł")
         icon("Wróć").performClick()
         waitForPlus()
         val last = entries().maxBy { it.date } as Expense
         assertEquals(121000L to 2, last.amountGr to last.items.size)
         assertEquals(121000L, runBlocking { app.repository.loan.first() }!!.amountGr)
         openPurchase()
-        waitFor("1210,00 zł")
+        waitFor("1 210,00 zł")
     }
 }

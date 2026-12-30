@@ -27,24 +27,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-import pl.autobudzet.app.ui.car.SplitBar
-import pl.autobudzet.app.ui.car.creditColor
-import pl.autobudzet.app.ui.purchase.SplitRow
+import pl.autobudzet.app.ui.car.Split
+import pl.autobudzet.app.ui.car.SplitRow
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
-import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryBand
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.CheckRow
-import pl.autobudzet.app.ui.theme.DateField
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.Fact
 import pl.autobudzet.app.ui.theme.NumberLine
 import pl.autobudzet.app.ui.theme.NumberRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.TextLine
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
@@ -55,12 +53,11 @@ import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.Suggestion
 import pl.autobudzet.core.isDivided
 import pl.autobudzet.core.mainId
-import pl.autobudzet.core.plural
 
 /** [onList] otwiera listę wszystkich kategorii dla otwartej pozycji, [onJobs] listę prac z faktury, a [amount] to pole kwoty, od którego zaczyna się pisanie. */
 @Composable
 fun ExpenseFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester = remember { FocusRequester() }, onJobs: () -> Unit = {}, onList: () -> Unit) {
-    if (state.plan != null || state.form.stored != null) InstallmentFields(state, today, on) else Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) { ItemsFields(state, today, on, amount, onJobs, onList) }
+    if (state.plan != null || state.form.stored != null) InstallmentFields(state, today, on, amount) else Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) { ItemsFields(state, today, on, amount, onJobs, onList) }
 }
 
 @Composable
@@ -92,7 +89,7 @@ private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInpu
         mileage()
         FieldNote(
             if (state.early) "Gdy zmienisz kwotę albo datę, podział późniejszych rat na kredyt i odsetki policzy się od nowa. Kwoty rat zostaną, także przyszłej." else "Kwotę można poprawić tylko w tej racie. Pozostałe się nie zmienią, a nadpłatę zapiszesz w „Zakup auta i raty”.",
-            warning = null, inset = 10.dp,
+            warning = null,
         )
         return
     }
@@ -112,13 +109,13 @@ private fun ItemsFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInpu
     } else {
         Column {
             mileage()
-            NumberRow("Gdzie") { NumberLine("Gdzie", form.place, on::setPlace, "", it, size = 20, keyboard = KeyboardType.Text) }
+            NumberRow("Gdzie") { NumberLine("Gdzie", form.place, on::setPlace, "", it, keyboard = KeyboardType.Text) }
         }
         Items(state, on, onList)
     }
     // Części i prace z faktury zaznacza się z listy, a przy innych wydatkach pozycję opisuje się własnymi słowami
     val service = form.items.any { mainId(it.categoryId ?: return@any false, state.categories) == BuiltInCategories.SERVICE }
-    PillButton("Dodaj pozycję", if (service) onJobs else on::addItem, Modifier.padding(horizontal = 10.dp), primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
+    PillButton("Dodaj pozycję", if (service) onJobs else on::addItem, primary = false, minHeight = 48.dp, icon = AppIcons.Plus)
 }
 
 /** Pozycja, która nie ma jeszcze kategorii: opis własnymi słowami i propozycje do niego. */
@@ -130,38 +127,46 @@ private fun Unplaced(item: ItemForm, state: ExpenseUiState, on: ExpenseInput, on
     PillButton("Wybierz z listy", onList, primary = false, minHeight = 48.dp)
 }
 
-/** Rata obecnego planu. Kwota jest pierwsza, bo przy zmiennej stopie to ona się zmienia. */
+/** Rata obecnego planu, ułożona tak jak jej podgląd. */
 @Composable
-private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput) {
+private fun InstallmentFields(state: ExpenseUiState, today: LocalDate, on: ExpenseInput, amount: FocusRequester) {
     val form = state.form
     val plan = state.plan
-    FieldBox("Kwota, zł", form.whole ?: form.items[0].amount, if (form.whole != null) on::setWhole else on::setAmount, keyboard = KeyboardType.Decimal, big = true)
-    plan?.change?.let { change ->
-        if (change.isLast || change.following > 0) LastingRow(form.lasting, plan, change, on::setLasting) else FieldNote("Zmieni się tylko ta rata, bo następne mają inną kwotę.", warning = null)
-        if (change.others.any { it.isDivided && it.date > change.entry.date }) FieldNote("Podział późniejszych rat na kredyt i odsetki policzy się od nowa, także poprawiony ręcznie.", warning = null)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DateField("Data", LocalDate.parse(form.date), today, on::setDate, Modifier.weight(1f))
-        FieldBox("Przebieg, km", form.odometer, on::setOdometer, Modifier.weight(1f), KeyboardType.Number)
-    }
-    OdometerNote(state.odometerHint, state.odometerNotice)
-    if (form.whole == null) return
-    FieldBox("W tym odsetki, zł", form.items[1].amount, on::setInterest, keyboard = KeyboardType.Decimal, computed = plan?.interestGr?.let(Numbers::money), last = true)
-    val gr = Numbers.parse(form.whole, 2) ?: return
-    val interest = plan?.interestGr ?: return
-    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
-        SplitRow("Kredyt", gr - interest, creditColor)
-        SplitRow("Odsetki", interest, App.colors.accent)
-        SplitBar(gr - interest, interest)
-    }
-    plan.leftGr?.let { left ->
-        Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(5.dp)) {
-            Text("Po tej racie zostanie", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            BigNumber("${Numbers.money(left)} zł", size = 32)
-            plan.lastDate?.let { Text("${plural(plan.remaining, "rata", "raty", "rat")}, do ${Dates.full(it)}", color = App.colors.secondary, fontSize = 15.sp) }
+    val whole = form.whole ?: form.items[0].amount
+    val interest = form.items.getOrNull(1)
+    Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
+        DayField(LocalDate.parse(form.date), form.time, today, on::setDate, on::setTime)
+        AmountRow({ CategoryIcon(BuiltInCategories.PURCHASE, null) }) {
+            AmountLine(whole, if (form.whole != null) on::setWhole else on::setAmount, it, amount, error = whole.isNotBlank() && Numbers.parse(whole, 2) == null)
         }
+        plan?.change?.let { change ->
+            if (change.isLast || change.following > 0) LastingRow(form.lasting, plan, change, on::setLasting) else FieldNote("Zmieni się tylko ta rata, bo następne mają inną kwotę.", warning = null)
+            if (change.others.any { it.isDivided && it.date > change.entry.date }) FieldNote("Podział późniejszych rat na kredyt i odsetki policzy się od nowa, także poprawiony ręcznie.", warning = null)
+        }
+        MileageRow(form.odometer, on::setOdometer, state.odometerNotice)
+        if (form.whole == null || interest == null) return@Column
+        val interestGr = plan?.interestGr ?: interest.amountGr
+        SplitCard(Numbers.parse(form.whole, 2)?.let { it - (interestGr ?: 0) }, interestGr ?: 0) {
+            NumberLine(
+                "W tym odsetki, zł", interest.amount, on::setInterest, "zł", it, computed = plan?.interestGr?.let(Numbers::money),
+                error = interest.amount.isNotBlank() && interest.amountGr == null, last = true,
+            )
+        }
+        Column {
+            plan?.leftGr?.let { Fact("Po tej racie zostanie", Numbers.money(it), "zł") }
+            plan?.lastDate?.let { Fact("Zostało rat", "${plan.remaining}, do ${Dates.full(it)}") }
+        }
+        FieldNote("Kredyt i odsetki liczą się same z kwoty raty. Gdy bank podał inny podział, popraw odsetki.", warning = null)
     }
-    FieldNote("Kredyt i odsetki liczą się same z kwoty raty. Gdy bank podał inny podział, popraw odsetki.", warning = null)
+}
+
+/** Podział raty z polem na odsetki. Bez kwoty raty nie wiadomo, ile z niej to kredyt, więc zostaje samo pole. */
+@Composable
+private fun SplitCard(creditGr: Long?, interestGr: Long, field: @Composable (Modifier) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
+        Text("Z czego się składa", color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+        if (creditGr != null && creditGr >= 0) Split(creditGr, interestGr, field = field) else SplitRow("Odsetki", App.colors.interest, field)
+    }
 }
 
 @Composable
@@ -185,17 +190,8 @@ const val PAID_OFF_NOTE = "Kredyt jest spłacony, więc raty nie dochodzą. Po u
 @Composable
 private fun DividedInstallment(form: ExpenseForm, early: Boolean, on: ExpenseInput) {
     val (credit, interest) = form.items
-    NumberRow("W tym odsetki") {
+    SplitCard(credit.amountGr, interest.amountGr ?: 0) {
         NumberLine("W tym odsetki, zł", interest.amount, on::setInterest, "zł", it, hint = "0,00", error = interest.amount.isNotBlank() && interest.amountGr == null, last = true)
-    }
-    val creditGr = credit.amountGr
-    if (creditGr != null) {
-        val interestGr = interest.amountGr ?: 0
-        Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
-            SplitRow("Kredyt", creditGr, creditColor)
-            SplitRow("Odsetki", interestGr, App.colors.accent)
-            SplitBar(creditGr, interestGr)
-        }
     }
     FieldNote(
         if (early) PAID_OFF_NOTE else "Podział liczy się sam. Gdy bank podał inny, popraw odsetki, a następne raty policzą się od nowa.",
@@ -268,7 +264,7 @@ private fun CategoryCard(category: Category, text: String?, action: String?, pic
         RoundIcon(AppIcons.of(category.id, category.parentId), look, back = if (picked) App.colors.background else look.back)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(category.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-            if (text != null) Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+            if (text != null) Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         }
         if (action != null) Text(action, color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -287,7 +283,7 @@ private fun ItemRow(
             Arrangement.Center,
         ) {
             Text(name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp)
-            if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 16.sp)
+            if (detail != null) Text(detail, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
         }
         NumberLine(
             "Kwota: $name", item.amount, onAmount, "zł", Modifier.weight(0.75f), size = 22, minWidth = 96.dp, computed = restGr?.let(Numbers::money),
@@ -296,7 +292,3 @@ private fun ItemRow(
         IconButton(onRemove, Modifier.size(40.dp)) { Icon(AppIcons.Close, "Usuń: $name", Modifier.size(20.dp), App.colors.secondary) }
     }
 }
-
-@Composable
-fun SectionTitle(text: String) =
-    Text(text, Modifier.padding(top = 6.dp), color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)

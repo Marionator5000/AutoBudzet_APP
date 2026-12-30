@@ -44,10 +44,11 @@ import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
-import pl.autobudzet.app.ui.theme.FieldBox
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.SectionTitle
+import pl.autobudzet.app.ui.theme.TextLine
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
@@ -77,7 +78,7 @@ fun CategoryPicker(
     Column(Modifier.fillMaxSize().background(App.colors.background).safeDrawingPadding()) {
         ScreenTitle("Wybierz kategorię", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN)) {
-            FieldBox("Szukaj", text, { text = it }, placeholder = "np. klocki, winieta", last = true)
+            TextLine("Szukaj", text, { text = it }, placeholder = "np. klocki, winieta", last = true)
             val suggestions = remember(text, suggester) { suggester.suggest(text) }
             if (suggestions.isNotEmpty()) {
                 Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {

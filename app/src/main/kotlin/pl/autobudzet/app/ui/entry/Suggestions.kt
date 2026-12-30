@@ -36,6 +36,6 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, color: 
             .then(modifier).clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 18.dp),
         Alignment.Center,
     ) {
-        Text(text, color = if (selected) App.colors.background else App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = if (selected) App.colors.background else App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     }
 }

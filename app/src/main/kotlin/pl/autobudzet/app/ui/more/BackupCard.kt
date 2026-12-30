@@ -70,7 +70,7 @@ fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
             RoundIcon(AppIcons.Cloud, CategoryLook.of(BuiltInCategories.UPKEEP))
             Column(Modifier.weight(1f)) {
                 Text("Kopia na Dysku", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                BigNumber(state.last?.let(::moment) ?: "jeszcze nie ma", size = 30)
+                BigNumber(state.last?.let(::moment) ?: "jeszcze nie ma", size = 26)
             }
         }
         val text = state.message ?: when {
@@ -78,7 +78,7 @@ fun BackupCard(model: BackupViewModel, onRestore: () -> Unit) {
             state.last == null -> "Codziennie w folderze ${DriveApi.FOLDER}, gdy coś się zmieni."
             else -> null
         }
-        if (text != null) Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
+        if (text != null) Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val label = if (state.busy) "Robię…" else if (state.needsConsent) "Połącz" else "Zrób teraz"
             PillButton(label, if (state.needsConsent) connect else model::backUpNow, Modifier.weight(1f), enabled = !state.busy, minHeight = 48.dp)

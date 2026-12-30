@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AskedPermission
+import pl.autobudzet.app.ui.theme.CORNER
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.KeepOrientation
 import pl.autobudzet.app.ui.theme.KeepScreenOn
@@ -80,15 +81,15 @@ fun VoiceSheet(voice: Voice, speech: Speech, onCancel: () -> Unit, onDone: () ->
     KeepOrientation()
     KeepScreenOn(voice.listening)
     val rows = remember(voice, voice.text) { voice.rows(voice.text) }
-    Box(Modifier.fillMaxSize().background(Color(0x991D1626)).pointerInput(Unit) { detectTapGestures { } }, Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(App.colors.ink.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { } }, Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp).background(App.colors.background, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).navigationBarsPadding()
+            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp).background(App.colors.background, RoundedCornerShape(topStart = CORNER, topEnd = CORNER)).navigationBarsPadding()
                 .padding(start = MARGIN, end = MARGIN, top = 12.dp, bottom = 16.dp),
             Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(if (voice.ready) "Słucham…" else if (voice.listening) "Chwila…" else "Mówienie", color = App.colors.ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
-                TextButton(onCancel) { Text("Anuluj", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                Text(if (voice.ready) "Słucham…" else if (voice.listening) "Chwila…" else "Mówienie", color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+                TextButton(onCancel) { Text("Anuluj", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
             }
             if (!permission.granted) NoMicrophone(permission)
             else if (microphone == null) Problem("W tym telefonie nie ma rozpoznawania mowy. Zainstaluj albo włącz aplikację Google.")
@@ -96,10 +97,10 @@ fun VoiceSheet(voice: Voice, speech: Speech, onCancel: () -> Unit, onDone: () ->
                 if (voice.listening) Bars { if (voice.ready) voice.level else 0f } else Paused(voice.problem, listen)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                     if (voice.text.isNotEmpty()) {
-                        Text("„${voice.text}”", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = App.colors.ink, fontSize = 18.sp, lineHeight = 25.sp)
+                        Text("„${voice.text}”", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = App.colors.ink, fontSize = 17.sp, lineHeight = 23.sp)
                     }
                     Column { rows.forEach { Understood(it) } }
-                    Text(voice.hint, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)
+                    Text(voice.hint, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 }
             }
             PillButton("Gotowe", { voice.onDone(voice.text); onDone() }, Modifier.fillMaxWidth(), enabled = rows.any { it.value != null })
@@ -122,18 +123,18 @@ private val BARS = listOf(14, 26, 40, 22, 48, 30, 44, 20, 34, 16)
 private fun Paused(problem: String?, onListen: () -> Unit) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         IconButton(onListen, Modifier.size(54.dp).background(App.colors.accent, CircleShape)) { Icon(AppIcons.Microphone, "Mów dalej", Modifier.size(27.dp), Color.White) }
-        Text(problem ?: "Dotknij mikrofonu, żeby mówić dalej.", Modifier.weight(1f), color = if (problem != null) App.colors.accentInk else App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
+        Text(problem ?: "Dotknij mikrofonu, żeby mówić dalej.", Modifier.weight(1f), color = if (problem != null) App.colors.danger else App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
 @Composable
-private fun Problem(text: String) = Text(text, Modifier.padding(vertical = 8.dp), color = App.colors.accentInk, fontSize = 16.sp, lineHeight = 23.sp)
+private fun Problem(text: String) = Text(text, Modifier.padding(vertical = 8.dp), color = App.colors.danger, fontSize = 17.sp, lineHeight = 23.sp)
 
 @Composable
 private fun NoMicrophone(permission: AskedPermission) {
     val how = if (permission.refused) " W ustawieniach wybierz: Uprawnienia, Mikrofon, Zezwalaj." else ""
-    Text("Aplikacja nie ma zgody na mikrofon. Nagrania nie zapisuje; mowę zamienia na tekst usługa z telefonu, zwykle Google.$how", color = App.colors.ink, fontSize = 16.sp, lineHeight = 23.sp)
-    PillButton("Pozwól na mikrofon", permission.ask, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+    Text("Aplikacja nie ma zgody na mikrofon. Nagrania nie zapisuje; mowę zamienia na tekst usługa z telefonu, zwykle Google.$how", color = App.colors.ink, fontSize = 17.sp, lineHeight = 23.sp)
+    PillButton("Pozwól na mikrofon", permission.ask, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
 }
 
 @Composable
@@ -141,8 +142,8 @@ private fun Understood(row: VoiceRow) {
     Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(20.dp)) { if (row.value != null) Icon(AppIcons.Check, contentDescription = null, Modifier.size(20.dp), CategoryLook.of(BuiltInCategories.INSURANCE).ink) }
         Column(Modifier.weight(1f)) {
-            Text(row.label, color = App.colors.secondary, fontSize = 16.sp, lineHeight = 20.sp)
-            if (row.note != null) Text(row.note, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 16.sp)
+            Text(row.label, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp)
+            if (row.note != null) Text(row.note, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
         }
         if (row.value != null) {
             val text = buildAnnotatedString {

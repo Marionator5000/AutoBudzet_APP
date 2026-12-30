@@ -31,21 +31,21 @@ internal fun TankCard(volumeMl: Long?, tankMl: Long?, status: @Composable () -> 
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Zatankowano", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+                Text("Zatankowano", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                 val litres = volumeMl?.let(Numbers::litres)
                 if (tankMl != null) {
-                    BigNumber(percent?.let { "$it%" } ?: "–", Modifier.padding(vertical = 4.dp), size = 50)
+                    BigNumber(percent?.let { "$it%" } ?: "–", Modifier.padding(vertical = 4.dp), size = 52)
                     val tank = "z ${Numbers.price(tankMl).removeSuffix(",00")} l baku"
-                    Text(if (litres == null) tank else "$litres l $tank", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
+                    Text(if (litres == null) tank else "$litres l $tank", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 } else {
-                    BigNumber(litres?.let { "$it l" } ?: "–", Modifier.padding(vertical = 4.dp), size = 40)
+                    BigNumber(litres?.let { "$it l" } ?: "–", Modifier.padding(vertical = 4.dp), size = 36)
                 }
                 status()
             }
             Canister(percent?.let { it / 100f } ?: 0f)
         }
         if (tankMl == null) {
-            Text("Podaj w „Danych auta” pojemność baku, a pokażę, jaką jego część zatankowano.", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
+            Text("Podaj w „Danych auta” pojemność baku, a pokażę, jaką jego część zatankowano.", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
             help()
         }
     }

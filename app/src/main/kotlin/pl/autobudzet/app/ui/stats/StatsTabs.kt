@@ -75,6 +75,7 @@ private const val FEW_MONTHS = 3
 internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsViewModel, onOpen: (Long) -> Unit) {
     val stats = state.stats
     Hero(Numbers.money(stats.totalGr), "zł") {
+        purchaseNote(state)?.let { Note(it) }
         comparison(state, today)?.let { (text, more) -> Compared(text, more) }
         if (state.several) Note(together(state))
     }
@@ -100,6 +101,11 @@ internal fun OverviewTab(state: StatsUiState, today: LocalDate, model: StatsView
     if (stats.groups.isNotEmpty()) Shares(stats.groups, stats.totalGr)
     state.compare?.let { YearLines(it, today) }
     if (state.month != null) Biggest(state, onOpen)
+}
+
+/** Historia zawsze liczy zakup auta, więc tu trzeba powiedzieć, czy jest w sumie, i podać tę samą kwotę co tam. */
+private fun purchaseNote(state: StatsUiState): String? = state.stats.run {
+    if (purchaseGr == 0L) null else (if (state.withPurchase) "w tym zakup auta ${Numbers.money(purchaseGr)} zł" else "bez zakupu auta; razem z nim ${Numbers.money(totalGr + purchaseGr)} zł")
 }
 
 /** Zdanie pod sumą; druga wartość mówi, czy wydano więcej, a pusta, że nie ma czego chwalić ani ganić. */
@@ -151,9 +157,9 @@ private fun CarRows(state: StatsUiState, line: (StatsCar, Stats) -> Pair<List<St
                 Box(Modifier.size(12.dp).background(carColor(i), CircleShape))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     Text(car.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-                    Text(details.joinToString(" · ").ifEmpty { "za mało danych o przebiegu" }, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+                    Text(details.joinToString(" · ").ifEmpty { "za mało danych o przebiegu" }, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 }
-                Text(value, color = App.colors.ink, fontSize = 20.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
+                Text(value, color = App.colors.ink, fontSize = 22.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
             }
             HorizontalDivider(color = App.colors.line)
         }

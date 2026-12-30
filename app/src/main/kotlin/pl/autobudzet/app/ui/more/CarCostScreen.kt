@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.ui.car.creditColor
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
@@ -42,6 +41,7 @@ import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.Note
 import pl.autobudzet.app.ui.theme.PillButton
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.CarCost
 import pl.autobudzet.core.Dates
@@ -66,10 +66,10 @@ fun CarCostScreen(state: CarCostUiState?, onBack: () -> Unit, onPurchase: () -> 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
             // Twarda spacja, żeby liczba nie rozstała się z jednostką
             val driven = cost.km?.let { ", " + "${Numbers.km(it)} km".replace(' ', '\u00a0') }.orEmpty()
-            Text("${state.name}, ${Dates.full(cost.from)} – ${Dates.full(cost.to)}$driven", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 21.sp)
+            Text("${state.name}, ${Dates.full(cost.from)} – ${Dates.full(cost.to)}$driven", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
             Column {
                 SectionTitle(if (cost.priceGr != null) "Kosztowało Cię" else if (cost.interestGr > 0) "Jazda, utrzymanie i odsetki" else "Jazda i utrzymanie")
-                BigNumber("${signed(cost.costGr)} zł", size = 50)
+                BigNumber("${signed(cost.costGr)} zł", size = 52)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 cost.perMonthGr?.let { Figure(if (it < 0) "− ${Numbers.zloty(-it)} zł" else "${Numbers.zloty(it)} zł", "na miesiąc", Modifier.weight(1f)) }
@@ -77,11 +77,11 @@ fun CarCostScreen(state: CarCostUiState?, onBack: () -> Unit, onPurchase: () -> 
             }
             if (cost.priceGr != null && cost.undivided) {
                 Note("Nie znam kwoty kredytu, więc odsetki są tu policzone w przybliżeniu. Uzupełnij zakup, a policzę je dokładnie.")
-                PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+                PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
             }
             if (cost.priceGr == null) {
                 Note("Podaj, za ile kupiono auto, a policzę też utratę wartości i cały koszt.")
-                PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), minHeight = 52.dp)
+                PillButton("Uzupełnij zakup", onPurchase, Modifier.fillMaxWidth(), minHeight = 48.dp)
             }
             Parts(cost)
             if (cost.priceGr != null) Sources(cost)
@@ -98,7 +98,7 @@ private fun signed(gr: Long) = if (gr < 0) "− ${Numbers.money(-gr)}" else Numb
 @Composable
 private fun Card(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
-        Text(title, color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         content()
     }
 }
@@ -106,7 +106,7 @@ private fun Card(title: String, content: @Composable () -> Unit) {
 /** Na co poszły pieniądze; części sumują się do całego kosztu. */
 @Composable
 private fun Parts(cost: CarCost) = Card("Na co to poszło") {
-    val parts = listOf(cost.lossGr to creditColor, cost.feesGr to feesColor, cost.interestGr to App.colors.accent, cost.runningGr to runningColor).filter { it.first > 0 }
+    val parts = listOf(cost.lossGr to creditColor, cost.feesGr to feesColor, cost.interestGr to App.colors.interest, cost.runningGr to runningColor).filter { it.first > 0 }
     if (parts.size > 1) {
         Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape), Arrangement.spacedBy(3.dp)) {
             parts.forEach { (gr, color) -> Box(Modifier.weight(gr.toFloat()).fillMaxHeight().background(color)) }
@@ -120,7 +120,7 @@ private fun Parts(cost: CarCost) = Card("Na co to poszło") {
         Detail(sold + taken)
     }
     if (cost.feesGr > 0) Part(if (cost.undivided) "Odsetki i opłaty" else "Opłaty przy zakupie", cost.feesGr, feesColor)
-    if (cost.interestGr > 0) Part("Odsetki od kredytu", cost.interestGr, App.colors.accent)
+    if (cost.interestGr > 0) Part("Odsetki od kredytu", cost.interestGr, App.colors.interest)
     Part("Jazda i utrzymanie", cost.runningGr, runningColor)
     cost.running.forEach { Detail(it.name, Numbers.money(it.amountGr)) }
 }
@@ -140,8 +140,8 @@ private fun Sources(cost: CarCost) = Card("Skąd ta kwota") {
 @Composable
 private fun Sum(label: String, gr: Long, weight: FontWeight = FontWeight.SemiBold) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp, lineHeight = 21.sp)
-        Text("${signed(gr)} zł", color = App.colors.ink, fontSize = 16.sp, fontWeight = weight)
+        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp)
+        Text("${signed(gr)} zł", color = App.colors.ink, fontSize = 17.sp, fontWeight = weight)
     }
 }
 
@@ -149,23 +149,23 @@ private fun Sum(label: String, gr: Long, weight: FontWeight = FontWeight.SemiBol
 private fun Part(label: String, gr: Long, color: Color) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).background(color, CircleShape))
-        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp)
-        Text("${signed(gr)} zł", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp)
+        Text("${signed(gr)} zł", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun Detail(text: String, value: String? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 22.dp), Arrangement.spacedBy(10.dp)) {
-        Text(text, Modifier.weight(1f), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
-        if (value != null) Text(value, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+        Text(text, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
+        if (value != null) Text(value, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
 @Composable
 private fun Figure(value: String, label: String, modifier: Modifier) {
     Column(modifier) {
-        BigNumber(value, size = 30)
-        Text(label, color = App.colors.secondary, fontSize = 14.sp)
+        BigNumber(value, size = 26)
+        Text(label, color = App.colors.secondary, fontSize = 15.sp)
     }
 }

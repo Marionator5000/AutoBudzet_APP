@@ -5,24 +5,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import pl.autobudzet.app.ui.entry.AmountLine
+import pl.autobudzet.app.ui.entry.AmountRow
 import pl.autobudzet.app.ui.entry.Chip
+import pl.autobudzet.app.ui.entry.DayField
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.OdometerNote
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.purchase.Choice
 import pl.autobudzet.app.ui.purchase.Line
-import pl.autobudzet.app.ui.theme.DateField
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.app.ui.theme.SectionTitle
+import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Numbers
 
 /** Rozstanie z autem: sprzedaż albo coś innego, a gdy trwają raty, także co z nimi. */
@@ -43,15 +49,15 @@ fun PartingScreen(model: PartingViewModel, today: LocalDate = LocalDate.now(), o
                 Chip(label, picked, Modifier.semantics { selected = picked }) { model.change { it.copy(sold = sold) } }
             }
         }
+        DayField(LocalDate.parse(form.date), "", today, { date -> model.change { it.copy(date = date.toString()) } })
         if (form.sold) {
-            FieldBox("Cena sprzedaży, zł", form.price, { v -> model.change { it.copy(price = v) } }, keyboard = KeyboardType.Decimal, big = true)
+            AmountRow({ CategoryIcon(BuiltInCategories.PURCHASE, null) }, "Cena sprzedaży") {
+                AmountLine(form.price, { v -> model.change { it.copy(price = v) } }, it, remember { FocusRequester() }, error = form.price.isNotBlank() && Numbers.parse(form.price, 2) == null, label = "Cena sprzedaży, zł")
+            }
         } else {
             Note("Na przykład oddane, zezłomowane albo skradzione.")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DateField("Data", LocalDate.parse(form.date), today, { date -> model.change { it.copy(date = date.toString()) } }, Modifier.weight(1f))
-            FieldBox("Przebieg, km", form.km, { v -> model.change { it.copy(km = v) } }, Modifier.weight(1f), KeyboardType.Number, last = true)
-        }
+        FieldRow("Przebieg, km", form.km, { v -> model.change { it.copy(km = v) } }, KeyboardType.Number, last = true)
         OdometerNote(math.kmHint, math.kmNotice)
         if (math.asksAboutLoan) LoanChoices(form, math, model::change)
     }
@@ -66,7 +72,7 @@ private fun LoanChoices(form: PartingForm, math: PartingMath, onChange: ((Partin
             if (math.fate == LoanFate.PAID_OFF) LeftFromSale(math)
         }
         if (math.fate == LoanFate.PAID_OFF) {
-            FieldBox("Kwota spłaty z banku, zł", form.bank, { v -> onChange { it.copy(bank = v) } }, keyboard = KeyboardType.Decimal, computed = math.estimateGr?.let(Numbers::money), last = true)
+            FieldRow("Kwota spłaty z banku, zł", form.bank, { v -> onChange { it.copy(bank = v) } }, KeyboardType.Decimal, computed = math.estimateGr?.let(Numbers::money), last = true)
         }
     }
     Choice("Dalej spłacam raty", "Raty będą dochodzić jak dotąd.", math.fate == LoanFate.REPAYING, { pick(LoanFate.REPAYING) })

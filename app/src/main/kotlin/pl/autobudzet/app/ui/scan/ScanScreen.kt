@@ -98,9 +98,9 @@ fun ScanScreen(scan: Scan, camera: TextCamera, lastKm: Int?, onBack: () -> Unit)
             // Bez zgody nie ma czego odczytać
             if (allowed.granted && !wide) Found(scan, lastKm)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (scan.choices.isEmpty()) PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 58.dp)
-                else PillButton("Anuluj", onBack, Modifier.weight(1f), primary = false, minHeight = 58.dp)
-                PillButton("Zatwierdź", scan::confirm, Modifier.weight(2f), enabled = scan.found, minHeight = 58.dp)
+                if (scan.choices.isEmpty()) PillButton("Pomiń", { scan.skip(step) }, Modifier.weight(1f), primary = false, minHeight = 62.dp)
+                else PillButton("Anuluj", onBack, Modifier.weight(1f), primary = false, minHeight = 62.dp)
+                PillButton("Zatwierdź", scan::confirm, Modifier.weight(2f), enabled = scan.found, minHeight = 62.dp)
             }
         }
     }
@@ -202,9 +202,9 @@ private fun Found(scan: Scan, lastKm: Int?) {
         Modifier.fillMaxWidth().background(App.colors.card, AppShape).heightIn(min = 100.dp).padding(horizontal = CARD_PADDING, vertical = 12.dp),
         Arrangement.spacedBy(3.dp),
     ) {
-        Text(title, color = App.colors.secondary, fontSize = 14.sp)
+        Text(title, color = App.colors.secondary, fontSize = 15.sp)
         BigNumber(number, size = 36)
-        Text(note, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+        Text(note, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
@@ -225,7 +225,7 @@ private fun details(receipt: Receipt): String {
 private fun NoCamera(permission: AskedPermission) {
     Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
         val how = if (permission.refused) " W ustawieniach wybierz: Uprawnienia, Aparat, Zezwalaj." else ""
-        Text("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.$how", color = Color.White, fontSize = 17.sp, lineHeight = 25.sp)
-        PillButton("Pozwól na aparat", permission.ask, minHeight = 52.dp)
+        Text("Aplikacja nie ma zgody na aparat. Zdjęcia nigdzie się nie zapisują.$how", color = Color.White, fontSize = 17.sp, lineHeight = 23.sp)
+        PillButton("Pozwól na aparat", permission.ask, minHeight = 48.dp)
     }
 }

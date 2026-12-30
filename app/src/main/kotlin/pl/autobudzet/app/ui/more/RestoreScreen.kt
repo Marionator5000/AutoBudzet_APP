@@ -267,7 +267,7 @@ fun RestoreScreen(model: RestoreViewModel, token: suspend () -> AuthResult, onBa
             (if (one != null) "Wróci stan z kopii: ${moment(one.createdAt)}. " else "Wróci najnowsza kopia każdego auta. ") +
                 (if (it.newerChanges) "Ostatnie zmiany nie mają jeszcze kopii na Dysku. " else "") +
                 "Obecne wpisy zostaną odłożone w telefonie i będzie można do nich wrócić z tego samego miejsca.",
-            "Zastąp", "Anuluj", model::confirm, model::cancel,
+            "Zastąp", onYes = model::confirm, onNo = model::cancel,
         )
     }
 }
@@ -280,9 +280,9 @@ private fun Cars(state: RestoreState.Cars, onAll: () -> Unit, onOpen: (RestoreGr
     ) {
         Text("Nowy telefon?", color = App.colors.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Message(if (several) "Przywraca najnowszą kopię każdego auta naraz." else "Przywraca najnowszą kopię auta.")
-        PillButton(if (several) "Odtwórz wszystkie auta" else "Odtwórz najnowszą kopię", onAll, Modifier.fillMaxWidth(), minHeight = 54.dp)
+        PillButton(if (several) "Odtwórz wszystkie auta" else "Odtwórz najnowszą kopię", onAll, Modifier.fillMaxWidth())
     }
-    Text("Albo wybierz jedno auto", Modifier.padding(top = 10.dp), color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    Text("Albo wybierz jedno auto", Modifier.padding(top = 10.dp), color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     Column {
         state.groups.forEach { group ->
             Row(
@@ -297,7 +297,7 @@ private fun Cars(state: RestoreState.Cars, onAll: () -> Unit, onOpen: (RestoreGr
                         "z czasu jednego auta".takeIf { group.older }, newest.entryCount?.let(::entries).takeIf { !group.older },
                         plural(group.copies.size, "kopia", "kopie", "kopii"),
                     )
-                    Text("${moment(newest.createdAt)}\n${details.joinToString(", ")}", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+                    Text("${moment(newest.createdAt)}\n${details.joinToString(", ")}", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 }
                 Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp), App.colors.secondary)
             }
@@ -311,7 +311,7 @@ private fun entries(count: Int) = plural(count, "wpis", "wpisy", "wpisów")
 
 @Composable
 private fun Files(files: List<RestoreChoice>, onPick: (RestoreChoice) -> Unit, title: String? = null) {
-    if (title != null) Text(title, color = App.colors.ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+    if (title != null) Text(title, color = App.colors.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
     Message("Wybierz kopię. Najnowsza jest na górze.")
     Column {
         files.forEach { file ->
@@ -320,7 +320,7 @@ private fun Files(files: List<RestoreChoice>, onPick: (RestoreChoice) -> Unit, t
             ) {
                 Text(moment(file.createdAt), color = App.colors.ink, fontSize = 22.sp)
                 val details = listOfNotNull(file.entryCount?.let(::entries), file.note).joinToString(", ")
-                if (details.isNotEmpty()) Text(details, color = App.colors.secondary, fontSize = 14.sp)
+                if (details.isNotEmpty()) Text(details, color = App.colors.secondary, fontSize = 15.sp)
             }
             HorizontalDivider(color = App.colors.line)
         }
@@ -328,4 +328,4 @@ private fun Files(files: List<RestoreChoice>, onPick: (RestoreChoice) -> Unit, t
 }
 
 @Composable
-private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal)
+private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal)

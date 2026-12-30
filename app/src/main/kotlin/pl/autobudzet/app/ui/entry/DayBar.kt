@@ -47,7 +47,7 @@ internal fun DayBar(text: String, back: DayArrow, forward: DayArrow, middle: Mod
     Row(Modifier.fillMaxWidth().background(App.colors.card, AppShape), verticalAlignment = Alignment.CenterVertically) {
         Arrow(AppIcons.Back, back)
         Box(Modifier.weight(1f).then(middle).heightIn(min = 48.dp), Alignment.Center) {
-            Text(text, color = App.colors.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(text, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
         Arrow(AppIcons.Forward, forward)
     }
@@ -63,24 +63,24 @@ private fun Arrow(icon: ImageVector, arrow: DayArrow) {
 
 /**
  * Dzień wpisu w formularzu: strzałki zmieniają go o jeden, a dotknięcie otwiera kalendarz, z którego można przejść do godziny.
- * [time] to GG:MM albo pusty tekst; przyszłych dni nie da się wybrać.
+ * [time] to GG:MM albo pusty tekst, a bez [onTime] liczy się tylko dzień. Przyszłych dni nie da się wybrać.
  */
 @Composable
-internal fun DayField(date: LocalDate, time: String, today: LocalDate, onDate: (LocalDate) -> Unit, onTime: (LocalTime?) -> Unit) {
+internal fun DayField(date: LocalDate, time: String, today: LocalDate, onDate: (LocalDate) -> Unit, onTime: ((LocalTime?) -> Unit)? = null) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var timing by rememberSaveable { mutableStateOf(false) }
     val known = time.ifEmpty { null }?.let(LocalTime::parse)
     DayBar(
         dayText(date, known), DayArrow("Dzień wcześniej") { onDate(date.minusDays(1)) }, DayArrow("Dzień później", { onDate(date.plusDays(1)) }.takeIf { date < today }),
-        Modifier.clip(AppShape).clickable(onClickLabel = "Zmień datę albo godzinę", role = Role.Button) { picking = true }
+        Modifier.clip(AppShape).clickable(onClickLabel = if (onTime == null) "Zmień datę" else "Zmień datę albo godzinę", role = Role.Button) { picking = true }
             .semantics { contentDescription = "Data"; stateDescription = dayText(date, known) },
     )
     if (picking) {
-        val clock = DialogButton(if (known == null) "Dodaj godzinę" else "Godzina ${Dates.time(known)}") { picked ->
+        val clock = if (onTime == null) null else DialogButton(if (known == null) "Dodaj godzinę" else "Godzina ${Dates.time(known)}") { picked ->
             if (picked != null && picked != date) onDate(picked)
             timing = true
         }
         DateDialog(date, date, { it <= today }, clock, onDate) { picking = false }
     }
-    if (timing) TimeDialog(known, onTime) { timing = false }
+    if (timing && onTime != null) TimeDialog(known, onTime) { timing = false }
 }

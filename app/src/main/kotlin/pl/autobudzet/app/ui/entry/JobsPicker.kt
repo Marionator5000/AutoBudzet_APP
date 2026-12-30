@@ -34,6 +34,7 @@ import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.TextLine
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategorySuggester
@@ -104,6 +105,6 @@ fun JobsPicker(items: List<ItemForm>, categories: List<Category>, suggester: Cat
         PillButton(next, { onDone(picked) }, Modifier.fillMaxWidth().padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), enabled = picked.isNotEmpty())
     }
     if (asking) {
-        Question("Odrzucić zaznaczenie?", "To, co zaznaczono na tej liście, nie trafi do wpisu.", "Odrzuć", "Wróć do listy", onYes = { asking = false; onBack() }) { asking = false }
+        Question("Odrzucić zaznaczenie?", "To, co zaznaczono na tej liście, nie trafi do wpisu.", "Odrzuć", danger = true, onYes = { asking = false; onBack() }) { asking = false }
     }
 }

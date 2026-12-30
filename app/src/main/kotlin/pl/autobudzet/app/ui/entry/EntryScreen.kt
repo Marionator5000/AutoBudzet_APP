@@ -123,6 +123,6 @@ fun EntryScreen(
         voice?.let { current -> VoiceSheet(current, speech, onCancel = { voice = null }) { voice = null } }
     }
     if (deleting && onDelete != null) {
-        Question("Usunąć ten wpis?", "Zaraz po usunięciu możesz to jeszcze cofnąć.", "Usuń", "Anuluj", onYes = { deleting = false; onDelete() }) { deleting = false }
+        Question("Usunąć ten wpis?", "Zaraz po usunięciu możesz to jeszcze cofnąć.", "Usuń", danger = true, onYes = { deleting = false; onDelete() }) { deleting = false }
     }
 }

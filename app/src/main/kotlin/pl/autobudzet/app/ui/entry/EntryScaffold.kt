@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,12 +75,12 @@ fun FormScaffold(
         Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 12.dp, end = MARGIN), verticalAlignment = Alignment.CenterVertically) {
             IconButton(leave) { Icon(AppIcons.Back, "Wróć", tint = App.colors.ink) }
             Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
-            if (onDelete != null) TextButton(onDelete, contentPadding = PaddingValues(start = 12.dp)) { Text("Usuń", color = App.colors.accentInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            if (onDelete != null) IconButton(onDelete, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Bin, "Usuń", Modifier.size(25.dp), App.colors.danger) }
         }
         header()
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = MARGIN, vertical = 12.dp),
-            Arrangement.spacedBy(10.dp), content = content,
+            Arrangement.spacedBy(8.dp), content = content,
         )
         // Nad klawiaturą jest ciasno, a w telefonie trzymanym poziomo przycisk aparatu zabrałby całe miejsce na pola
         val typing = WindowInsets.isImeVisible
@@ -94,19 +93,22 @@ fun FormScaffold(
         }
         if (problem != null) {
             Text(
-                problem, Modifier.fillMaxWidth().padding(horizontal = MARGIN), color = App.colors.secondary, fontSize = 14.sp,
-                lineHeight = 19.sp, textAlign = TextAlign.Center,
+                problem, Modifier.fillMaxWidth().padding(horizontal = MARGIN), color = if (isMissing(problem)) App.colors.secondary else App.colors.danger, fontSize = 15.sp,
+                lineHeight = 20.sp, textAlign = TextAlign.Center,
             )
         }
         PillButton(saveLabel, { if (doubt != null) doubting = true else onSave() }, Modifier.fillMaxWidth().padding(start = MARGIN, top = if (typing) 8.dp else 10.dp, end = MARGIN, bottom = if (typing) 10.dp else 16.dp), enabled = !blocked, minHeight = if (typing) 54.dp else 62.dp)
     }
     if (doubting && doubt != null) {
-        Question(doubtTitle, doubt, "Zapisz mimo to", "Popraw", onYes = { doubting = false; onSave() }) { doubting = false }
+        Question(doubtTitle, doubt, "Zapisz mimo to", onYes = { doubting = false; onSave() }) { doubting = false }
     }
     if (asking) {
-        Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", "Wróć do wpisu", onYes = { asking = false; onBack() }) { asking = false }
+        Question("Odrzucić zmiany?", "To, co wpisano, nie zostało zapisane.", "Odrzuć", danger = true, onYes = { asking = false; onBack() }) { asking = false }
     }
 }
+
+/** Czegoś jeszcze nie wpisano; to nie pomyłka, więc nie jest na czerwono. */
+private fun isMissing(problem: String) = listOf("Wpisz", "Wybierz", "Podaj", "Dodaj").any(problem::startsWith)
 
 /** Aparat albo mikrofon pod formularzem. */
 @Composable
@@ -118,10 +120,10 @@ internal fun RoundButton(icon: ImageVector, label: String, size: Dp, onClick: ()
 fun OdometerNote(hint: String?, notice: OdometerNotice?) = FieldNote(hint, notice?.text)
 
 @Composable
-fun FieldNote(hint: String?, warning: String?, inset: Dp = 16.dp) {
+fun FieldNote(hint: String?, warning: String?) {
     val text = warning ?: hint ?: return
     Text(
-        text, Modifier.padding(horizontal = inset), color = if (warning != null) App.colors.accentInk else App.colors.secondary,
-        fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (warning != null) FontWeight.SemiBold else FontWeight.Normal,
+        text, color = if (warning != null) App.colors.danger else App.colors.secondary,
+        fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (warning != null) FontWeight.SemiBold else FontWeight.Normal,
     )
 }

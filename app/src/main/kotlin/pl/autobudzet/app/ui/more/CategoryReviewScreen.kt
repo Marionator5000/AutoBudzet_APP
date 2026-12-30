@@ -44,13 +44,13 @@ import pl.autobudzet.app.data.quietly
 import pl.autobudzet.app.ui.entry.CategoryPicker
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.Category
 import pl.autobudzet.core.CategoryChange
@@ -140,7 +140,7 @@ fun CategoryReviewScreen(model: CategoryReviewViewModel, onLeave: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(
                 "Oto propozycje dokładniejszych kategorii. Dotknij, żeby wybrać inną. Kwoty, daty i przebiegi się nie zmienią.",
-                color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp,
+                color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
             )
             Changes("Sprawdź te, których nie jestem pewien", state, sure = false) { picking = it }
             Changes("Te pasują jednoznacznie", state, sure = true) { picking = it }
@@ -148,7 +148,7 @@ fun CategoryReviewScreen(model: CategoryReviewViewModel, onLeave: () -> Unit) {
         FieldNote(hint = null, warning = state.problem)
         Column(Modifier.padding(start = MARGIN, top = 10.dp, end = MARGIN, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
             PillButton("Zapisz nowe kategorie", model::save, Modifier.fillMaxWidth(), enabled = !state.saving)
-            PillButton("Zostaw, jak jest", { skipping = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.saving, minHeight = 52.dp)
+            PillButton("Zostaw, jak jest", { skipping = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.saving, minHeight = 48.dp)
         }
     }
     if (skipping) {
@@ -170,9 +170,9 @@ private fun Changes(title: String, state: ReviewUiState, sure: Boolean, onOpen: 
                 CategoryIcon(after, 42.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     val what = listOfNotNull(before?.name, change.item.description).joinToString(": ")
-                    Text("$what, ${Numbers.money(change.item.amountGr)} zł", color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                    Text("$what, ${Numbers.money(change.item.amountGr)} zł", color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                     Text((main ?: after)?.name.orEmpty(), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-                    Text(if (main == null) "bez podkategorii" else after?.name.orEmpty(), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                    Text(if (main == null) "bez podkategorii" else after?.name.orEmpty(), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 }
                 Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp), App.colors.secondary)
             }

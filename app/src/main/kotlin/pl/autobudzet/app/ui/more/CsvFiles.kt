@@ -2,11 +2,11 @@ package pl.autobudzet.app.ui.more
 
 import android.content.ContentResolver
 import android.net.Uri
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.buffer
 import okio.source
-import java.io.IOException
 
 /** Tyle zajęłoby kilkadziesiąt tysięcy wpisów; większy plik został wybrany przez pomyłkę. */
 const val MAX_CSV_BYTES = 5_000_000

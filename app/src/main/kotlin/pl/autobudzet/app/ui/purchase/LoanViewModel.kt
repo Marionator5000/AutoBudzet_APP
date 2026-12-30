@@ -21,8 +21,8 @@ import pl.autobudzet.core.Entry
 import pl.autobudzet.core.Loan
 import pl.autobudzet.core.Numbers
 import pl.autobudzet.core.agreed
-import pl.autobudzet.core.due
 import pl.autobudzet.core.canRecount
+import pl.autobudzet.core.due
 import pl.autobudzet.core.forecast
 import pl.autobudzet.core.installmentsUntil
 import pl.autobudzet.core.looksMiscounted
@@ -174,9 +174,9 @@ class LoanViewModel(saved: SavedStateHandle, private val repository: EntryReposi
         val rate = loan.yearlyBasisPoints(entries)?.takeIf { !paidOff }?.let { "Z kwoty raty wynika oprocentowanie około ${PurchaseMath.tenths(it.toLong(), 10)}% rocznie." }
         val lastDate = if (forecast != null && loan.added + forecast.installments > 0) loan.dateOf(loan.added + forecast.installments) else loan.lastDate
         val (money, label) = when {
-            form.planned == null -> loan.amountGr * loan.count to "zł razem"
-            forecast == null -> loan.leftGr to "zł zostało"
-            else -> loan.repaid(entries)!!.leftGr to "zł kredytu zostało"
+            form.planned == null -> loan.amountGr * loan.count to "Razem"
+            forecast == null -> loan.leftGr to "Zostało"
+            else -> loan.repaid(entries)!!.leftGr to "Kredytu zostało"
         }
         return LoanSummary(Numbers.money(money), label, Dates.full(lastDate), notes + listOfNotNull(rate))
     }

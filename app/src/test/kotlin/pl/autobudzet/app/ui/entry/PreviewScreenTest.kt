@@ -65,7 +65,7 @@ class PreviewScreenTest : FormTest() {
         runBlocking { repo.save(lastRefuel().copy(time = LocalTime.of(17, 42))) }
         open(lastRefuel().id)
         assertEquals("kwota jest u góry i w tabelce", 2, rule.countText("268,13 zł"))
-        shown("21 grudnia 2026, 17:42", "6,08 zł", "44,10 l", "84320 km", "74%", "44,10 l z 60 l baku", "Do pełna", "Przy obwodnicy", "639 km", "6,9 l/100 km", "0,42 zł")
+        shown("21 grudnia 2026, 17:42", "6,08 zł", "44,10 l", "84 320 km", "74%", "44,10 l z 60 l baku", "Do pełna", "Przy obwodnicy", "639 km", "6,9 l/100 km", "0,42 zł")
         rule.onNodeWithContentDescription("Nowszy wpis").assertIsNotEnabled()
         rule.onNodeWithText("Tankowanie").assertIsDisplayed()
         rule.photo("podglad-tankowanie")
@@ -102,7 +102,7 @@ class PreviewScreenTest : FormTest() {
         open(lastRefuel().id, fontScale = 2f)
         shown("Cena za kilometr")
         rule.photo("podglad-tankowanie-ogromna-czcionka")
-        for (text in listOf("1234,56 zł", "6,9 l/100 km", "6,08 zł", "84320 km", "44,10 l", "0,42 zł")) {
+        for (text in listOf("1 234,56 zł", "6,9 l/100 km", "6,08 zł", "84 320 km", "44,10 l", "0,42 zł")) {
             val results = mutableListOf<TextLayoutResult>()
             rule.onAllNodesWithText(text).fetchSemanticsNodes().forEach { it.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
             assertEquals("cała liczba się mieści: $text", List(results.size) { false }, results.map { it.hasVisualOverflow })
@@ -147,7 +147,7 @@ class PreviewScreenTest : FormTest() {
         runBlocking { repo.save(rate.copy(odometerKm = 84105)) }
         open(rate.id)
         rule.onNodeWithText("Rata 12 z 60").assertIsDisplayed()
-        shown("10 grudnia 2026", "1245,00 zł", "84 105 km", "Zakup i finansowanie", "Z czego się składa", "863,90 zł", "381,10 zł", "50 046,50 zł")
+        shown("10 grudnia 2026", "1 245,00 zł", "84 105 km", "Zakup i finansowanie", "Z czego się składa", "863,90 zł", "381,10 zł", "50 046,50 zł")
         rule.photo("podglad-rata")
     }
 
@@ -155,7 +155,7 @@ class PreviewScreenTest : FormTest() {
         open(lastRefuel().id)
         val before = entries().size
         rule.onNodeWithContentDescription("Usuń").performClick()
-        rule.onNodeWithText("Anuluj").performClick()
+        rule.onNodeWithText("Wróć").performClick()
         assertEquals(before, entries().size)
         rule.onNodeWithContentDescription("Usuń").performClick()
         rule.onNodeWithText("Usuń").performClick()

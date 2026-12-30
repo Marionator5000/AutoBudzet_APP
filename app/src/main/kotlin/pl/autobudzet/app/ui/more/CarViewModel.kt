@@ -92,7 +92,7 @@ class CarViewModel(
                 CarForm(
                     name, fuel, startOdometerKm.toString(),
                     make = make.orEmpty(), model = model.orEmpty(), year = year?.toString().orEmpty(), plate = plate.orEmpty(), vin = vin.orEmpty(),
-                    tank = tankMl?.let(Numbers::price).orEmpty(), now = now?.km?.toString().orEmpty(), nowDate = now?.date?.toString(),
+                    tank = tankMl?.let(Numbers::price)?.removeSuffix(",00").orEmpty(), now = now?.km?.toString().orEmpty(), nowDate = now?.date?.toString(),
                 )
             } ?: CarForm()
         }

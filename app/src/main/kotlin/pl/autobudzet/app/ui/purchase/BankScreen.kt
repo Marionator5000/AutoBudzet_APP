@@ -70,9 +70,9 @@ fun BankScreen(model: BankViewModel, onLeave: () -> Unit) {
             Note("Przepisz kwotę z aplikacji banku albo z harmonogramu. ${math.difference}")
             math.result?.let { (_, _, before, after) ->
                 Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(12.dp)) {
-                    Text("Dotąd spłacono", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Dotąd spłacono", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     ChangeRow("Kredyt", before.creditGr, after.creditGr, creditColor)
-                    ChangeRow("Odsetki", before.interestGr, after.interestGr, App.colors.accent)
+                    ChangeRow("Odsetki", before.interestGr, after.interestGr, App.colors.interest)
                 }
             }
             Note("Kwoty rat się nie zmienią. Różnica trafi do odsetek w zapłaconych ratach, a następne raty policzą się od kwoty z banku.")
@@ -89,11 +89,11 @@ fun BankScreen(model: BankViewModel, onLeave: () -> Unit) {
 private fun ChangeRow(label: String, before: Long, after: Long, color: Color) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).background(color, CircleShape))
-        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 16.sp)
+        Text(label, Modifier.weight(1f), color = App.colors.ink, fontSize = 17.sp)
         if (before != after) {
             Text(Numbers.money(before), color = App.colors.secondary, fontSize = 15.sp)
             Icon(AppIcons.Forward, "na", Modifier.size(13.dp), App.colors.secondary)
         }
-        Text("${Numbers.money(after)} zł", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("${Numbers.money(after)} zł", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }

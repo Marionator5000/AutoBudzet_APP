@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +39,6 @@ import pl.autobudzet.app.ui.theme.NameQuestion
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.core.BuiltInCategories
-import pl.autobudzet.core.Category
 
 /** Wbudowanych podkategorii nie da się zmieniać; własne można nazwać inaczej, a nieużywane usunąć. */
 @Composable
@@ -56,10 +57,10 @@ fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
                 Column(Modifier.padding(bottom = 12.dp)) {
                     parts.forEach { part ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(part.name, Modifier.weight(1f), color = if (part.builtIn) App.colors.secondary else App.colors.ink, fontSize = 16.sp)
+                            Text(part.name, Modifier.weight(1f), color = if (part.builtIn) App.colors.secondary else App.colors.ink, fontSize = 17.sp)
                             if (!part.builtIn) {
-                                TextButton({ renamed = part.id }) { Text("Zmień", color = App.colors.ink) }
-                                TextButton({ removed = part.id }) { Text("Usuń", color = App.colors.accentInk) }
+                                IconButton({ renamed = part.id }) { Icon(AppIcons.Pen, "Zmień", Modifier.size(22.dp), App.colors.ink) }
+                                IconButton({ removed = part.id }) { Icon(AppIcons.Bin, "Usuń", Modifier.size(22.dp), App.colors.danger) }
                             }
                         }
                     }
@@ -78,7 +79,7 @@ fun CategoriesScreen(repository: EntryRepository, onBack: () -> Unit) {
     }
     categories.find { it.id == removed }?.let { category ->
         val delete = { scope.launch { problem = attempt("„${category.name}” jest używana w historii, więc nie można jej usunąć.") { repository.deleteCategory(category.id) } } }
-        Question("Usunąć podkategorię „${category.name}”?", "Zniknie z listy kategorii. Używanej w historii i tak nie da się usunąć.", "Usuń", "Anuluj", onYes = { removed = null; val _ = delete() }) { removed = null }
+        Question("Usunąć podkategorię „${category.name}”?", "Zniknie z listy kategorii. Używanej w historii i tak nie da się usunąć.", "Usuń", danger = true, onYes = { removed = null; val _ = delete() }) { removed = null }
     }
 }
 

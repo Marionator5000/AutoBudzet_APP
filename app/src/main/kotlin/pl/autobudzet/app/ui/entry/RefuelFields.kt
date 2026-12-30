@@ -45,7 +45,7 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput, amount
         Column {
             AmountRow({ CategoryIcon(BuiltInCategories.FUEL, null) }) { Number(state, RefuelField.AMOUNT, "Kwota, zł", "zł", on, it, amount, big = true) }
             if (computed == RefuelField.AMOUNT) {
-                Text("Kwota policzona z ceny i litrów", Modifier.fillMaxWidth().padding(end = 10.dp), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.End)
+                Text("Kwota policzona z ceny i litrów", Modifier.fillMaxWidth(), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.End)
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -55,13 +55,13 @@ fun RefuelFields(state: RefuelUiState, today: LocalDate, on: RefuelInput, amount
             }
             Labelled(if (computed == RefuelField.VOLUME) "Litry (policzone)" else "Ilość paliwa") { Number(state, RefuelField.VOLUME, "Litry", "l", on, it) }
         }
-        FieldNote(state.amountNote, warning = null, inset = 10.dp)
+        FieldNote(state.amountNote, warning = null)
         state.voiceDoubt?.let { Doubt(it) }
         MileageRow(form.odometer, on::setOdometer, state.odometerNotice, mileage)
         TankCard(state.volumeMl, state.tankMl, status = { Tick("Do pełna", form.full, on::setFull, strong = true) })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextLine("Stacja", form.station, on::setStation, last = true)
-            Column(Modifier.padding(horizontal = 10.dp)) {
+            Column {
                 Suggestions(state.stations.filter { it != form.station }.take(3), form.station, on::setStation)
                 Tick("Pominięto poprzednie tankowanie", form.missedPrevious, on::setMissedPrevious)
             }
@@ -92,19 +92,22 @@ interface RefuelInput {
 /** Odstęp między polami wpisu. */
 internal val FIELD_GAP = 13.dp
 
-/** Znak kategorii, a po prawej kwota. */
+/** Znak kategorii, a po prawej kwota; [label] tylko tam, gdzie z ekranu nie wynika, co to za kwota. */
 @Composable
-internal fun AmountRow(icon: @Composable () -> Unit, amount: @Composable (Modifier) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp, bottom = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        icon()
-        amount(Modifier.weight(1f))
+internal fun AmountRow(icon: @Composable () -> Unit, label: String? = null, amount: @Composable (Modifier) -> Unit) {
+    Column(Modifier.padding(top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(4.dp)) {
+        if (label != null) Text(label, Modifier.fillMaxWidth(), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.End)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            icon()
+            amount(Modifier.weight(1f))
+        }
     }
 }
 
 /** Kwota całego wpisu, największa liczba formularza. */
 @Composable
 internal fun AmountLine(value: String, onChange: (String) -> Unit, modifier: Modifier, focus: FocusRequester, error: Boolean, label: String = "Kwota, zł", computed: String? = null, last: Boolean = false) =
-    NumberLine(label, value, onChange, "zł", modifier, size = 50, minWidth = 200.dp, bigUnit = true, computed = computed, error = error, last = last, focus = focus)
+    NumberLine(label, value, onChange, "zł", modifier, size = 52, minWidth = 200.dp, bigUnit = true, computed = computed, error = error, last = last, focus = focus)
 
 /** Przebieg, a pod nim ostrzeżenie, gdy wygląda na pomyłkę. */
 @Composable
@@ -112,18 +115,18 @@ internal fun MileageRow(value: String, onChange: (String) -> Unit, notice: Odome
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         NumberRow("Przebieg") {
             NumberLine(
-                "Przebieg, km", value, onChange, "km", it, weight = FontWeight.Medium, keyboard = KeyboardType.Number,
-                error = notice?.suspicious == true, focus = focus,
+                "Przebieg, km", value, onChange, "km", it, keyboard = KeyboardType.Number,
+                error = notice?.suspicious == true, problem = null, focus = focus,
             )
         }
-        FieldNote(hint = null, notice?.takeIf { it.suspicious }?.text, inset = 0.dp)
+        FieldNote(hint = null, notice?.takeIf { it.suspicious }?.text)
     }
 }
 
 @Composable
 private fun RowScope.Labelled(label: String, field: @Composable (Modifier) -> Unit) {
     Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+        Text(label, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         field(Modifier.fillMaxWidth())
     }
 }
@@ -138,6 +141,6 @@ private fun Number(
     val name = if (computed != null) "$label (policzone)" else label
     val error = text.isNotBlank() && state.form.value(field) == null
     if (big) AmountLine(text, { on.set(field, it) }, modifier, focus, error, name, computed) else NumberLine(
-        name, text, { on.set(field, it) }, unit, modifier, size = 34, minWidth = 92.dp, centered = true, computed = computed, hint = hint, error = error, focus = focus, next = next,
+        name, text, { on.set(field, it) }, unit, modifier, size = 36, minWidth = 92.dp, centered = true, computed = computed, hint = hint, error = error, focus = focus, next = next,
     )
 }

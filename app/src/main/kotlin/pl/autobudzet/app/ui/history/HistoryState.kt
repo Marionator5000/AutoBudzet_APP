@@ -60,5 +60,5 @@ fun historyState(entries: List<Entry>, categories: List<Category>, today: LocalD
     val months = History.build(entries, categories, loan)
     val now = YearMonth.from(today)
     val (current, earlier) = months.partition { it.month == now }
-    return HistoryState(current.firstOrNull() ?: HistoryMonth(now, 0, emptyList()), earlier, years = History.years(entries))
+    return HistoryState(current.firstOrNull() ?: HistoryMonth(now, 0, emptyList()), earlier, years = History.years(entries, categories))
 }

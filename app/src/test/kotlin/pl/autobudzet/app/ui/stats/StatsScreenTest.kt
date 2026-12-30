@@ -106,7 +106,7 @@ class StatsScreenTest : FormTest() {
 
     @Test fun `ogółem - liczby, wykres kosztów i podział`() {
         open(model())
-        rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("2 272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("6,9 l/100 km").assertIsDisplayed()
         rule.onNodeWithText("1,24 zł").assertIsDisplayed()
         rule.onNodeWithText("1 831 km").assertIsDisplayed()
@@ -165,7 +165,7 @@ class StatsScreenTest : FormTest() {
     @Test fun `przebieg - kilometry, koszt 100 km i rekordy`() {
         open(model())
         tab("Przebieg")
-        rule.onNodeWithText("1831 km").assertIsDisplayed()
+        rule.onNodeWithText("1 831 km").assertIsDisplayed()
         rule.onNodeWithText("Średnio 31 km dziennie. Do końca roku będzie około 2 140 km.").assertIsDisplayed()
         rule.onNodeWithText("29 km dziennie").assertIsDisplayed()
         rule.photo("statystyki-przebieg")
@@ -316,13 +316,13 @@ class StatsScreenTest : FormTest() {
     @Test fun `zakup auta jest osobno, a przełącznik go dolicza`() {
         runBlocking { repo.save(Expense(20, 1, LocalDate.of(2026, 12, 5), null, listOf(ExpenseItem(2002, 2000000)))) }
         open(model())
-        rule.onNodeWithText("2272,43 zł").assertIsDisplayed()
+        rule.onNodeWithText("2 272,43 zł").assertIsDisplayed()
         rule.onNodeWithText("1 831 km").assertIsDisplayed()
         rule.onNodeWithText("1,24 zł").assertIsDisplayed()
         rule.onNodeWithText("z zakupem auta 12,16 zł").assertIsDisplayed()
         rule.photo("statystyki-zakup")
         rule.onNodeWithText("Licz też zakup auta").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("22272,43 zł").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("22 272,43 zł").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("1,24 zł").assertIsDisplayed()
     }
 
@@ -447,7 +447,7 @@ class StatsScreenTest : FormTest() {
         open(model)
         rule.onNodeWithText("Drugie auto").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("2 auta razem").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("3037,23 zł").assertIsDisplayed()
+        rule.onNodeWithText("3 037,23 zł").assertIsDisplayed()
         rule.onNodeWithText("6,9 l/100 km · 1,24 zł/km · 1 831 km").assertIsDisplayed()
         rule.onNodeWithText("Koszty w miesiącach").performScrollTo()
         rule.photo("statystyki-dwa-auta")
@@ -457,7 +457,7 @@ class StatsScreenTest : FormTest() {
         assertEquals("wykresów spalania i ceny nie ma", 0, rule.onAllNodesWithText("Spalanie, l/100 km").fetchSemanticsNodes().size)
         rule.photo("statystyki-dwa-auta-paliwo")
         tab("Przebieg")
-        rule.onNodeWithText("2831 km").assertIsDisplayed()
+        rule.onNodeWithText("2 831 km").assertIsDisplayed()
         rule.photo("statystyki-dwa-auta-przebieg")
         tab("Koszty")
         rule.photo("statystyki-dwa-auta-koszty")

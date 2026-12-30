@@ -28,14 +28,18 @@ import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
+import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.FieldRow
+import pl.autobudzet.app.ui.theme.NameRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Former
@@ -49,15 +53,18 @@ fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit, onDe
     val fate by model.fate.collectAsStateWithLifecycle()
     LaunchedEffect(fate) { if (fate == CarFate.Deleted) onDeleted() }
     LaunchedEffect(state.save) { if (state.save == EntrySaveState.Saved) onSaved() }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val busy = fate == CarFate.Working || fate == CarFate.Deleted
     val problem = if (state.save == EntrySaveState.Failed) SAVE_FAILED else state.problem
-    FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save) {
+    FormScaffold("Dane auta", state.changed, problem, !state.ready || state.problem != null, doubt = null, onBack, model::save, onDelete = { deleting = true }.takeIf { state.ready && !busy }) {
         if (!state.ready) return@FormScaffold Waiting()
         val form = state.form
-        FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
-        FieldBox("Przebieg na początku, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, keyboard = KeyboardType.Number, big = true)
+        NameRow({ RoundIcon(AppIcons.Car, CategoryLook.of(null)) }, "Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
+        FieldRow("Przebieg na początku, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, KeyboardType.Number)
         form.nowDate?.let { date ->
-            FieldBox("Przebieg z ${Dates.full(LocalDate.parse(date))}, km", form.now, { v -> model.change { it.copy(now = v) } }, keyboard = KeyboardType.Number)
+            FieldRow("Przebieg z ${Dates.full(LocalDate.parse(date))}, km", form.now, { v -> model.change { it.copy(now = v) } }, KeyboardType.Number)
         }
+        FieldRow("Pojemność baku, l", form.tank, { v -> model.change { it.copy(tank = v) } }, KeyboardType.Decimal)
         SectionTitle("Paliwo")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(FuelType.BENZYNA, FuelType.DIESEL).forEach { fuel ->
@@ -66,39 +73,32 @@ fun CarScreen(model: CarViewModel, onBack: () -> Unit, onSaved: () -> Unit, onDe
             }
         }
         SectionTitle("Więcej o aucie")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldBox("Marka", form.make, { v -> model.change { it.copy(make = v) } }, Modifier.weight(1f))
-            FieldBox("Model", form.model, { v -> model.change { it.copy(model = v) } }, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldBox("Rok", form.year, { v -> model.change { it.copy(year = v) } }, Modifier.weight(1f), KeyboardType.Number)
-            FieldBox("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } }, Modifier.weight(1f))
-        }
-        FieldBox("VIN", form.vin, { v -> model.change { it.copy(vin = v) } })
-        FieldBox("Pojemność baku, l", form.tank, { v -> model.change { it.copy(tank = v) } }, keyboard = KeyboardType.Decimal, last = true)
-        CarEnd(state, fate, model, onPart, onCost)
+        FieldRow("Marka", form.make, { v -> model.change { it.copy(make = v) } })
+        FieldRow("Model", form.model, { v -> model.change { it.copy(model = v) } })
+        FieldRow("Rok", form.year, { v -> model.change { it.copy(year = v) } }, KeyboardType.Number)
+        FieldRow("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } })
+        FieldRow("VIN", form.vin, { v -> model.change { it.copy(vin = v) } }, last = true)
+        CarEnd(state, fate, model, onPart, onCost, deleting) { deleting = false }
     }
 }
 
 /** Rozstanie z autem: dawne zachowuje historię, a usunięte znika z telefonu. */
 @Composable
-private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart: () -> Unit, onCost: () -> Unit) {
-    var deleting by rememberSaveable { mutableStateOf(false) }
+private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart: () -> Unit, onCost: () -> Unit, deleting: Boolean, onAsked: () -> Unit) {
     val contents by produceState(CarContents(), deleting, state.former) { value = model.contents() }
     val busy = fate == CarFate.Working || fate == CarFate.Deleted
     val former = state.former
     SectionTitle(if (former == null) "Rozstanie z autem" else "Dawne auto")
     if (former == null) {
-        PillButton("Nie mam już tego auta", onPart, Modifier.fillMaxWidth(), primary = false, enabled = !busy, minHeight = 52.dp)
+        PillButton("Nie mam już tego auta", onPart, Modifier.fillMaxWidth(), primary = false, enabled = !busy, minHeight = 48.dp)
         FieldNote("Na przykład po sprzedaży. Historia, statystyki i kopie zostaną, a przypomnienia ustaną.", warning = null)
     } else {
         FormerCard(former, !busy, onPart, onCost)
-        PillButton("Mam je znowu", model::makeOwned, Modifier.fillMaxWidth(), primary = false, enabled = !busy, minHeight = 52.dp)
+        PillButton("Mam je znowu", model::makeOwned, Modifier.fillMaxWidth(), primary = false, enabled = !busy, minHeight = 48.dp)
         val price = if (former.saleGr != null) "Cena sprzedaży zniknie, a auto" else "Auto"
         FieldNote("$price wróci na górę listy." + if (contents.paidOff) " Wpis o spłacie kredytu zostanie w historii." else "", warning = null)
     }
-    PillButton(if (busy) "Chwila…" else "Usuń auto", { deleting = true }, Modifier.fillMaxWidth(), primary = false, enabled = !busy, minHeight = 52.dp)
-    FieldNote("Znika z telefonu razem z całą historią. Dobre dla auta dodanego przez pomyłkę.", (fate as? CarFate.Failed)?.reason)
+    FieldNote(if (busy) "Usuwam auto…" else null, (fate as? CarFate.Failed)?.reason)
     if (deleting) {
         val what = listOfNotNull(
             plural(contents.entries, "wpis", "wpisy", "wpisów").takeIf { contents.entries > 0 }, plural(contents.reminders, "termin", "terminy", "terminów").takeIf { contents.reminders > 0 },
@@ -108,8 +108,8 @@ private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart
             "Usunąć auto ${state.name}?",
             (if (what.isEmpty()) "To auto nie ma jeszcze żadnych wpisów. " else "Z telefonu zniknie cała jego historia: ${what.joinToString(", ")}. ") +
                 "Obecny stan odłożę w telefonie, a kopie na Dysku zostaną, więc auto wróci przez „Więcej” → „Odtwórz”.",
-            "Usuń auto", "Wróć", onYes = { deleting = false; model.delete() },
-        ) { deleting = false }
+            "Usuń auto", danger = true, onYes = { onAsked(); model.delete() }, onNo = onAsked,
+        )
     }
 }
 
@@ -118,8 +118,8 @@ private fun CarEnd(state: CarUiState, fate: CarFate, model: CarViewModel, onPart
 private fun FormerCard(former: Former, enabled: Boolean, onChange: () -> Unit, onCost: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(8.dp)) {
         val sale = former.saleGr
-        Text("${if (sale != null) "Sprzedane" else "Nie mam go od"} ${Dates.full(former.since)}", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        if (sale != null) BigNumber("${Numbers.money(sale)} zł", size = 40)
+        Text("${if (sale != null) "Sprzedane" else "Nie mam go od"} ${Dates.full(former.since)}", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        if (sale != null) BigNumber("${Numbers.money(sale)} zł", size = 36)
         former.km?.let { Text("Przebieg ${Numbers.km(it)} km", color = App.colors.secondary, fontSize = 15.sp) }
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
             PillButton("Podsumowanie", onCost, Modifier.weight(1.2f), enabled = enabled, minHeight = 48.dp)

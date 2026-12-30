@@ -66,7 +66,21 @@ class HistoryTest {
         val months = History.build(entries, categories)
         assertEquals(listOf(100, 700, 500, null), months.map { it.km })
         assertEquals("przerwa w październiku to brak porównania", listOf(40000L, 50000L, null, null), months.map { it.previousGr })
-        assertEquals(listOf(HistoryYear(2027, 10000, 100, 97000), HistoryYear(2026, 97000, 1200, null)), History.years(entries))
+        assertEquals(listOf(HistoryYear(2027, 10000, 100, 97000), HistoryYear(2026, 97000, 1200, null)), History.years(entries, BuiltInCategories.all))
+    }
+
+    @Test fun `rok mówi, ile z niego poszło na zakup auta, tak samo jak statystyki`() {
+        fun expense(id: Long, day: LocalDate, vararg items: ExpenseItem) = Expense(id, 1, day, null, items.toList())
+        val entries = listOf(
+            expense(1, LocalDate.of(2026, 3, 1), ExpenseItem(BuiltInCategories.CAR_WASH, 3000)),
+            expense(2, LocalDate.of(2026, 3, 10), ExpenseItem(BuiltInCategories.INSTALLMENT, 90000), ExpenseItem(BuiltInCategories.INTEREST, 20000)),
+            expense(3, LocalDate.of(2025, 12, 10), ExpenseItem(BuiltInCategories.OWN_PAYMENT, 2_500_000)),
+        )
+        val years = History.years(entries, BuiltInCategories.all)
+        assertEquals(listOf(110000L, 2_500_000L), years.map { it.purchaseGr })
+        val stats = Statistics.build(entries, BuiltInCategories.all, Period.year(2026), LocalDate.of(2026, 12, 30))
+        assertEquals(3000L to 110000L, stats.totalGr to stats.purchaseGr)
+        assertEquals(years.first().totalGr, stats.totalGr + stats.purchaseGr)
     }
 
     @Test

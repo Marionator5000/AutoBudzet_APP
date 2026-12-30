@@ -30,7 +30,7 @@ data class CategoryLook(val back: Color, val ink: Color) {
     companion object {
         private val other = CategoryLook(Color(0xFFF0ECF4), Color(0xFF625A6E))
         private val byMain = mapOf(
-            BuiltInCategories.FUEL to CategoryLook(Color(0xFFFDE3E7), Color(0xFFC81A37)),
+            BuiltInCategories.FUEL to CategoryLook(Color(0xFFFDE3E7), Color(0xFFD01F3C)),
             BuiltInCategories.PURCHASE to CategoryLook(Color(0xFFE3E6FB), Color(0xFF3A48A8)),
             BuiltInCategories.INSURANCE to CategoryLook(Color(0xFFDFF2E3), Color(0xFF1F6B36)),
             BuiltInCategories.SERVICE to CategoryLook(Color(0xFFEBE2F7), Color(0xFF5B3A93)),
@@ -53,7 +53,7 @@ fun CategoryBand(name: String, look: CategoryLook, modifier: Modifier = Modifier
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Text(name, Modifier.weight(1f), color = look.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-        if (onChange != null) Text("Zmień", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (onChange != null) Text("Zmień", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +29,9 @@ import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.CheckRow
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.app.ui.theme.Window
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.Numbers
@@ -60,8 +59,8 @@ fun PaidReview(rows: List<PaidRow>, nextGr: Long?, nextDate: LocalDate?, unrecog
         rows.forEachIndexed { i, row -> PaidLine(row, rows.take(i).lastOrNull { it.gr != null }?.gr) { editing = row.number } }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Text("Razem", color = App.colors.secondary, fontSize = 16.sp)
-        Text("${Numbers.money(rows.filter { !it.known }.sumOf { it.gr ?: 0 })} zł", color = App.colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Razem", color = App.colors.secondary, fontSize = 17.sp)
+        Text("${Numbers.money(rows.filter { !it.known }.sumOf { it.gr ?: 0 })} zł", color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
     if (nextGr != null && nextDate != null) Note("Następna, ${Dates.full(nextDate)}, będzie za ${Numbers.money(nextGr)} zł.")
     rows.find { it.number == editing }?.let { row ->
@@ -79,7 +78,7 @@ private fun PaidLine(row: PaidRow, before: Long?, onClick: () -> Unit) {
     ) {
         Box(Modifier.width(20.dp)) { if (row.gr != null) Icon(AppIcons.Check, contentDescription = null, Modifier.size(20.dp), App.colors.accent) }
         Column(Modifier.weight(1f)) {
-            Text("${row.number}. rata, ${Dates.full(row.date)}", color = if (row.gr == null) App.colors.secondary else App.colors.ink, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+            Text("${row.number}. rata, ${Dates.full(row.date)}", color = if (row.gr == null) App.colors.secondary else App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             val note = if (row.known) "już jest w historii" else if (!changed) null else if (row.gr < before) "niższa niż poprzednia" else "wyższa niż poprzednia"
             if (note != null) Text(note, color = if (row.known) App.colors.secondary else creditColor, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
         }
@@ -95,25 +94,15 @@ private fun PaidQuestion(row: PaidRow, amountGr: Long?, last: Int, onNo: () -> U
     var following by rememberSaveable { mutableStateOf(true) }
     var missing by rememberSaveable { mutableStateOf(row.gr == null) }
     val gr = Numbers.parse(text, 2)?.takeIf { it > 0 }
-    AlertDialog(
-        onDismissRequest = onNo,
-        confirmButton = {
-            TextButton({ onYes(if (missing) PaidChange(row.number, null) else PaidChange(row.number, gr, following)) }, enabled = missing || gr != null) {
-                Text("Zapisz", color = if (missing || gr != null) App.colors.accentInk else App.colors.secondary, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = { TextButton(onNo) { Text("Wróć", color = App.colors.ink) } },
-        containerColor = App.colors.background,
-        title = { Text("${row.number}. rata, ${Dates.full(row.date)}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!missing) {
-                    FieldBox("Kwota, zł", text, { text = it }, keyboard = KeyboardType.Decimal, big = true, error = gr == null, last = true)
-                    val later = if (row.number < last) "Od ${row.number + 1}. do $last. i wszystkie przyszłe" else "Wszystkie przyszłe"
-                    CheckRow("Następne raty też takie", following, { following = it }, detail = later)
-                }
-                CheckRow("Tej raty nie było", missing, { missing = it })
-            }
-        },
-    )
+    Window(
+        "${row.number}. rata, ${Dates.full(row.date)}", "Zapisz", enabled = missing || gr != null,
+        onYes = { onYes(if (missing) PaidChange(row.number, null) else PaidChange(row.number, gr, following)) }, onNo = onNo,
+    ) {
+        if (!missing) {
+            FieldRow("Kwota, zł", text, { text = it }, KeyboardType.Decimal, error = gr == null, last = true)
+            val later = if (row.number < last) "Od ${row.number + 1}. do $last. i wszystkie przyszłe" else "Wszystkie przyszłe"
+            CheckRow("Następne raty też takie", following, { following = it }, detail = later)
+        }
+        CheckRow("Tej raty nie było", missing, { missing = it })
+    }
 }

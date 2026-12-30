@@ -2,7 +2,6 @@ package pl.autobudzet.app.ui.reminders
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,11 +21,13 @@ import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FieldNote
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.app.ui.theme.FutureDateField
+import pl.autobudzet.app.ui.theme.NameRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.whenText
 
@@ -70,26 +71,21 @@ fun ReminderScreen(
                     Chip(template.label, picked, Modifier.semantics { selected = picked }) { model.pick(template) }
                 }
             }
-        } else {
-            // Niezapisane poprawki zgubiłyby się po przestawieniu terminu
-            PillButton("Zrobione", { finishing = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.changed, minHeight = 56.dp)
         }
-        if (form.template == ReminderTemplate.OWN) FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Gaśnica")
+        if (form.template == ReminderTemplate.OWN) NameRow({ ReminderIcon(form.name) }, "Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Gaśnica")
+        // Niezapisane poprawki zgubiłyby się po przestawieniu terminu
+        if (!isNew) PillButton("Zrobione", { finishing = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.changed, minHeight = 48.dp, icon = AppIcons.Check)
         SectionTitle("Kiedy")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FutureDateField("Data", form.date?.let(LocalDate::parse), today, model::setDate, Modifier.weight(1f))
-            FieldBox("Przebieg, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, Modifier.weight(1f), KeyboardType.Number)
-        }
+        FutureDateField("Data", form.date?.let(LocalDate::parse), today, model::setDate)
+        FieldRow("Przebieg, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, KeyboardType.Number, placeholder = "bez przebiegu")
         FieldNote("Wystarczy jedno. Gdy są oba, liczy się to, co nastąpi pierwsze." + state.mileage?.let { " $it." }.orEmpty(), warning = null)
         SectionTitle("Powtarzaj co")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldBox("Miesięcy", form.months, { v -> model.change { it.copy(months = v) } }, Modifier.weight(1f), KeyboardType.Number, placeholder = "–")
-            FieldBox("Kilometrów", form.km, { v -> model.change { it.copy(km = v) } }, Modifier.weight(1f), KeyboardType.Number, placeholder = "–", last = true)
-        }
+        FieldRow("Miesięcy", form.months, { v -> model.change { it.copy(months = v) } }, KeyboardType.Number, placeholder = "bez powtarzania")
+        FieldRow("Kilometrów", form.km, { v -> model.change { it.copy(km = v) } }, KeyboardType.Number, placeholder = "bez powtarzania", last = true)
         FieldNote("Przypomnę 7 dni albo 300 km wcześniej i drugi raz w dniu terminu, o 9:00.", warning = null)
     }
     if (deleting) {
-        Question("Usunąć ten termin?", "Wpisy w historii zostaną.", "Usuń", "Anuluj", onYes = { deleting = false; model.delete() }) { deleting = false }
+        Question("Usunąć ten termin?", "Wpisy w historii zostaną.", "Usuń", danger = true, onYes = { deleting = false; model.delete() }) { deleting = false }
     }
     if (finishing) {
         val repeats = state.form.months.isNotBlank() || state.form.km.isNotBlank()

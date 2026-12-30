@@ -1,6 +1,5 @@
 package pl.autobudzet.app.ui.entry
 
-import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.app.ui.voice.Voice
 import pl.autobudzet.app.ui.voice.VoiceRow
 import pl.autobudzet.core.Numbers
@@ -9,7 +8,7 @@ import pl.autobudzet.core.SpokenInvoice
 import pl.autobudzet.core.SpokenRefuel
 import pl.autobudzet.core.VoiceReader
 
-private fun zl(gr: Long?) = gr?.let { tight(Numbers.money(it)) }
+private fun zl(gr: Long?) = gr?.let(Numbers::money)
 
 /** Mówienie w formularzu tankowania; [stations] to nazwy stacji z historii. */
 internal fun refuelVoice(stations: List<String>, onDone: (SpokenRefuel) -> Unit): Voice {
@@ -20,7 +19,7 @@ internal fun refuelVoice(stations: List<String>, onDone: (SpokenRefuel) -> Unit)
         rows = { text ->
             read(text).run {
                 listOf(
-                    VoiceRow("Przebieg", km?.toString(), "km"), VoiceRow("Cena za litr", priceMilli?.let(Numbers::price), "zł"), VoiceRow("Ilość paliwa", volumeMl?.let(Numbers::price), "l"),
+                    VoiceRow("Przebieg", km?.let(Numbers::km), "km"), VoiceRow("Cena za litr", priceMilli?.let(Numbers::price), "zł"), VoiceRow("Ilość paliwa", volumeMl?.let(Numbers::price), "l"),
                     VoiceRow("Kwota", zl(amountGr), "zł"), VoiceRow("Stacja", station),
                 )
             }
@@ -33,7 +32,7 @@ internal fun expenseVoice(onDone: (SpokenExpense) -> Unit) = Voice(
     best = { versions -> VoiceReader.best(versions) { VoiceReader.expense(it).found } },
     hint = "Miejsce podaj po słowie „gdzie”, a opis po słowie „opis”, np. „12 złotych, gdzie parking przy dworcu”.",
     rows = { text ->
-        VoiceReader.expense(text).run { listOf(VoiceRow("Kwota", zl(amountGr), "zł"), VoiceRow("Przebieg", km?.toString(), "km"), VoiceRow("Gdzie", place), VoiceRow("Opis", description)) }
+        VoiceReader.expense(text).run { listOf(VoiceRow("Kwota", zl(amountGr), "zł"), VoiceRow("Przebieg", km?.let(Numbers::km), "km"), VoiceRow("Gdzie", place), VoiceRow("Opis", description)) }
     },
     onDone = { onDone(VoiceReader.expense(it)) },
 )
@@ -52,6 +51,6 @@ private fun SpokenInvoice.rows(): List<VoiceRow> {
         val gr = item.amountGr ?: rest
         VoiceRow(item.name, zl(gr) ?: "bez ceny", if (gr != null) "zł" else "", if (item.amountGr == null && rest != null) "reszta z sumy, policzona" else null)
     } + listOfNotNull(
-        (totalGr ?: plainGr)?.let { VoiceRow("Razem", zl(it), "zł") }, km?.let { VoiceRow("Przebieg", it.toString(), "km") }, place?.let { VoiceRow("Gdzie", it) },
+        (totalGr ?: plainGr)?.let { VoiceRow("Razem", zl(it), "zł") }, km?.let { VoiceRow("Przebieg", Numbers.km(it), "km") }, place?.let { VoiceRow("Gdzie", it) },
     )
 }

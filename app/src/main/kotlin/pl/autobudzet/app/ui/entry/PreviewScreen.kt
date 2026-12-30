@@ -36,9 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.app.ui.car.SplitBar
-import pl.autobudzet.app.ui.car.creditColor
-import pl.autobudzet.app.ui.purchase.SplitRow
+import pl.autobudzet.app.ui.car.Split
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppIcons
 import pl.autobudzet.app.ui.theme.AppShape
@@ -47,10 +45,10 @@ import pl.autobudzet.app.ui.theme.CARD_PADDING
 import pl.autobudzet.app.ui.theme.CategoryBand
 import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.Fact
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
-import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
@@ -78,7 +76,7 @@ fun PreviewScreen(state: PreviewUiState, onBack: () -> Unit, onShow: (Long) -> U
                 // Opis jedynej pozycji jest tylko tutaj, więc widać go w całości
                 maxLines = if ((entry as? Expense)?.items?.size == 1) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
             )
-            IconButton({ deleting = true }) { Icon(AppIcons.Bin, "Usuń", Modifier.size(25.dp), App.colors.accentInk) }
+            IconButton({ deleting = true }) { Icon(AppIcons.Bin, "Usuń", Modifier.size(25.dp), App.colors.danger) }
             IconButton({ onEdit(entry) }) { Icon(AppIcons.Pen, "Popraw", Modifier.size(25.dp), App.colors.ink) }
         }
         // Każdy wpis zaczyna się od góry, także po przejściu strzałką
@@ -95,35 +93,35 @@ fun PreviewScreen(state: PreviewUiState, onBack: () -> Unit, onShow: (Long) -> U
         }
     }
     if (deleting) {
-        Question("Usunąć ten wpis?", "Zaraz po usunięciu możesz to jeszcze cofnąć.", "Usuń", "Anuluj", onYes = { deleting = false; state.preview?.let { onDelete(it.entry.id) } }) { deleting = false }
+        Question("Usunąć ten wpis?", "Zaraz po usunięciu możesz to jeszcze cofnąć.", "Usuń", danger = true, onYes = { deleting = false; state.preview?.let { onDelete(it.entry.id) } }) { deleting = false }
     }
 }
 
 /** Znak kategorii i kwota. */
 @Composable
 private fun Lead(preview: Preview) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         CategoryIcon(preview.row.categoryId, preview.row.mainId)
-        Box(Modifier.weight(1f), Alignment.CenterEnd) { BigNumber("${Numbers.money(preview.entry.amountGr)} zł", size = 50) }
+        Box(Modifier.weight(1f), Alignment.CenterEnd) { BigNumber("${Numbers.money(preview.entry.amountGr)} zł", size = 52) }
     }
 }
 
 @Composable
 private fun RefuelFacts(refuel: Refuel, details: RefuelDetails, tankMl: Long?, onTank: () -> Unit) {
     Row(Modifier.fillMaxWidth()) {
-        Cell("Cena za litr", Numbers.price(refuel.priceMilli), "zł", Modifier.weight(1f), size = 34, centered = true)
-        Cell("Ilość paliwa", Numbers.litres(refuel.volumeMl), "l", Modifier.weight(1f), size = 34, centered = true)
+        Cell("Cena za litr", Numbers.price(refuel.priceMilli), "zł", Modifier.weight(1f), size = 36, centered = true)
+        Cell("Ilość paliwa", Numbers.litres(refuel.volumeMl), "l", Modifier.weight(1f), size = 36, centered = true)
     }
     Mileage(refuel.odometerKm)
     Tank(refuel, tankMl, onTank)
     Station(refuel)
     Column {
         Row(Modifier.fillMaxWidth()) {
-            Cell("Odległość", details.km?.let { tight(Numbers.km(it)) }, "km", Modifier.weight(1f))
+            Cell("Odległość", details.km?.let(Numbers::km), "km", Modifier.weight(1f))
             Cell("Zużycie paliwa", details.mlPer100Km?.let(Numbers::consumption), "l/100 km", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth()) {
-            Cell("Koszt", tight(Numbers.money(refuel.amountGr)), "zł", Modifier.weight(1f))
+            Cell("Koszt", Numbers.money(refuel.amountGr), "zł", Modifier.weight(1f))
             Cell("Cena za kilometr", details.grPerKm?.let(Numbers::money), "zł", Modifier.weight(1f))
         }
     }
@@ -135,12 +133,12 @@ private fun Station(refuel: Refuel) {
     if (refuel.station == null && !refuel.missedPrevious) return
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp), Arrangement.spacedBy(5.dp)) {
-            refuel.station?.let { Text(it, color = App.colors.secondary, fontSize = 16.sp, lineHeight = 20.sp) }
+            refuel.station?.let { Text(it, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp) }
             if (refuel.missedPrevious) {
                 val color = CategoryLook.of(BuiltInCategories.ROADS).ink
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(AppIcons.Alert, contentDescription = null, Modifier.size(19.dp), color)
-                    Text("Pominięto poprzednie tankowanie", color = color, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Pominięto poprzednie tankowanie", color = color, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -155,7 +153,7 @@ private fun Tank(refuel: Refuel, tankMl: Long?, onTank: () -> Unit) = TankCard(
         val color = if (refuel.full) CategoryLook.of(BuiltInCategories.INSURANCE).ink else App.colors.secondary
         Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             Icon(if (refuel.full) AppIcons.Check else AppIcons.Minus, contentDescription = null, Modifier.size(20.dp), color)
-            Text(if (refuel.full) "Do pełna" else "Nie do pełna", color = color, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (refuel.full) "Do pełna" else "Nie do pełna", color = color, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
         }
     },
 ) { PillButton("Uzupełnij dane auta", onTank, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp) }
@@ -182,10 +180,8 @@ private fun InstallmentFacts(entry: Expense, details: InstallmentDetails, catego
     }
     if (credit != null && interest != null) {
         Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
-            Text("Z czego się składa", color = App.colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            SplitBar(credit, interest)
-            SplitRow("Kredyt", credit, creditColor)
-            SplitRow("Odsetki", interest, App.colors.accent)
+            Text("Z czego się składa", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Split(credit, interest)
         }
     }
     Column {
@@ -195,33 +191,20 @@ private fun InstallmentFacts(entry: Expense, details: InstallmentDetails, catego
     if (entry.isPayOff) FieldNote(PAID_OFF_NOTE, warning = null)
 }
 
-/** Wiersz z kreską pod spodem. */
-@Composable
-private fun Fact(label: String, value: String, unit: String = "", note: String? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(label, color = App.colors.secondary, fontSize = 16.sp, lineHeight = 20.sp)
-            if (note != null) Text(note, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
-        }
-        if (value.isNotEmpty()) Text(listOf(value, unit).filter { it.isNotEmpty() }.joinToString(" "), color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-    }
-    HorizontalDivider(color = App.colors.line)
-}
-
 /** Przebieg pod kwotą, większy i bez kreski. */
 @Composable
 private fun Mileage(km: Int) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(end = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Text("Przebieg", Modifier.weight(1f), color = App.colors.secondary, fontSize = 16.sp, lineHeight = 20.sp)
-        WithUnit(tight(Numbers.km(km)), "km", 26, FontWeight.Medium)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Text("Przebieg", Modifier.weight(1f), color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp)
+        WithUnit(Numbers.km(km), "km", 22)
     }
 }
 
 /** Opis, a pod nim liczba; kreska, gdy nie ma z czego jej policzyć. */
 @Composable
-private fun Cell(label: String, value: String?, unit: String, modifier: Modifier, size: Int = 26, centered: Boolean = false) {
+private fun Cell(label: String, value: String?, unit: String, modifier: Modifier, size: Int = 22, centered: Boolean = false) {
     Column(modifier.padding(horizontal = 14.dp, vertical = 13.dp), Arrangement.spacedBy(5.dp), if (centered) Alignment.CenterHorizontally else Alignment.Start) {
-        Text(label, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp, textAlign = if (centered) TextAlign.Center else TextAlign.Start)
+        Text(label, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = if (centered) TextAlign.Center else TextAlign.Start)
         if (value == null) WithUnit("–", "", size) else WithUnit(value, unit, size)
     }
 }

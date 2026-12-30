@@ -43,7 +43,7 @@ fun StartScreen(onNew: () -> Unit, onRestore: () -> Unit, damaged: Boolean = fal
             BigNumber("AutoBudżet", size = 52)
             Text(
                 if (damaged) "Plik z wpisami się uszkodził i nie da się go otworzyć. Odtwórz najnowszą kopię z Dysku Google. Uszkodzony plik zostaje w telefonie."
-                else "Masz już kopię na Dysku Google? Odtwórz ją, a wszystkie wpisy wrócą.", color = App.colors.secondary, fontSize = 18.sp, lineHeight = 26.sp,
+                else "Masz już kopię na Dysku Google? Odtwórz ją, a wszystkie wpisy wrócą.", color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
             )
         }
         val restore = @Composable { PillButton("Odtwórz z kopii", onRestore, Modifier.fillMaxWidth(), primary = damaged) }

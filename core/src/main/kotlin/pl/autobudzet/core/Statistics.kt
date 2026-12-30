@@ -60,6 +60,8 @@ data class Stats(
     val groups: List<GroupCost>,
     /** Czy w historii jest cokolwiek z kategorii „Zakup i finansowanie”. */
     val hasPurchase: Boolean = false,
+    /** Ile w tym okresie poszło na zakup auta, także gdy [totalGr] go nie obejmuje. */
+    val purchaseGr: Long = 0,
     /** Koszt kilometra razem z zakupem auta; [grPerKm] nigdy go nie obejmuje. */
     val grPerKmWithPurchase: Long? = null,
     /** Koszt 100 km bez zakupu auta. */
@@ -120,6 +122,7 @@ object Statistics {
             prices = refuels(entries, period).map { ChartPoint(it.date, it.priceMilli) },
             groups = groups(shown, categories),
             hasPurchase = hasPurchase,
+            purchaseGr = all.sumOf { if (it.mainId == BuiltInCategories.PURCHASE && it.date in period) it.amountGr else 0 },
             grPerKmWithPurchase = km?.takeIf { hasPurchase }?.let { perKm(all.filter { cost -> cost.date in period }, it) },
             grPer100Km = per100(drivingNow.sumOf { it.amountGr }, km),
             grPerMonth = covered?.let { perMonth(amountGr, it) },

@@ -157,7 +157,7 @@ class ExpenseFieldsTest : FormTest() {
         rule.onNodeWithText("Dopisz „wahacz”").performClick()
         rule.onNodeWithContentDescription("Wróć").performClick()
         rule.onNodeWithText("Odrzucić zaznaczenie?").assertIsDisplayed()
-        rule.onNodeWithText("Wróć do listy").performClick()
+        rule.onNodeWithText("Wróć").performClick()
         rule.onNodeWithText("Dalej, 4 pozycje").performClick()
         rule.waitUntil(5_000) { model.currentForm!!.items.size == 4 }
         assertEquals(BuiltInCategories.SERVICE to "Wahacz", model.currentForm!!.items.last().run { categoryId to text })

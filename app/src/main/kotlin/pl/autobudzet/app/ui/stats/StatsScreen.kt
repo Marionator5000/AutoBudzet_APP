@@ -97,7 +97,7 @@ private fun PeriodPicker(state: StatsUiState, today: LocalDate, model: StatsView
     } else {
         Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Arrow(AppIcons.Back, "Poprzedni okres", true, model::previous)
-            Text(state.label, Modifier.weight(1f), color = App.colors.ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            Text(state.label, Modifier.weight(1f), color = App.colors.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             Arrow(AppIcons.Forward, "Następny okres", state.hasNext, model::next)
         }
     }

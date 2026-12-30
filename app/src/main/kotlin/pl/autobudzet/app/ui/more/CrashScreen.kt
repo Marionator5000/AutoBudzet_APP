@@ -43,8 +43,8 @@ import pl.autobudzet.core.Dates
 fun CrashBanner(crash: Crash, onOpen: () -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier) {
     val at = Dates.moment(LocalDateTime.ofInstant(crash.at, ZoneId.systemDefault()), LocalDate.now())
     Banner("Aplikacja wyłączyła się przez błąd", "Ostatnio: $at. Zobacz, co zapisał o tym telefon; z tym opisem łatwiej znaleźć przyczynę.", modifier) {
-        PillButton("Pokaż opis", onOpen, Modifier.fillMaxWidth(), minHeight = 52.dp)
-        PillButton("Ukryj", onHide, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+        PillButton("Pokaż opis", onOpen, Modifier.fillMaxWidth(), minHeight = 48.dp)
+        PillButton("Ukryj", onHide, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
     }
 }
 
@@ -60,13 +60,13 @@ fun CrashScreen(crashes: CrashLog, onBack: () -> Unit) {
             Text(
                 "Skopiuj opis i wklej go w rozmowie, w której powstaje aplikacja. Nic nie wysyła się samo. " +
                     "To zapis techniczny, ale przejrzyj go wcześniej, bo może zawierać fragment tego, co wpisano.",
-                color = App.colors.secondary, fontSize = 16.sp, lineHeight = 23.sp,
+                color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(if (copied) "Skopiowano" else "Skopiuj", { report?.let { context.copyReport(it); copied = true } }, Modifier.weight(1f), enabled = report != null, minHeight = 52.dp)
-                PillButton("Udostępnij", { report?.let(context::shareReport) }, Modifier.weight(1f), primary = false, enabled = report != null, minHeight = 52.dp)
+                PillButton(if (copied) "Skopiowano" else "Skopiuj", { report?.let { context.copyReport(it); copied = true } }, Modifier.weight(1f), enabled = report != null, minHeight = 48.dp)
+                PillButton("Udostępnij", { report?.let(context::shareReport) }, Modifier.weight(1f), primary = false, enabled = report != null, minHeight = 48.dp)
             }
-            Text(report ?: "Wczytuję…", Modifier.padding(bottom = 24.dp), color = App.colors.ink, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
+            Text(report ?: "Wczytuję…", Modifier.padding(bottom = 24.dp), color = App.colors.ink, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }

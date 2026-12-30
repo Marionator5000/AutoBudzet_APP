@@ -24,13 +24,20 @@ data class AppColors(
     val secondary: Color,
     /** Paski, zakładki i przyciski wyboru. */
     val surface: Color,
-    /** Karty i pola do wpisywania, jaśniejsze od [surface]. */
+    /** Karty, jaśniejsze od [surface]. */
     val card: Color,
     val line: Color,
-    /** Tło głównego przycisku; napis na nim jest zawsze biały. */
+    /** Najważniejszy przycisk i to, co wybrane; napis na tym kolorze jest zawsze biały. */
     val accent: Color,
-    /** Akcent użyty jako tekst lub ikona na tle aplikacji. */
-    val accentInk: Color,
+    /** Tylko błąd i usuwanie; ciemniejszy od [accent], żeby się z nim nie mylił. */
+    val danger: Color,
+    /** Odsetki od kredytu: na pasku i, ciemniej, jako napis. */
+    val interest: Color,
+    val interestInk: Color,
+    /** Podpowiedź w pustym polu; jaśniejsza od opisów, żeby nie wyglądała na wpisaną. */
+    val hint: Color,
+    /** Kreska pod polem, w którym się nie pisze. */
+    val fieldLine: Color,
     /** Słupki, które nie są wyróżnione. */
     val bar: Color,
 )
@@ -54,7 +61,8 @@ val CARD_PADDING = 14.dp
 object App {
     val colors = AppColors(
         background = Color.White, ink = Color(0xFF1D1626), secondary = Color(0xFF625A6E), surface = Color(0xFFF0ECF4),
-        card = Color(0xFFF5F3F8), line = Color(0xFFE2DBE9), accent = Color(0xFFD01F3C), accentInk = Color(0xFFD01F3C), bar = Color(0xFFCFC6DA),
+        card = Color(0xFFF5F3F8), line = Color(0xFFE2DBE9), accent = Color(0xFFD01F3C), danger = Color(0xFF951A0F),
+        interest = Color(0xFFC77700), interestInk = Color(0xFF8A5200), hint = Color(0xFF756D81), fieldLine = Color(0xFF8F80A6), bar = Color(0xFFCFC6DA),
     )
 }
 
@@ -63,7 +71,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     val colors = App.colors
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = colors.accent, onPrimary = Color.White, background = colors.background, onBackground = colors.ink,
+            primary = colors.accent, onPrimary = Color.White, error = colors.danger, background = colors.background, onBackground = colors.ink,
             surface = colors.background, onSurface = colors.ink, onSurfaceVariant = colors.secondary,
             // Bez tego okno zegara byłoby różowe
             surfaceTint = colors.background, surfaceContainerHigh = colors.background, outline = colors.secondary, outlineVariant = colors.line,

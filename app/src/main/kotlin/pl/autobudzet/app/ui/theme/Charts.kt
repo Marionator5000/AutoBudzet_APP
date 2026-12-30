@@ -53,13 +53,13 @@ private const val MOST_ACTIONS = 24
 private val lineSide = 12.dp
 
 /** Kolory aut na wykresach, po kolei; przy większej liczbie aut zaczynają się od nowa. */
-val carColors: List<Color> = listOf(Color(0xFFD01F3C), Color(0xFF0B5F96), Color(0xFFB06F00), Color(0xFF1F6B36), Color(0xFF5B3AA6))
+val carColors: List<Color> = listOf(Color(0xFFD01F3C), Color(0xFF0B5F96), Color(0xFFB06F00), Color(0xFF1F6B36), Color(0xFF5B3A93))
 
 /** Słupek, którego nie wybrano, i linia, która jest tylko do porównania. */
 val chartQuiet = Color(0xFF8F80A6)
 
 /** Część słupka poza tym, o czym jest wykres. */
-val chartRest = Color(0xFFD9D1E3)
+val chartRest = Color(0xFFCFC6DA)
 
 class BarPart(val color: Color, val value: Long)
 
@@ -268,8 +268,8 @@ private class ChartText(val measurer: TextMeasurer, val line: Dp, val value: Tex
             rememberTextMeasurer(cacheSize = 64),
             with(LocalDensity.current) { 17.sp.toDp() },
             TextStyle(color = App.colors.ink, fontFamily = Inter, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-            TextStyle(color = App.colors.secondary, fontFamily = Inter, fontSize = 12.sp),
-            TextStyle(color = App.colors.ink, fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            TextStyle(color = App.colors.secondary, fontFamily = Inter, fontSize = 13.sp),
+            TextStyle(color = App.colors.ink, fontFamily = Inter, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
         )
     }
 }

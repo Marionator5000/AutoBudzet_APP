@@ -48,7 +48,7 @@ class LoanViewModelTest : FormTest() {
         val model = model().fill()
         assertEquals(
             LoanSummary(
-                "74 700,00", "zł razem", "10.12.2030",
+                "74 700,00", "Razem", "10.12.2030",
                 listOf(
                     "Dodam od razu 12 rat, które już minęły: od 10.01.2026 do 10.12.2026, razem 14 940,00 zł.",
                     "Następne dodadzą się same, zawsze 10. dnia miesiąca. Dostaniesz wtedy powiadomienie, z którego poprawisz kwotę albo przebieg.",
@@ -78,7 +78,7 @@ class LoanViewModelTest : FormTest() {
         assertEquals(LoanForm("1 245,00", "2027-01-10", "60", added = 12, planned = "2027-01-10"), model.now().form)
         assertFalse(model.now().changed)
         model.change { it.copy(amount = "1300", count = "48") }
-        assertEquals("46 800,00" to "zł zostało", model.now().summary!!.run { money to moneyLabel })
+        assertEquals("46 800,00" to "Zostało", model.now().summary!!.run { money to moneyLabel })
         model.saveNow()
         assertEquals(Loan(1, 130000, YearMonth.of(2026, 1), 10, 48, added = 12), loan())
         assertEquals(setOf(124500L), installments().map { it.amountGr }.toSet())
@@ -191,7 +191,7 @@ class LoanViewModelTest : FormTest() {
         model().saveNow()
         assertEquals("sam podgląd niczego nie zmienia", credit, loan()!!.credit)
         val model = model()
-        assertEquals(Triple("50 046,50", "zł kredytu zostało", "10.12.2030"), model.now().summary!!.run { Triple(money, moneyLabel, lastDate) })
+        assertEquals(Triple("50 046,50", "Kredytu zostało", "10.12.2030"), model.now().summary!!.run { Triple(money, moneyLabel, lastDate) })
         assertEquals("Z kwoty raty wynika oprocentowanie około 9,0% rocznie.", model.now().summary!!.notes.last())
         model.change { it.copy(amount = "1000") }
         assertEquals("Po ostatniej racie zostanie do spłaty 14 087,59 zł. Sprawdź kwotę raty.", model.now().summary!!.notes.let { it[it.lastIndex - 1] })

@@ -47,7 +47,6 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.CategoryLook
 import pl.autobudzet.app.ui.theme.FontUpTo
 import pl.autobudzet.app.ui.theme.Note
-import pl.autobudzet.app.ui.theme.tight
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.GroupCost
 import pl.autobudzet.core.Numbers
@@ -57,7 +56,7 @@ internal val dearer = Color(0xFF8A5200)
 
 private val nothing = AnnotatedString("–")
 
-/** Liczba z jednostką mniejszą czcionką. */
+/** Liczba z jednostką; [size] to jej wielkość względem liczby. */
 private fun withUnit(value: String, unit: String, size: Float) = buildAnnotatedString {
     append(value)
     withStyle(SpanStyle(fontSize = size.em, letterSpacing = 0.em)) { append(" $unit") }
@@ -68,8 +67,8 @@ private fun withUnit(value: String, unit: String, size: Float) = buildAnnotatedS
 internal fun Hero(value: String?, unit: String, note: @Composable () -> Unit = {}) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
-            value?.let { withUnit(tight(it), unit, 0.48f) } ?: nothing, color = App.colors.ink,
-            autoSize = TextAutoSize.StepBased(26.sp, 50.sp, 1.sp), lineHeight = 1.05.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
+            value?.let { withUnit(it, unit, if (unit == "zł") 1f else 0.42f) } ?: nothing, color = App.colors.ink,
+            autoSize = TextAutoSize.StepBased(26.sp, 52.sp, 1.sp), lineHeight = 1.05.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
         )
         note()
     }
@@ -82,7 +81,7 @@ internal fun Compared(text: String, more: Boolean?) {
     val color = if (more) dearer else cheaper
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (more) AppIcons.ArrowUp else AppIcons.ArrowDown, contentDescription = null, Modifier.size(18.dp), color)
-        Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -107,7 +106,7 @@ internal fun Tiles(vararg figures: Figure) {
                         }
                         Text(
                             figure.value?.let { withUnit(it, figure.unit, 0.58f) } ?: nothing, color = App.colors.ink,
-                            autoSize = TextAutoSize.StepBased(16.sp, 24.sp, 1.sp), lineHeight = 1.15.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(16.sp, 22.sp, 1.sp), lineHeight = 1.15.em, letterSpacing = (-0.03).em, maxLines = 1, softWrap = false,
                         )
                         // Pusty wiersz obok dopisku, żeby oba kafelki były tak samo wysokie
                         if (row.any { it.note != null }) Text(figure.note.orEmpty(), color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
@@ -130,7 +129,7 @@ internal fun Section(title: String, side: (@Composable () -> Unit)? = null, cont
 }
 
 @Composable
-internal fun Side(text: String) = Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+internal fun Side(text: String) = Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
 
 /** Objaśnienie przerywanej linii na wykresie. */
 @Composable
@@ -150,7 +149,7 @@ internal fun Legend(vararg items: Pair<Color, String>) {
         items.forEach { (color, name) ->
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(14.dp, 4.dp).background(color, RoundedCornerShape(2.dp)))
-                Text(name, color = App.colors.ink, fontSize = 14.sp, lineHeight = 19.sp)
+                Text(name, color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp)
             }
         }
     }
@@ -162,9 +161,9 @@ internal fun Picked(title: String, value: String, detail: String?) {
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).semantics(mergeDescendants = true) {}.padding(CARD_PADDING, 12.dp), Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text(value, color = App.colors.ink, fontSize = 20.sp, lineHeight = 25.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
+            Text(value, color = App.colors.ink, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
         }
-        if (!detail.isNullOrEmpty()) Text(detail, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 19.sp)
+        if (!detail.isNullOrEmpty()) Text(detail, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
@@ -174,7 +173,7 @@ internal fun ListRow(title: String, detail: String, value: String, onClick: (() 
     Column(Modifier.fillMaxWidth().then(if (onClick == null) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(role = Role.Button, onClick = onClick))) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Text(title, color = App.colors.ink, fontSize = 16.sp, lineHeight = 20.sp)
+                Text(title, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp)
                 Text(detail, color = App.colors.secondary, fontSize = 13.sp, lineHeight = 17.sp)
             }
             Text(value, color = App.colors.ink, fontSize = 18.sp, letterSpacing = (-0.02).em, maxLines = 1, softWrap = false)
@@ -204,7 +203,7 @@ internal fun GroupRow(name: String, id: Long, value: String, amountGr: Long, max
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(name, Modifier.weight(1f, fill = false), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
                     mark()
                 }
                 Text(value, color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
@@ -223,7 +222,7 @@ internal fun Parts(parts: List<GroupCost>) {
     Column(Modifier.padding(start = 52.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
         parts.forEach { part ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                Text(part.name, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp)
+                Text(part.name, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 Text("${Numbers.money(part.amountGr)} zł", color = App.colors.secondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
         }

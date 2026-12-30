@@ -15,9 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,19 +27,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
-import pl.autobudzet.app.ui.car.SplitBar
-import pl.autobudzet.app.ui.car.creditColor
+import pl.autobudzet.app.ui.car.Split
+import pl.autobudzet.app.ui.entry.AmountLine
+import pl.autobudzet.app.ui.entry.AmountRow
+import pl.autobudzet.app.ui.entry.DayField
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
 import pl.autobudzet.app.ui.theme.AppShape
 import pl.autobudzet.app.ui.theme.BigNumber
 import pl.autobudzet.app.ui.theme.CARD_PADDING
-import pl.autobudzet.app.ui.theme.DateField
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.CategoryIcon
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Numbers
@@ -54,11 +58,13 @@ fun EarlyScreen(model: EarlyViewModel, today: LocalDate = LocalDate.now(), onLea
     ) {
         if (math == null) return@FormScaffold
         val form = state.form
-        FieldBox(
-            if (model.payOff) "Kwota z banku, zł" else "Kwota nadpłaty, zł", form.amount, { v -> model.change { it.copy(amount = v) } }, keyboard = KeyboardType.Decimal,
-            computed = if (model.payOff) Numbers.money(math.estimateGr) else null, big = true, last = true,
-        )
-        DateField("Data", LocalDate.parse(form.date), today, { date -> model.change { it.copy(date = date.toString()) } })
+        DayField(LocalDate.parse(form.date), "", today, { date -> model.change { it.copy(date = date.toString()) } })
+        AmountRow({ CategoryIcon(BuiltInCategories.PURCHASE, null) }, "Kwota z banku".takeIf { model.payOff }) {
+            AmountLine(
+                form.amount, { v -> model.change { it.copy(amount = v) } }, it, remember { FocusRequester() }, error = form.amount.isNotBlank() && Numbers.parse(form.amount, 2) == null,
+                label = if (model.payOff) "Kwota z banku, zł" else "Kwota nadpłaty, zł", computed = if (model.payOff) Numbers.money(math.estimateGr) else null, last = true,
+            )
+        }
         if (model.payOff) PayOff(math) else Overpayment(form, math, model::change)
     }
 }
@@ -77,7 +83,7 @@ private fun Overpayment(form: EarlyForm, math: EarlyMath, onChange: ((EarlyForm)
             Common(lower)
         }
         if (form.lower) {
-            FieldBox("Nowa rata z banku, zł", form.newAmount, { v -> onChange { it.copy(newAmount = v) } }, keyboard = KeyboardType.Decimal, computed = math.computedAmountGr?.let(Numbers::money), last = true)
+            FieldRow("Nowa rata z banku, zł", form.newAmount, { v -> onChange { it.copy(newAmount = v) } }, KeyboardType.Decimal, computed = math.computedAmountGr?.let(Numbers::money), last = true)
         }
     }
     math.notes.forEach { Note(it) }
@@ -92,8 +98,8 @@ private fun Common(outcome: Outcome) {
 @Composable
 internal fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
-        Text(value, color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, Modifier.weight(1f), color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp)
+        Text(value, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
     }
 }
 
@@ -101,13 +107,13 @@ internal fun Line(label: String, value: String) {
 @Composable
 internal fun Choice(title: String, text: String, picked: Boolean, onPick: () -> Unit, lines: @Composable () -> Unit = {}) {
     val shape = AppShape
-    val look = if (picked) Modifier.border(2.5.dp, App.colors.ink, shape) else Modifier.background(App.colors.card, shape)
+    val look = Modifier.background(App.colors.card, shape).then(if (picked) Modifier.border(2.dp, App.colors.ink, shape) else Modifier)
     Column(Modifier.fillMaxWidth().clip(shape).then(look).selectable(picked, role = Role.RadioButton, onClick = onPick).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(24.dp).border(if (picked) 7.dp else 2.dp, if (picked) App.colors.accent else App.colors.secondary, CircleShape))
+            Box(Modifier.size(24.dp).border(if (picked) 7.dp else 2.dp, if (picked) App.colors.ink else App.colors.secondary, CircleShape))
             Text(title, color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         lines()
     }
 }
@@ -117,15 +123,13 @@ private fun PayOff(math: EarlyMath) {
     val result = math.result ?: return
     val (credit, interest) = listOf(BuiltInCategories.INSTALLMENT, BuiltInCategories.INTEREST).map { id -> result.entry.items.single { it.categoryId == id }.amountGr }
     Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(10.dp)) {
-        SplitRow("Pozostały kredyt", credit, creditColor)
-        SplitRow("Odsetki od ostatniej raty", interest, App.colors.accent)
-        SplitBar(credit, interest)
+        Split(credit, interest, "Pozostały kredyt", "Odsetki od ostatniej raty")
     }
     Note("Kwota jest policzona w przybliżeniu. Dokładną poda bank, wtedy ją popraw, a różnica trafi do odsetek.")
     math.savedGr?.takeIf { it > 0 }?.let {
         Column(Modifier.fillMaxWidth().background(App.colors.card, AppShape).padding(CARD_PADDING), Arrangement.spacedBy(6.dp)) {
-            Text("Odsetki, których już nie zapłacisz", color = App.colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            BigNumber("${Numbers.money(it)} zł", size = 34)
+            Text("Odsetki, których już nie zapłacisz", color = App.colors.secondary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            BigNumber("${Numbers.money(it)} zł", size = 36)
         }
     }
     Note("Raty przestaną dochodzić, a historia zostanie.")

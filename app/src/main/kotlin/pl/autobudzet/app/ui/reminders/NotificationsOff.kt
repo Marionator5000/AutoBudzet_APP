@@ -39,7 +39,7 @@ fun NotificationsOff(modifier: Modifier = Modifier) {
         PillButton(
             "Włącz powiadomienia",
             { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openSettings() },
-            Modifier.fillMaxWidth(), minHeight = 52.dp,
+            Modifier.fillMaxWidth(), minHeight = 48.dp,
         )
     }
 }

@@ -116,7 +116,7 @@ class PromisesFlowTest : FlowTest() {
         tap("Zapisz")
         waitFor("Zapisz mimo to")
         assertEquals("zapisane bez słowa", 0, entries().size)
-        tap("Popraw")
+        tap("Wróć")
     }
 
     @Test fun `przy poprawianiu starego wpisu cena, której nikt nie ruszał, nie budzi pytań`() {
@@ -164,8 +164,8 @@ class PromisesFlowTest : FlowTest() {
         waitFor("5 000,00")
         rule.onNodeWithText("5 000,00").performScrollTo().performClick()
         waitForIcon("Data")
-        tap("Usuń"); waitFor("Usunąć ten wpis?")
-        rule.onAllNodesWithText("Usuń").onLast().performClick()
+        icon("Usuń").performClick(); waitFor("Usunąć ten wpis?")
+        tap("Usuń")
         rule.waitUntil(5_000) { entries().isEmpty() }
         waitFor("Cofnij"); rule.photo("zakup-po-usunieciu")
         tap("Cofnij")

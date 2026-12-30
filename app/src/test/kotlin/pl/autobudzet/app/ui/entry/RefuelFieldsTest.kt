@@ -170,7 +170,7 @@ class RefuelFieldsTest : FormTest() {
         rule.onNodeWithContentDescription("Odczytaj aparatem").assertDoesNotExist()
         rule.onNodeWithContentDescription("Powiedz").assertDoesNotExist()
         rule.onNodeWithContentDescription("Kwota, zł").assertIsNotFocused()
-        rule.onNodeWithText("Usuń").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Usuń").assertIsDisplayed()
         rule.onNodeWithText("Do pełna").performScrollTo().performClick()
         rule.waitUntil(5_000) { !model.currentForm!!.full }
         rule.photo("tankowanie-poprawiane")
@@ -213,7 +213,7 @@ class RefuelFieldsTest : FormTest() {
         speech.say("84320 kilometrów przebiegu, 6,08 za litr")
         speech.part("44,10 litra")
         rule.waitUntil(5_000) { rule.countText("44,10 l") == 1 }
-        listOf("84320 km", "6,08 zł", "„84320 kilometrów przebiegu, 6,08 za litr 44,10 litra”").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("84 320 km", "6,08 zł", "„84320 kilometrów przebiegu, 6,08 za litr 44,10 litra”").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.photo("glos")
         assertEquals("formularz jeszcze o niczym nie wie", "", model.currentForm!!.odometer)
         speech.say("44,10 litra kwota 286,13")

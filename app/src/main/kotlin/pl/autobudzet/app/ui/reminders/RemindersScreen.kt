@@ -86,14 +86,14 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
                 state.formerSince?.let {
                     Text(
                         "To dawne auto, od ${Dates.full(it)}. O jego terminach już nie przypominam.", Modifier.padding(bottom = 16.dp),
-                        color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
+                        color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
                     )
                 }
                 val nearest = state.list.firstOrNull()
                 if (nearest == null) {
                     Text(
                         "Nie ma jeszcze terminów. Dodaj przegląd, ubezpieczenie albo wymianę oleju, a telefon przypomni o nich na czas.",
-                        color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
+                        color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
                     )
                 } else {
                     if (state.formerSince == null) NotificationsOff(Modifier.padding(bottom = 14.dp))
@@ -119,7 +119,7 @@ fun RemindersScreen(state: RemindersUiState?, actions: TabActions, onOpen: (Long
 private fun Nearest(status: ReminderStatus, onOpen: () -> Unit, onDone: () -> Unit) {
     val near = status.stage != ReminderStage.NONE
     Text("Najbliższy termin", color = App.colors.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-    left(status)?.let { BigNumber(it, Modifier.padding(top = 10.dp), color = if (near) App.colors.accentInk else App.colors.ink) }
+    left(status)?.let { BigNumber(it, Modifier.padding(top = 10.dp), color = if (near) App.colors.accent else App.colors.ink) }
     Column(
         Modifier.padding(top = 14.dp, bottom = 8.dp).fillMaxWidth().clip(AppShape).background(App.colors.card).clickable(onClick = onOpen).padding(CARD_PADDING),
         Arrangement.spacedBy(10.dp),
@@ -128,7 +128,7 @@ private fun Nearest(status: ReminderStatus, onOpen: () -> Unit, onDone: () -> Un
             ReminderIcon(status.reminder.name)
             NameAndDate(status, Modifier.weight(1f))
         }
-        PillButton("Zrobione", onDone, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+        PillButton("Zrobione", onDone, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
     }
 }
 
@@ -141,7 +141,7 @@ private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
         ReminderIcon(status.reminder.name)
         NameAndDate(status, Modifier.weight(1f))
         left(status)?.let {
-            Text(it, color = if (near) App.colors.accentInk else App.colors.ink, fontSize = 17.sp, fontWeight = if (near) FontWeight.SemiBold else FontWeight.Medium)
+            Text(it, color = if (near) App.colors.accent else App.colors.ink, fontSize = 17.sp, fontWeight = if (near) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
     HorizontalDivider(color = App.colors.line)
@@ -151,7 +151,7 @@ private fun ReminderRow(status: ReminderStatus, onClick: () -> Unit) {
 private fun NameAndDate(status: ReminderStatus, modifier: Modifier) {
     Column(modifier, Arrangement.spacedBy(2.dp)) {
         Text(status.reminder.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-        Text(details(status), color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+        Text(details(status), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
@@ -159,7 +159,7 @@ private val suggester by lazy { CategorySuggester(BuiltInCategories.all, emptyLi
 
 /** Termin nie ma kategorii, więc ikonę dobiera z nazwy, tak jak podpowiedź przy wydatku. */
 @Composable
-private fun ReminderIcon(name: String) {
+internal fun ReminderIcon(name: String) {
     val category = remember(name) {
         val id = ReminderTemplate.entries.find { it.label == name }?.categoryId
         BuiltInCategories.all.find { it.id == id } ?: suggester.suggest(name).firstOrNull()?.category

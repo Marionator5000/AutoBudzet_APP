@@ -48,7 +48,7 @@ import pl.autobudzet.app.ui.theme.CategoryIcon
 import pl.autobudzet.app.ui.theme.MARGIN
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Waiting
-import pl.autobudzet.app.ui.theme.tight
+import pl.autobudzet.app.ui.theme.solid
 import pl.autobudzet.core.BackupNotice
 import pl.autobudzet.core.Dates
 import pl.autobudzet.core.Entry
@@ -81,7 +81,7 @@ fun HistoryScreen(
                     item {
                         val count = plural(state.toReview, "wpisu", "wpisów", "wpisów")
                         Banner("Nowe kategorie", "Mam propozycje dokładniejszych kategorii dla $count.", Modifier.padding(bottom = 12.dp)) {
-                            PillButton("Sprawdź propozycje", onReview, Modifier.fillMaxWidth(), minHeight = 52.dp)
+                            PillButton("Sprawdź propozycje", onReview, Modifier.fillMaxWidth(), minHeight = 48.dp)
                         }
                     }
                 }
@@ -95,11 +95,13 @@ fun HistoryScreen(
                         }
                         val year = state.currentYear?.takeIf { it.totalGr != state.current.totalGr }
                         val lines = listOfNotNull(
-                            state.current.km?.let { "${tight(Numbers.km(it))} km" },
-                            year?.let { "cały rok ${tight(Numbers.money(it.totalGr))} zł" },
+                            state.current.km?.let { solid("${Numbers.km(it)} km") },
+                            year?.let { "cały rok " + solid("${Numbers.money(it.totalGr)} zł") },
                         )
+                        // Statystyki liczą zakup auta osobno, więc bez tego te same dane dawałyby dwie różne sumy
+                        val purchase = year?.purchaseGr?.takeIf { it > 0 }?.let { "\nw tym zakup auta " + solid("${Numbers.money(it)} zł") }.orEmpty()
                         if (lines.isNotEmpty()) Text(
-                            lines.joinToString("  ·  "), Modifier.summary { onPeriod(month, year != null) }.padding(top = 6.dp, bottom = 4.dp), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 19.sp,
+                            lines.joinToString("  ·  ") + purchase, Modifier.summary { onPeriod(month, year != null) }.padding(top = 6.dp, bottom = 4.dp), color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp,
                         )
                     }
                 }
@@ -149,9 +151,9 @@ private fun PeriodCard(title: String, totalGr: Long, km: Int?, comparison: Strin
         }
         Column(Modifier.weight(1f).background(back, AppShape).summary(onClick).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Text(title, color = faint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            val distance = km?.let { "  ·  ${tight(Numbers.km(it))} km" }.orEmpty()
-            Text("${tight(Numbers.money(totalGr))} zł$distance", color = ink, fontSize = if (strong) 22.sp else 19.sp, lineHeight = if (strong) 27.sp else 24.sp)
-            if (comparison != null) Text("Wydano $comparison", color = faint, fontSize = 14.sp, lineHeight = 18.sp)
+            val distance = km?.let { "  ·  " + solid("${Numbers.km(it)} km") }.orEmpty()
+            Text(solid("${Numbers.money(totalGr)} zł") + distance, color = ink, fontSize = if (strong) 22.sp else 18.sp, lineHeight = if (strong) 26.sp else 23.sp)
+            if (comparison != null) Text("Wydano $comparison", color = faint, fontSize = 15.sp, lineHeight = 20.sp)
         }
     }
 }
@@ -199,7 +201,7 @@ private fun NoticeBanner(notice: BackupNotice, onOpen: () -> Unit) {
         "Kopia czeka od kilku dni" to "Ostatnie zmiany są tylko w telefonie."
     }
     Banner(title, text, Modifier.padding(bottom = 12.dp)) {
-        PillButton("Przejdź do kopii", onOpen, Modifier.fillMaxWidth(), primary = false, minHeight = 52.dp)
+        PillButton("Przejdź do kopii", onOpen, Modifier.fillMaxWidth(), primary = false, minHeight = 48.dp)
     }
 }
 
@@ -214,8 +216,8 @@ internal fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> U
         Modifier.fillMaxWidth().padding(horizontal = MARGIN).background(App.colors.ink, AppShape).padding(start = 18.dp, end = 6.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
-        Text("Wpis usunięty", color = App.colors.background, fontSize = 16.sp)
-        TextButton(onUndo) { Text("Cofnij", color = App.colors.background, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        Text("Wpis usunięty", color = App.colors.background, fontSize = 17.sp)
+        TextButton(onUndo) { Text("Cofnij", color = App.colors.background, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -223,6 +225,6 @@ internal fun UndoBar(deleted: Entry, onUndo: () -> Unit, onExpired: (Entry) -> U
 private fun EmptyHistory() {
     Text(
         "Nie ma jeszcze wpisów. Dodaj pierwsze tankowanie, a spalanie pojawi się po drugim tankowaniu do pełna.",
-        Modifier.padding(top = 12.dp), color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp,
+        Modifier.padding(top = 12.dp), color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp,
     )
 }

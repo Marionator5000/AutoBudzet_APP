@@ -80,10 +80,10 @@ fun CarPanel(cars: CarLines, onPick: (Long) -> Unit) {
                 RoundIcon(AppIcons.Car, CategoryLook.of(if (on) BuiltInCategories.SERVICE else BuiltInCategories.OTHER))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(car.name, color = App.colors.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
-                    Text(car.details, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+                    Text(car.details, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
                 }
                 if (on) {
-                    Icon(AppIcons.Check, contentDescription = null, Modifier.size(26.dp), App.colors.accentInk)
+                    Icon(AppIcons.Check, contentDescription = null, Modifier.size(26.dp), App.colors.accent)
                 } else {
                     Text("${Numbers.km(car.km)} km", color = App.colors.secondary, fontSize = 15.sp)
                 }

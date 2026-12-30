@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
@@ -35,7 +36,7 @@ import pl.autobudzet.app.ui.scan.FakeCamera
 import pl.autobudzet.app.ui.scan.Scan
 import pl.autobudzet.app.ui.scan.ScanScreen
 import pl.autobudzet.app.ui.start.StartScreen
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Expense
 import pl.autobudzet.core.ExpenseItem
@@ -95,7 +96,7 @@ class EdgeScreensTest {
     }
 
     @Test fun `pole z błędem mówi o tym czytnikowi ekranu`() {
-        rule.show { FieldBox("Kwota, zł", "12,3,4", {}, error = true) }
+        rule.show { FieldRow("Kwota, zł", "12,3,4", {}, KeyboardType.Decimal, error = true) }
         val said = rule.onNodeWithContentDescription("Kwota, zł").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
         assertTrue("czytnik nie wie o błędzie", said != null)
     }

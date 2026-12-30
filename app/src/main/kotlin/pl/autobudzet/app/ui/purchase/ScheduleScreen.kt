@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.autobudzet.app.ui.car.SplitBar
+import pl.autobudzet.app.ui.car.Split
 import pl.autobudzet.app.ui.car.creditColor
 import pl.autobudzet.app.ui.more.ScreenTitle
 import pl.autobudzet.app.ui.theme.App
@@ -74,9 +74,7 @@ private fun Summary(state: PurchaseUiState, rows: List<ScheduleRow>) {
             future.lastOrNull()?.let { Text("do ${Dates.full(it.date)}", color = App.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         }
         val (credit, interest) = if (future.isEmpty()) repaid.creditGr to repaid.interestGr else repaid.leftGr to future.sumOf { it.interestGr }
-        SplitBar(credit, interest)
-        SplitRow(if (future.isEmpty()) "Spłacony kredyt" else "Kredyt do spłaty", credit, creditColor)
-        SplitRow(if (future.isEmpty()) "Zapłacone odsetki" else "Odsetki do zapłaty", interest, App.colors.accent)
+        Split(credit, interest, if (future.isEmpty()) "Spłacony kredyt" else "Kredyt do spłaty", if (future.isEmpty()) "Zapłacone odsetki" else "Odsetki do zapłaty")
     }
 }
 
@@ -89,12 +87,12 @@ private fun Installment(row: ScheduleRow, isNext: Boolean) {
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text("${row.title}, ${Dates.full(row.date)}", Modifier.weight(1f), color = App.colors.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium)
-                Text("${if (row.paid) "zostało" else "zostanie"} ${Numbers.money(row.leftGr)}", color = App.colors.secondary, fontSize = 14.sp)
+                Text("${row.title}, ${Dates.full(row.date)}", Modifier.weight(1f), color = App.colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium)
+                Text("${if (row.paid) "zostało" else "zostanie"} ${Numbers.money(row.leftGr)}", color = App.colors.secondary, fontSize = 15.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("kredyt ${Numbers.money(row.creditGr)}", color = creditColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("odsetki ${Numbers.money(row.interestGr)}", color = App.colors.accentInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("kredyt ${Numbers.money(row.creditGr)}", color = creditColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("odsetki ${Numbers.money(row.interestGr)}", color = App.colors.interestInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

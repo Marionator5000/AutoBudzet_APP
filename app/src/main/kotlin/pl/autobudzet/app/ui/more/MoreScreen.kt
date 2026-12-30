@@ -113,10 +113,10 @@ private fun MoreRow(icon: ImageVector, color: Long, title: String, text: String,
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp).padding(vertical = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        RoundIcon(icon, CategoryLook.of(color), 42.dp)
+        RoundIcon(icon, CategoryLook.of(color))
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(title, color = App.colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Text(text, color = App.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+            Text(text, color = App.colors.secondary, fontSize = 15.sp, lineHeight = 20.sp)
         }
         Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 90f else 0f), App.colors.secondary)
     }

@@ -25,11 +25,15 @@ import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FormScaffold
 import pl.autobudzet.app.ui.entry.SAVE_FAILED
-import pl.autobudzet.app.ui.entry.SectionTitle
 import pl.autobudzet.app.ui.theme.App
-import pl.autobudzet.app.ui.theme.FieldBox
+import pl.autobudzet.app.ui.theme.AppIcons
+import pl.autobudzet.app.ui.theme.CategoryLook
+import pl.autobudzet.app.ui.theme.FieldRow
 import pl.autobudzet.app.ui.theme.MARGIN
+import pl.autobudzet.app.ui.theme.NameRow
 import pl.autobudzet.app.ui.theme.Note
+import pl.autobudzet.app.ui.theme.RoundIcon
+import pl.autobudzet.app.ui.theme.SectionTitle
 import pl.autobudzet.app.ui.theme.Waiting
 import pl.autobudzet.core.FuelType
 
@@ -67,15 +71,11 @@ private fun label(step: Int, paid: List<PaidRow>) = when {
 
 @Composable
 private fun WhichCar(form: NewCarForm, model: NewCarViewModel) {
-    FieldBox("Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Marka", form.make, { v -> model.change { it.copy(make = v) } }, Modifier.weight(1f))
-        FieldBox("Model", form.model, { v -> model.change { it.copy(model = v) } }, Modifier.weight(1f))
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldBox("Rok", form.year, { v -> model.change { it.copy(year = v) } }, Modifier.weight(1f), KeyboardType.Number)
-        FieldBox("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } }, Modifier.weight(1f), last = true)
-    }
+    NameRow({ RoundIcon(AppIcons.Car, CategoryLook.of(null)) }, "Nazwa", form.name, { v -> model.change { it.copy(name = v) } }, placeholder = "np. Moje auto")
+    FieldRow("Marka", form.make, { v -> model.change { it.copy(make = v) } })
+    FieldRow("Model", form.model, { v -> model.change { it.copy(model = v) } })
+    FieldRow("Rok", form.year, { v -> model.change { it.copy(year = v) } }, KeyboardType.Number)
+    FieldRow("Rejestracja", form.plate, { v -> model.change { it.copy(plate = v) } }, last = true)
     SectionTitle("Paliwo")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(FuelType.BENZYNA, FuelType.DIESEL).forEach { fuel ->
@@ -87,8 +87,8 @@ private fun WhichCar(form: NewCarForm, model: NewCarViewModel) {
 
 @Composable
 private fun Mileage(form: NewCarForm, model: NewCarViewModel) {
-    FieldBox("Na początku, przy zakupie, km", form.start, { v -> model.change { it.copy(start = v) } }, keyboard = KeyboardType.Number, big = true)
-    FieldBox("Teraz, km", form.now, { v -> model.change { it.copy(now = v) } }, keyboard = KeyboardType.Number, big = true, last = true)
+    FieldRow("Na początku, przy zakupie, km", form.start, { v -> model.change { it.copy(start = v) } }, KeyboardType.Number)
+    FieldRow("Teraz, km", form.now, { v -> model.change { it.copy(now = v) } }, KeyboardType.Number, last = true)
     Note("Od pierwszego liczy się, ile auto przejechało od zakupu, a od drugiego terminy i podpowiedzi. Gdy auto jest nowe, wystarczy pierwszy.")
 }
 

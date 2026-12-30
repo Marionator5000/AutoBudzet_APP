@@ -9,7 +9,8 @@ data class HistoryRow(val entry: Entry, val title: String, val mlPer100Km: Long?
 /** [km] jest puste, gdy nie ma z czego ich policzyć, a [previousGr], gdy miesiąc wcześniej nie było wpisów. */
 data class HistoryMonth(val month: YearMonth, val totalGr: Long, val rows: List<HistoryRow>, val km: Int? = null, val previousGr: Long? = null)
 
-data class HistoryYear(val year: Int, val totalGr: Long, val km: Int?, val previousGr: Long?)
+/** [purchaseGr] to część [totalGr] wydana na zakup auta, czyli to, czego statystyki zwykle nie liczą. */
+data class HistoryYear(val year: Int, val totalGr: Long, val km: Int?, val previousGr: Long?, val purchaseGr: Long = 0)
 
 private const val MANY_TIMES = 10
 
@@ -46,9 +47,11 @@ object History {
         entries.sortedWith(entryOrder.reversed()).groupBy { it.date }.values.flatMap { day -> if (day.all { it.time != null }) day.sortedByDescending { it.time } else day }
 
     /** Lata z wpisami, od najnowszego. */
-    fun years(entries: List<Entry>): List<HistoryYear> {
+    fun years(entries: List<Entry>, categories: List<Category>): List<HistoryYear> {
+        val purchase = categories.filter { (it.parentId ?: it.id) == BuiltInCategories.PURCHASE }.map { it.id }.toSet()
+        val bought = entries.filterIsInstance<Expense>().groupBy { it.date.year }.mapValues { (_, inYear) -> inYear.sumOf { entry -> entry.items.sumOf { if (it.categoryId in purchase) it.amountGr else 0 } } }
         val totals = entries.groupBy { it.date.year }.mapValues { (_, inYear) -> inYear.sumOf { it.amountGr } }
-        return totals.keys.sortedDescending().map { HistoryYear(it, totals.getValue(it), Statistics.driven(entries, Period.year(it)), totals[it - 1]) }
+        return totals.keys.sortedDescending().map { HistoryYear(it, totals.getValue(it), Statistics.driven(entries, Period.year(it)), totals[it - 1], bought[it] ?: 0) }
     }
 
     private fun row(entry: Entry, titled: Entry, categories: Map<Long, Category>, mlPer100Km: Long?): HistoryRow {

@@ -158,7 +158,7 @@ fun ImportScreen(model: ImportViewModel, onBack: () -> Unit, onDone: () -> Unit)
                 is ImportState.Preview -> Preview(now, model::confirm, pick)
                 is ImportState.Problems -> {
                     Message(if (now.list.size == 1) now.list.single() else "W pliku są błędy, więc niczego nie dodałem.")
-                    if (now.list.size > 1) Text(now.list.take(SHOWN).joinToString("\n"), color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
+                    if (now.list.size > 1) Text(now.list.take(SHOWN).joinToString("\n"), color = App.colors.ink, fontSize = 17.sp, lineHeight = 23.sp)
                     if (now.list.size > SHOWN) Message("i jeszcze ${now.list.size - SHOWN}")
                     PillButton("Wybierz inny plik", pick, Modifier.fillMaxWidth(), primary = false)
                 }
@@ -188,7 +188,7 @@ private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick:
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            BigNumber("${Numbers.money(preview.totalGr)} zł", size = 48)
+            BigNumber("${Numbers.money(preview.totalGr)} zł", size = 52)
             Message("Razem ${entries(plan.add.size)}, od ${Dates.full(preview.from!!)} do ${Dates.full(preview.to!!)}.")
         }
         if (preview.perCar.isNotEmpty()) Message(preview.perCar.joinToString(", ", postfix = ".") { (name, count) -> "$name: ${entries(count)}" })
@@ -207,7 +207,7 @@ private fun Preview(preview: ImportState.Preview, onConfirm: () -> Unit, onPick:
 @Composable
 private fun Rows(title: String, rows: List<Entry>, categories: List<Category>) {
     Message(title)
-    Text(rows.take(SHOWN).joinToString("\n") { describe(it, categories) }, color = App.colors.ink, fontSize = 16.sp, lineHeight = 24.sp)
+    Text(rows.take(SHOWN).joinToString("\n") { describe(it, categories) }, color = App.colors.ink, fontSize = 17.sp, lineHeight = 23.sp)
     if (rows.size > SHOWN) Message("i jeszcze ${rows.size - SHOWN}")
 }
 
@@ -220,4 +220,4 @@ private fun entries(count: Int) = plural(count, "wpis", "wpisy", "wpisów")
 private fun inEntries(count: Int) = plural(count, "wpisie", "wpisach", "wpisach")
 
 @Composable
-private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 25.sp)
+private fun Message(text: String) = Text(text, color = App.colors.secondary, fontSize = 17.sp, lineHeight = 23.sp)
