@@ -34,6 +34,7 @@ import pl.autobudzet.core.Loan
 import pl.autobudzet.core.OldInsurance
 import pl.autobudzet.core.ReadResult
 import pl.autobudzet.core.Refuel
+import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.rateNano
 
 /** Baza założona dokładnie tak, jak zrobiła to starsza wersja aplikacji, otwierana przez obecną. */
@@ -259,5 +260,21 @@ class MigrationTest {
         } finally {
             other.close()
         }
+    }
+
+    /** Osobny test na końcu, bo klasa zakłada tę samą bazę od nowa. */
+    @Test fun `termin z wersji 0_037 zostaje i dostaje zwykłą godzinę`() = runBlocking {
+        createOld(11) {
+            execSQL("INSERT INTO cars (id, name, fuel, startOdometerKm, uid) VALUES (1, 'Moje auto', 'BENZYNA', 80000, 'auto-1')")
+            execSQL("INSERT INTO reminders VALUES (4, 1, 'Próba', '2026-12-31', NULL, NULL, NULL, 'NONE')")
+        }
+        val db = AppDatabase.open(context)
+        val repo = EntryRepository(db, SettingsStore(context))
+        val old = Reminder(4, 1, "Próba", LocalDate.of(2026, 12, 31), null, null, null)
+        assertEquals(listOf(old), repo.reminders.first())
+        assertEquals(LocalTime.of(9, 0), old.at)
+        repo.save(old.copy(time = LocalTime.of(18, 30)))
+        assertEquals(LocalTime.of(18, 30), repo.allReminders.first().single().time)
+        db.close()
     }
 }

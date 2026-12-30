@@ -109,8 +109,15 @@ private fun DatePick(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val text = date?.let(Dates::full)
+    PickRow(label, text, "Zmień datę", modifier) { open = true }
+    if (open) DateDialog(date, shown, allowed, if (clearable) DialogButton("Usuń datę") { onChange(null) } else null, onChange) { open = false }
+}
+
+/** Wiersz formularza, którego wartość wybiera się w okienku. */
+@Composable
+private fun PickRow(label: String, text: String?, action: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(AppShape).clickable(onClickLabel = "Zmień datę", role = Role.Button) { open = true }
+        modifier.fillMaxWidth().clip(AppShape).clickable(onClickLabel = action, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label; stateDescription = text ?: "nie wybrano" }.heightIn(min = 48.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
@@ -120,7 +127,14 @@ private fun DatePick(
             fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.03).em, textAlign = TextAlign.End, maxLines = 1, softWrap = false,
         )
     }
-    if (open) DateDialog(date, shown, allowed, if (clearable) DialogButton("Usuń datę") { onChange(null) } else null, onChange) { open = false }
+}
+
+/** Godzina w wierszu formularza; zawsze jakaś jest. */
+@Composable
+fun TimeField(label: String, time: LocalTime, onChange: (LocalTime) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    PickRow(label, Dates.time(time), "Zmień godzinę") { open = true }
+    if (open) TimeDialog(time, "O której przypomnieć", clearable = false, { onChange(it!!) }) { open = false }
 }
 
 /** Dodatkowy przycisk kalendarza; dostaje zaznaczony dzień. */
@@ -157,14 +171,14 @@ internal fun DateDialog(
     ) { DatePicker(picker, showModeToggle = false) }
 }
 
-/** Tarcza zegara; [onPick] z pustą wartością usuwa godzinę. */
+/** Tarcza zegara; [onPick] z pustą wartością usuwa godzinę, gdy można ją usunąć ([clearable]). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TimeDialog(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
+internal fun TimeDialog(time: LocalTime?, title: String, clearable: Boolean, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
     val shown = time ?: LocalTime.now()
     val picker = rememberTimePickerState(shown.hour, shown.minute, is24Hour = true)
     TimePickerDialog(
-        onDismissRequest = onClose, title = { Text("Godzina wpisu", color = App.colors.secondary) },
+        onDismissRequest = onClose, title = { Text(title, color = App.colors.secondary) },
         confirmButton = { TextButton({ onPick(LocalTime.of(picker.hour, picker.minute)); onClose() }) { Text("Wybierz", color = App.colors.accent) } },
         dismissButton = { TextButton(onClose) { Text("Anuluj", color = App.colors.ink) } },
         containerColor = App.colors.background,
@@ -177,7 +191,7 @@ internal fun TimeDialog(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose:
             ),
         )
         // Obok „Anuluj” i „Wybierz” już by się nie zmieścił
-        if (time != null) TextButton({ onPick(null); onClose() }) { Text("Usuń godzinę", color = App.colors.ink) }
+        if (clearable && time != null) TextButton({ onPick(null); onClose() }) { Text("Usuń godzinę", color = App.colors.ink) }
     }
 }
 

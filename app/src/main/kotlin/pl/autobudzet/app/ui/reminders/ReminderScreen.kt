@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import java.time.LocalTime
 import pl.autobudzet.app.ui.entry.Chip
 import pl.autobudzet.app.ui.entry.EntrySaveState
 import pl.autobudzet.app.ui.entry.FieldNote
@@ -28,7 +29,10 @@ import pl.autobudzet.app.ui.theme.NameRow
 import pl.autobudzet.app.ui.theme.PillButton
 import pl.autobudzet.app.ui.theme.Question
 import pl.autobudzet.app.ui.theme.SectionTitle
+import pl.autobudzet.app.ui.theme.TimeField
 import pl.autobudzet.app.ui.theme.Waiting
+import pl.autobudzet.core.Dates
+import pl.autobudzet.core.USUAL_TIME
 import pl.autobudzet.core.whenText
 
 /** Nowy termin ([isNew]) albo poprawianie istniejącego. */
@@ -76,13 +80,15 @@ fun ReminderScreen(
         // Niezapisane poprawki zgubiłyby się po przestawieniu terminu
         if (!isNew) PillButton("Zrobione", { finishing = true }, Modifier.fillMaxWidth(), primary = false, enabled = !state.changed, minHeight = 48.dp, icon = AppIcons.Check)
         SectionTitle("Kiedy")
+        val time = form.time.ifEmpty { null }?.let(LocalTime::parse) ?: USUAL_TIME
         FutureDateField("Data", form.date?.let(LocalDate::parse), today, model::setDate)
+        TimeField("Godzina", time, model::setTime)
         FieldRow("Przebieg, km", form.odometer, { v -> model.change { it.copy(odometer = v) } }, KeyboardType.Number, placeholder = "bez przebiegu")
         FieldNote("Wystarczy jedno. Gdy są oba, liczy się to, co nastąpi pierwsze." + state.mileage?.let { " $it." }.orEmpty(), warning = null)
         SectionTitle("Powtarzaj co")
         FieldRow("Miesięcy", form.months, { v -> model.change { it.copy(months = v) } }, KeyboardType.Number, placeholder = "bez powtarzania")
         FieldRow("Kilometrów", form.km, { v -> model.change { it.copy(km = v) } }, KeyboardType.Number, placeholder = "bez powtarzania", last = true, grouped = true)
-        FieldNote("Przypomnę 7 dni albo 300 km wcześniej i drugi raz w dniu terminu, o 9:00.", warning = null)
+        FieldNote("Przypomnę 7 dni albo 300 km wcześniej i drugi raz w dniu terminu, o ${Dates.time(time)}.", warning = null)
     }
     if (deleting) {
         Question("Usunąć ten termin?", "Wpisy w historii zostaną.", "Usuń", danger = true, onYes = { deleting = false; model.delete() }) { deleting = false }

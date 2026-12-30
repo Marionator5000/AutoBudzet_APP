@@ -1,8 +1,11 @@
 package pl.autobudzet.core
 
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RemindersTest {
@@ -132,5 +135,66 @@ class RemindersTest {
         assertEquals("nowszy", 151400, lastKm(added, listOf(refuel(1, "12-20", 151400))))
         assertEquals("bez niczego", 150000, lastKm(car, emptyList()))
         assertEquals("tempo także z tego odczytu", 20000, estimateMileage(added, listOf(refuel(1, "12-30", 151400)), day("12-30"))?.perDay)
+    }
+
+    private val evening = LocalTime.of(18, 30)
+    private fun Reminder.stageAt(day: Long, hour: Int, minute: Int = 0) = stageNow(null, today.plusDays(day).atTime(hour, minute))
+
+    @Test
+    fun `przypomina od wybranej godziny, a bez niej od dziewiątej`() {
+        val late = reminder(today).copy(time = evening)
+        assertEquals(listOf(ReminderStage.EARLY, ReminderStage.EARLY, ReminderStage.DUE), listOf(late.stageAt(0, 9), late.stageAt(0, 18, 29), late.stageAt(0, 18, 30)))
+        assertEquals("tydzień wcześniej o tej samej godzinie", listOf(ReminderStage.NONE, ReminderStage.EARLY), listOf(late.stageAt(-7, 18, 29), late.stageAt(-7, 18, 30)))
+        val usual = reminder(today)
+        assertEquals(listOf(ReminderStage.NONE, ReminderStage.DUE), listOf(usual.stageAt(0, 8, 59), usual.stageAt(0, 9)))
+        assertEquals("wcześnie rano też można", ReminderStage.DUE, reminder(today).copy(time = LocalTime.of(5, 45)).stageAt(0, 5, 45))
+        val km = reminder(km = 84390).copy(time = evening)
+        fun kmStage(hour: Int) = km.stageNow(Mileage(84390, null), today.atTime(hour, 30))
+        assertEquals(listOf(ReminderStage.NONE, ReminderStage.DUE), listOf(kmStage(10), kmStage(18)))
+    }
+
+    @Test
+    fun `spóźnione przypomnienie nie budzi w nocy, tylko czeka do rana`() {
+        val late = reminder(today).copy(time = LocalTime.of(22, 0), notified = ReminderStage.EARLY)
+        assertEquals(listOf(ReminderStage.NONE, ReminderStage.DUE), listOf(late.stageAt(1, 3), late.stageAt(1, 9)))
+        assertEquals("telefon włączony w nocy", today.plusDays(1).atTime(9, 0), late.nextCheck(today.plusDays(1).atTime(3, 0)))
+    }
+
+    @Test
+    fun `najbliższe sprawdzenie jest dokładnie wtedy, gdy trzeba przypomnieć`() {
+        val far = reminder(today.plusDays(30)).copy(time = evening)
+        val now = today.atTime(12, 0)
+        assertEquals(today.plusDays(23).atTime(evening), far.nextCheck(now))
+        assertEquals("o tygodniu już powiadomiono", today.plusDays(30).atTime(evening), far.copy(notified = ReminderStage.EARLY).nextCheck(now))
+        assertEquals("o wszystkim powiadomiono", null, far.copy(notified = ReminderStage.DUE).nextCheck(now))
+        assertEquals("przebieg codziennie", today.atTime(evening), reminder(km = 90000).copy(time = evening).nextCheck(now))
+        assertEquals("ta godzina już dziś była", today.plusDays(1).atTime(9, 0), reminder(km = 90000).nextCheck(now))
+    }
+
+    @Test
+    fun `budząc się tylko o umówionych porach, przypomni dwa razy i ani minuty później`() {
+        for (hour in 0..23) for (minute in listOf(0, 1, 59)) for (ahead in listOf(0L, 1L, 6L, 7L, 8L, 40L)) {
+            val at = LocalTime.of(hour, minute)
+            var reminder = reminder(today.plusDays(ahead)).copy(time = at)
+            var now = today.atTime(0, 0)
+            val told = mutableListOf<LocalDateTime>()
+            var checks = 0
+            while (true) {
+                val stage = reminder.stageNow(null, now)
+                if (stage > reminder.notified) { told += now; reminder = reminder.copy(notified = stage) }
+                now = reminder.nextCheck(now) ?: break
+                assertTrue("$at za $ahead dni kręci się w kółko", ++checks < 10)
+            }
+            assertEquals("$at za $ahead dni", today.plusDays(ahead).atTime(at), told.last())
+            if (ahead >= 7) assertEquals("$at za $ahead dni", today.plusDays(ahead - 7).atTime(at), told.first())
+        }
+    }
+
+    @Test
+    fun `wybraną godzinę widać przy dacie i przechodzi ona na następny termin`() {
+        val inspection = reminder(LocalDate.of(2027, 1, 4), months = 12).copy(time = evening)
+        assertEquals("4.01.2027, 18:30", inspection.whenText())
+        assertEquals("4.01.2027", inspection.copy(time = null).whenText())
+        assertEquals(LocalDate.of(2028, 1, 4) to evening, inspection.next(LocalDate.of(2027, 1, 4), null)!!.run { date to time })
     }
 }

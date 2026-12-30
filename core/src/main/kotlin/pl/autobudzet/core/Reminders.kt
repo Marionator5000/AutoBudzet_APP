@@ -1,6 +1,9 @@
 package pl.autobudzet.core
 
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 /** Jak blisko jest termin; w [Reminder.notified] znaczy, o czym telefon już powiadomił. */
@@ -16,7 +19,14 @@ data class Reminder(
     val repeatMonths: Int?,
     val repeatKm: Int?,
     val notified: ReminderStage = ReminderStage.NONE,
-)
+    /** O której przypomnieć; puste, dopóki nikt nie wybrał, i wtedy to [USUAL_TIME]. */
+    val time: LocalTime? = null,
+) {
+    val at: LocalTime get() = time ?: USUAL_TIME
+}
+
+/** Zwykła pora przypomnień i dodawania rat. */
+val USUAL_TIME: LocalTime = LocalTime.of(9, 0)
 
 /** Przewidywany przebieg i tempo w metrach na dzień; tempa nie ma, gdy danych jest za mało albo auto stało. */
 data class Mileage(val km: Int, val perDay: Int?)
@@ -75,13 +85,38 @@ fun Reminder.status(mileage: Mileage?, today: LocalDate): ReminderStatus {
         kmLeft = kmLeft,
         estimated = byKm != null && (byDate == null || byKm < byDate),
         stage = when {
-            byDate != null && byDate <= 0 || kmLeft != null && kmLeft <= 0 -> ReminderStage.DUE
-            byDate != null && byDate <= EARLY_DAYS || kmLeft != null && kmLeft <= EARLY_KM -> ReminderStage.EARLY
+            byDate != null && byDays(byDate) == ReminderStage.DUE || kmLeft != null && kmLeft <= 0 -> ReminderStage.DUE
+            byDate != null && byDays(byDate) == ReminderStage.EARLY || kmLeft != null && kmLeft <= EARLY_KM -> ReminderStage.EARLY
             else -> ReminderStage.NONE
         },
         overdue = byDate != null && byDate < 0 || kmLeft != null && kmLeft < 0,
     )
 }
+
+private fun byDays(left: Int) = if (left <= 0) ReminderStage.DUE else if (left <= EARLY_DAYS) ReminderStage.EARLY else ReminderStage.NONE
+
+/** O czym pora już powiadomić: data liczy się od wybranej godziny, a spóźnione przypomnienie nie budzi w nocy, tylko czeka do rana. */
+fun Reminder.stageNow(mileage: Mileage?, now: LocalDateTime): ReminderStage {
+    val byDate = if (date == null || now.toLocalTime() < minOf(at, USUAL_TIME)) ReminderStage.NONE else byDays(days((now - sinceMidnight).toLocalDate(), date))
+    val byKm = if (now.toLocalTime() < at) ReminderStage.NONE else copy(date = null).status(mileage, now.toLocalDate()).stage
+    return maxOf(byDate, byKm)
+}
+
+/** Najbliższa chwila po [now], w której [stageNow] może się zmienić; null, gdy o wszystkim już powiadomiono. */
+fun Reminder.nextCheck(now: LocalDateTime): LocalDateTime? {
+    if (notified == ReminderStage.DUE) return null
+    fun next(time: LocalTime) = now.toLocalDate().atTime(time).let { if (it > now) it else it.plusDays(1) }
+    val dates = date?.let { listOfNotNull(it.minusDays(EARLY_DAYS.toLong()).takeIf { notified == ReminderStage.NONE }, it).map { day -> day.atTime(at) } }.orEmpty()
+    return listOfNotNull(
+        dates.filter { it > now }.minOrNull(),
+        // Pora minęła, a powiadomienia nie było: telefon był wyłączony albo była noc
+        next(minOf(at, USUAL_TIME)).takeIf { dates.any { it <= now } },
+        // Przebieg rośnie każdego dnia, więc trzeba go sprawdzać codziennie
+        next(at).takeIf { odometerKm != null },
+    ).minOrNull()
+}
+
+private val Reminder.sinceMidnight: Duration get() = Duration.between(LocalTime.MIDNIGHT, at)
 
 /** „Olej i filtr za 6 dni”, „Przegląd dziś”, „OC/AC: 3 dni po terminie”. */
 fun ReminderStatus.headline(): String {
@@ -99,8 +134,8 @@ fun ReminderStatus.headline(): String {
     }
 }
 
-/** „3.12.2027 lub 98 790 km” */
-fun Reminder.whenText(): String = listOfNotNull(date?.let(Dates::full), odometerKm?.let { "${Numbers.km(it)} km" }).joinToString(" lub ")
+/** „3.12.2027 lub 98 790 km”, a z wybraną godziną „3.12.2027, 18:30”. */
+fun Reminder.whenText(): String = listOfNotNull(date?.let { listOfNotNull(Dates.full(it), time?.let(Dates::time)).joinToString(", ") }, odometerKm?.let { "${Numbers.km(it)} km" }).joinToString(" lub ")
 
 fun sortReminders(list: List<ReminderStatus>): List<ReminderStatus> =
     list.sortedWith(compareBy<ReminderStatus> { !it.overdue }.thenBy { it.daysLeft ?: Int.MAX_VALUE }.thenBy { it.kmLeft ?: Int.MAX_VALUE }.thenBy { it.reminder.name })

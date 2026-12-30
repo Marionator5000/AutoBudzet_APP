@@ -138,13 +138,14 @@ class RefuelViewModel(
 
     override fun set(field: RefuelField, text: String) = edit { it.with(field, text).copy(fromVoice = false) }
 
-    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
-    fun speak(spoken: SpokenRefuel) = edit { form ->
+    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. [day] to dzień, gdy nie dzisiejszy. */
+    fun speak(spoken: SpokenRefuel, day: LocalDate? = null) = edit { form ->
         // Sam przebieg niczego nie mówi o tym, skąd są pozostałe liczby
         val fuel = spoken.priceMilli != null || spoken.volumeMl != null || spoken.amountGr != null
         form.copy(
             odometer = spoken.km?.toString() ?: form.odometer, price = spoken.priceMilli?.let(::exact) ?: form.price, amount = spoken.amountGr?.let(Numbers::money) ?: form.amount,
             volume = spoken.volumeMl?.let(::exact) ?: form.volume, station = spoken.station ?: form.station, fromReceipt = form.fromReceipt && !fuel, fromVoice = form.fromVoice || fuel,
+            full = spoken.full ?: form.full, date = day?.toString() ?: form.date, time = if (day == null) form.time else EntryTime.after(day, now().toLocalDate(), form.time, form.suggestedTime),
         )
     }
 

@@ -2,18 +2,23 @@ package pl.autobudzet.app
 
 import android.app.Application
 import android.content.Context
+import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import pl.autobudzet.app.crash.CrashLog
 import pl.autobudzet.app.daily.DailyCheck
 import pl.autobudzet.app.daily.DailyWorker
 import pl.autobudzet.app.daily.Notifications
+import pl.autobudzet.app.daily.ReminderAlarm
 import pl.autobudzet.app.data.AppDatabase
 import pl.autobudzet.app.data.EntryRepository
 import pl.autobudzet.app.data.EntryTrash
@@ -38,14 +43,14 @@ open class AutoBudzetApp : Application() {
     val http by lazy { OkHttpClient() }
     val settings by lazy { SettingsStore(this) }
     val repository by lazy { EntryRepository(openDatabase(), settings) }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> crashes.note(e) })
-    val trash by lazy { EntryTrash(repository, scope) }
-    val backupRunner by lazy { BackupRunner(backups, settings, scope, crashes::note) }
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> crashes.note(e) })
+    val trash by lazy { EntryTrash(repository, background) }
+    val backupRunner by lazy { BackupRunner(backups, settings, background, crashes::note) }
 
     /** Czy na ekranie jest formularz albo import, którego aktualizacja nie może przerwać. */
     val formOpen = MutableStateFlow(false)
     val backups by lazy { createBackups() }
-    val dailyCheck by lazy { DailyCheck(repository, settings, Notifications(this)::show) }
+    val dailyCheck by lazy { DailyCheck(repository, settings, Notifications(this)::show, ::wakeAt) }
 
     open val camera: TextCamera = PhoneCamera
     open val speech: Speech = PhoneSpeech
@@ -72,6 +77,21 @@ open class AutoBudzetApp : Application() {
     protected open fun scheduleWork() {
         BackupWorker.schedule(this)
         DailyWorker.schedule(this)
+        // Nowy, poprawiony, usunięty albo odtworzony termin od razu przestawia budzik
+        background.launch { repository.allReminders.distinctUntilChanged().collect { checkReminders() } }
+    }
+
+    protected open fun wakeAt(at: LocalDateTime?) = ReminderAlarm(this).set(at)
+
+    /** Przypomina o tym, na co przyszła pora, i umawia następny raz. Błąd nie może wyłączyć aplikacji; sprawdzi przy następnej okazji. */
+    suspend fun checkReminders() {
+        try {
+            dailyCheck.runIfDue()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            crashes.note(e)
+        }
     }
 
     open suspend fun driveToken(): AuthResult = driveAuth.token()

@@ -4,6 +4,7 @@ import android.database.SQLException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import pl.autobudzet.core.ReminderStage
 import pl.autobudzet.core.currentMileage
 import pl.autobudzet.core.estimateMileage
 import pl.autobudzet.core.next
+import pl.autobudzet.core.status
 
 /** Gotowe wzory. Powtarzanie jest tylko propozycją i można je zmienić. [categoryId] dostaje wpis po „Zrobione”. */
 enum class ReminderTemplate(val label: String, val months: Int?, val km: Int?, val categoryId: Long?) {
@@ -40,6 +42,8 @@ data class ReminderForm(
     val odometer: String = "",
     val months: String = "",
     val km: String = "",
+    /** GG:MM; puste, dopóki zostaje zwykła pora. */
+    val time: String = "",
 )
 
 /** Termin już przestawiony na [next] albo usunięty; zostaje pytanie o wpis w historii. */
@@ -75,7 +79,7 @@ class ReminderViewModel(
     init {
         start {
             stored()?.run {
-                ReminderForm(ReminderTemplate.OWN, name, date?.toString(), text(odometerKm), text(repeatMonths), text(repeatKm))
+                ReminderForm(ReminderTemplate.OWN, name, date?.toString(), text(odometerKm), text(repeatMonths), text(repeatKm), time?.toString().orEmpty())
             } ?: ReminderForm()
         }
     }
@@ -83,6 +87,8 @@ class ReminderViewModel(
     fun change(change: (ReminderForm) -> ReminderForm) = edit(change)
 
     fun setDate(date: LocalDate?) = edit { it.copy(date = date?.toString()) }
+
+    fun setTime(time: LocalTime) = edit { it.copy(time = time.toString()) }
 
     fun pick(template: ReminderTemplate) = edit {
         val name = if (template == ReminderTemplate.OWN) "" else template.label
@@ -97,9 +103,10 @@ class ReminderViewModel(
             val reminder = Reminder(
                 id = id ?: 0, carId = before?.carId ?: repository.carId(), name = form.name.trim(), date = form.date?.let(LocalDate::parse),
                 odometerKm = OdometerInput.parse(form.odometer), repeatMonths = form.months.trim().toIntOrNull(), repeatKm = OdometerInput.parse(form.km),
+                time = form.time.ifEmpty { null }?.let(LocalTime::parse),
             )
-            val sameTime = before?.date == reminder.date && before?.odometerKm == reminder.odometerKm
-            repository.save(reminder.copy(notified = if (sameTime) before!!.notified else ReminderStage.NONE))
+            val same = before?.date == reminder.date && before?.odometerKm == reminder.odometerKm && before?.at == reminder.at
+            repository.save(reminder.copy(notified = if (same) before.notified else minOf(ReminderStage.EARLY, stageToday(reminder))))
         }
     }
 
@@ -128,6 +135,12 @@ class ReminderViewModel(
             // Tak nazywał się termin ubezpieczenia do wersji 0.017
             done.value = if (reminder.name == "OC/AC") DoneReminder(next, BuiltInCategories.POLICY, "OC, AC") else DoneReminder(next, category, reminder.name.takeIf { category == null })
         }
+    }
+
+    /** Kto właśnie wpisał termin na jutro, nie potrzebuje od razu przypomnienia, że to jutro; zostaje to o wybranej godzinie. */
+    private suspend fun stageToday(reminder: Reminder): ReminderStage {
+        val car = repository.cars.first().find { it.id == reminder.carId } ?: return ReminderStage.NONE
+        return reminder.status(currentMileage(car, repository.entriesOf(car.id), today()), today()).stage
     }
 
     private suspend fun stored(): Reminder? = id?.let { repository.reminder(it) }

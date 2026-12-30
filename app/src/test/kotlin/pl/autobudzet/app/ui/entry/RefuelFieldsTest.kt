@@ -22,9 +22,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -35,9 +36,10 @@ import pl.autobudzet.app.ui.A41
 import pl.autobudzet.app.ui.countText
 import pl.autobudzet.app.ui.photo
 import pl.autobudzet.app.ui.scan.FakeCamera
-import pl.autobudzet.app.ui.voice.FakeSpeech
 import pl.autobudzet.app.ui.show
 import pl.autobudzet.app.ui.today
+import pl.autobudzet.app.ui.voice.FakeSpeech
+import pl.autobudzet.core.Dates
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = A41)
@@ -226,6 +228,19 @@ class RefuelFieldsTest : FormTest() {
         rule.waitUntil(5_000) { !speech.on }
         rule.onNodeWithText("Zapisz").performClick()
         model.state.await { it.save == EntrySaveState.Saved }
+    }
+
+    @Test fun `zwykłe zdanie wypełnia też dzień i „do pełna”`() {
+        val model = speak()
+        rule.photo("glos-start")
+        speech.say("wczoraj zatankowałem nie do pełna 19 litrów po 6,08 a przebieg miałem 84320")
+        rule.waitUntil(5_000) { rule.countText("19,00 l") == 1 }
+        val yesterday = LocalDate.parse(model.currentForm!!.date).minusDays(1)
+        listOf("84 320 km", "6,08 zł", Dates.long(yesterday), "nie").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.photo("glos-zdanie")
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitUntil(5_000) { model.state.value.canSave }
+        assertEquals(listOf<Any>("84320", "6,08", "19,00", false, yesterday.toString(), ""), model.currentForm!!.run { listOf(odometer, price, volume, full, date, time) })
     }
 
     @Test fun `gdy powiedziane liczby się nie zgadzają, formularz ostrzega, dopóki ktoś ich nie poprawi`() {

@@ -62,6 +62,9 @@ abstract class EntryDao {
     @Query("SELECT * FROM reminders WHERE carId = :carId ORDER BY id")
     abstract suspend fun currentReminders(carId: Long): List<ReminderRow>
 
+    @Query("SELECT * FROM reminders ORDER BY id")
+    abstract fun allReminders(): Flow<List<ReminderRow>>
+
     @Query("SELECT * FROM reminders WHERE id = :id")
     abstract suspend fun reminder(id: Long): ReminderRow?
 

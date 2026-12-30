@@ -89,11 +89,16 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
                 word == "po" -> out += AT
                 word == "za" -> out += FOR
                 isTotal(word) || isAmount(word) -> out += TOTAL
-                word.startsWith("koszt") || word.startsWith("wysz") || word.startsWith("wynios") || word == "dalem" || word == "dalam" -> out += COST
+                word.startsWith("koszt") || word.startsWith("wysz") || word.startsWith("wynios") || word == "dalem" || word == "dalam" || word.startsWith("wydal") -> out += COST
                 word in VOLUME_NAMES -> out += VOLUME
                 word.startsWith("zatank") || word.startsWith("tankow") -> out += REFUELLED
                 isQuantity(word) || word == "razy" -> out += QUANTITY
+                // „Mam przejechane 8450” to stan licznika, a „przejechałem 540” to trasa
+                word.startsWith("przejechan") -> out += DRIVEN
                 word.startsWith("przejech") || word.startsWith("zrobil") -> out += TRIP
+                word == "mam" || word == "ma" || word == "teraz" || word == "obecnie" || word == "aktualnie" -> out += NOW
+                word.startsWith("poprzedni") || word == "ostatnio" || word == "wczesniej" || word == "mialem" || word == "mialam" -> out += BEFORE
+                Kind.VOLUME in kinds && (word.startsWith("zosta") || word.startsWith("brak")) -> out += REMAINING
                 isDiscount(word) || Kind.VOLUME in kinds && EXTRAS.any(word::startsWith) -> out += OTHER
             }
         }
@@ -123,6 +128,17 @@ internal class SpokenKinds(private val kinds: List<Kind>, private val sense: (Li
 
         /** „Przejechałem 540 km” to nie stan licznika. */
         private val TRIP = Cue(emptyMap(), emptyMap(), 2.5, unknown = 2.0, alone = 2.5)
+
+        private val DRIVEN = Cue(mapOf(Kind.KM to 2.0), mapOf(Kind.KM to 1.0), 2.5, unknown = 0.5, alone = 0.0)
+
+        /** „Teraz mam 8450”: słowo, które pasuje do przebiegu, ale przy innych liczbach nie przeszkadza. */
+        private val NOW = Cue(mapOf(Kind.KM to 1.0), emptyMap(), 0.0)
+
+        /** „Poprzednio miałem 8200, teraz 8450”: liczy się druga liczba. */
+        private val BEFORE = Cue(emptyMap(), emptyMap(), 1.0, unknown = 1.5, alone = 0.0)
+
+        /** „Zostały 2 litry” to nie tyle, ile zatankowano. */
+        private val REMAINING = Cue(emptyMap(), emptyMap(), 4.0, unknown = 4.0, alone = 1.0)
 
         /** „Rabat 12 zł” i „kawa 12 zł” nie mają pola w formularzu tankowania. */
         private val OTHER = Cue(emptyMap(), emptyMap(), 4.0, unknown = 4.0, alone = 1.5)

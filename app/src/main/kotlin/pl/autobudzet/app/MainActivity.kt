@@ -14,7 +14,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import pl.autobudzet.app.crash.safeScreen
 import pl.autobudzet.app.daily.Notifications
@@ -65,16 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (stopped) return
         // Telefon mógł pominąć sprawdzenie w tle
-        lifecycleScope.launch {
-            try {
-                app.dailyCheck.runIfDue()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Na przykład brak miejsca w telefonie. Sprawdzi przy następnym otwarciu, a historia ma się otworzyć i tak
-                app.crashes.note(e)
-            }
-        }
+        lifecycleScope.launch { app.checkReminders() }
     }
 
     private fun openFrom(intent: Intent) {

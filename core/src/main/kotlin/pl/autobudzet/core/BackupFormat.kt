@@ -1,15 +1,15 @@
 package pl.autobudzet.core
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 data class BackupContent(
     val car: Car, val categories: List<Category>, val entries: List<Entry>, val createdAt: Instant, val reminders: List<Reminder> = emptyList(),
@@ -29,7 +29,7 @@ sealed interface ReadResult {
 /** Plik kopii: czytelny JSON, niezależny od układu bazy. Zmiana znaczenia pól albo nowy rodzaj danych wymaga nowego numeru
  * [VERSION], żeby starsza aplikacja odmówiła, a nie po cichu coś zgubiła. */
 object BackupFormat {
-    const val VERSION = 12
+    const val VERSION = 13
     private const val TWO_LEVELS = 4
     private const val ONE_POLICY = 8
 
@@ -47,7 +47,7 @@ object BackupFormat {
             car.run { CarDto(id, name, fuel, startOdometerKm, make, model, year, plate, vin, tankMl, uid, now?.km, now?.date?.toString(), bought?.priceGr, bought?.date?.toString(), former?.since?.toString(), former?.repaying, former?.saleGr, former?.km) },
             categories.map { CategoryDto(it.id, it.name, it.builtIn, it.parentId) },
             entries.map(::toDto),
-            reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified) } },
+            reminders.map { it.run { ReminderDto(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified, time?.toString()) } },
             loan?.run { LoanDto(carId, amountGr, firstMonth.toString(), day, count, added, credit?.amountGr, credit?.from?.toString(), credit?.rateNano, credit?.bank.orEmpty().map { BankDto(it.number, it.leftGr, it.paidGr) }) },
         )
         return json.encodeToString(FileDto.serializer(), file).encodeToByteArray()
@@ -97,7 +97,7 @@ object BackupFormat {
         },
         entries.map { it.toEntry(formatVersion) },
         Instant.parse(createdAt),
-        reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified) } },
+        reminders.map { it.run { Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, notified, time?.let(LocalTime::parse)) } },
         oldCategories = formatVersion < TWO_LEVELS,
         loan = loan?.run {
             // Zero zdarzało się po nadpłacie, która zostawiała kilka groszy kredytu
@@ -173,7 +173,7 @@ object BackupFormat {
     @Serializable
     private class ReminderDto(
         val id: Long, val carId: Long, val name: String, val date: String?, val odometerKm: Int?,
-        val repeatMonths: Int?, val repeatKm: Int?, val notified: ReminderStage,
+        val repeatMonths: Int?, val repeatKm: Int?, val notified: ReminderStage, val time: String? = null,
     )
 
     @Serializable

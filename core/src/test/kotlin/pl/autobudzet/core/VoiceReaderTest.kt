@@ -41,7 +41,7 @@ class VoiceReaderTest {
             "litr kosztował 6,08 zatankowałem 44,1 litra zapłaciłem 268,13", "6,08 zł litr 44,1 litra 268,13 zł", "6,08 zł/l 44,1 l 268,13 zł", "zatankowałem do pełna 44,1 litra po 6,08 zapłaciłam 268,13 zł",
             "benzyna 95 44,1 litra 6,08 za litr 268,13 zł", "Pb95 44,1 l 6,08 zł/l 268,13 zł", "44,1 litra benzyny 95 po 6 zł 8 gr do zapłaty 268,13", "zatankowałem za 268,13 zł 44,1 litra 6,08 za litr",
             "olej napędowy 44,1 litra w cenie 6,08 zł za litr koszt 268,13 zł",
-        ).forEach { assertEquals(it, noKm, refuel(it)) }
+        ).forEach { assertEquals(it, noKm.copy(full = if ("do pełna" in it) true else null), refuel(it)) }
         assertEquals(SpokenRefuel(priceMilli = 6080, volumeMl = 44100), refuel("44,1 litra po 6,08 zł"))
         assertEquals(SpokenRefuel(priceMilli = 6080, amountGr = 26813), refuel("cena paliwa 6,08 kwota 268,13"))
         assertEquals(SpokenRefuel(km = 84320, priceMilli = 6080, volumeMl = 44000), refuel("44 litry po 6,08 przebieg 84320"))

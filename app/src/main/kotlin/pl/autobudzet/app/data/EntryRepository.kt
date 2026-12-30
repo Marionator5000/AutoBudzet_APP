@@ -65,6 +65,8 @@ class EntryRepository(db: AppDatabase, private val settings: SettingsStore, priv
 
     private val carId = car.map { it?.id }.distinctUntilChanged()
     val entries: Flow<List<Entry>> = carId.flatMapLatest { if (it == null) flowOf(emptyList()) else entries(it) }
+    /** Terminy wszystkich aut. */
+    val allReminders: Flow<List<Reminder>> = dao.allReminders().map { rows -> rows.map { it.toReminder() } }
     val reminders: Flow<List<Reminder>> = carId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.reminders(id).map { rows -> rows.map { it.toReminder() } } }
     val loan: Flow<Loan?> = carId.flatMapLatest { id -> if (id == null) flowOf(null) else loan(id) }
 

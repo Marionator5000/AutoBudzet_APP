@@ -82,7 +82,7 @@ fun EntryScreen(
                         val receipts = ReceiptReader(today, state.stations)
                         scan = Scan(state.lastKm, receipts, onKm = { model.fill(it, null) }, onReceipt = { model.fill(null, it) }, onEnd = { scan = null })
                     }
-                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, model::speak)) }, doubt = state.priceDoubt) { RefuelFields(state, today, model, amount) }
+                    form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, { speak(refuelVoice(state.stations, today, model::speak)) }, doubt = state.priceDoubt) { RefuelFields(state, today, model, amount) }
                 }
             }
             is ExpenseViewModel -> {
@@ -111,7 +111,7 @@ fun EntryScreen(
                         scan = Scan(state.lastKm, receipts = null, onKm = { model.setOdometer(it.toString()) }, onReceipt = {}, onEnd = { scan = null }, tickets = tickets, onTicket = model::fill)
                     }
                     val service = jobs || !state.form.single || state.form.items.any { item -> item.categoryId?.let { mainId(it, state.categories) } == BuiltInCategories.SERVICE }
-                    val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(model::speak)) }
+                    val dictate = { speak(if (service) invoiceVoice(state.form.items.mapNotNull { jobName(it, state.categories) }, model::speak) else expenseVoice(today, model::speak)) }
                     form(state.ready, state.problem, state.odometerNotice, state.save, model::save, start, dictate, state.installment ?: state.title) { ExpenseFields(state, today, model, amount, onJobs = { listing = true }) { picking = true } }
                 }
             }

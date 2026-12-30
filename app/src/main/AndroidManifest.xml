@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- Przypomnienie o wybranej godzinie, także po wyłączeniu i włączeniu telefonu -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Bez tego od Androida 11 nie widać rozpoznawania mowy z telefonu -->
     <queries>
         <intent>
@@ -42,6 +46,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Tylko własny budzik i komunikaty samego telefonu; inne aplikacje nie mogą go uruchomić -->
+        <receiver android:name=".daily.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Odczyt tekstu z aparatu chciałby wysyłać do Google statystyki działania; bez tego wpisu nie ma dokąd -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" android:exported="false">

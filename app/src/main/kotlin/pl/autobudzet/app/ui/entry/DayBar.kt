@@ -82,5 +82,5 @@ internal fun DayField(date: LocalDate, time: String, today: LocalDate, onDate: (
         }
         DateDialog(date, date, { it <= today }, clock, onDate) { picking = false }
     }
-    if (timing && onTime != null) TimeDialog(known, onTime) { timing = false }
+    if (timing && onTime != null) TimeDialog(known, "Godzina wpisu", clearable = true, onTime) { timing = false }
 }

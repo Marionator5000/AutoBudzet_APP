@@ -58,7 +58,9 @@ Wspólna lista rzeczy do wdrożenia. Nowe uwagi dopisujemy na dole, z kolejnym n
 | 50 | Z paragonu za paliwo ma się sam wpisać adres stacji | Sieć, ulica i miasto; adres stacji, a nie siedziby. Słownik miast i ulic poprawia literówki aparatu. Sprawdzone na prawdziwych paragonach jednej sieci | 8 | ✅ 0.035 |
 | 51 | Pełny audyt aplikacji, a potem poprawki, które nie wymagają decyzji właściciela | Raport jest prywatny. Zrobione: uszkodzony plik z wpisami, brak miejsca w telefonie, podgląd wydatku drugiego auta, „Cofnij” wszędzie, gdzie jest obiecane, „Gdzie” w podglądzie, pytanie przy dziwnej cenie litra i przy „Zrobione”, duża czcionka, telefon w poziomie, pamiętanie zakładek i drobiazgi | 9 | ✅ 0.036 |
 | 52 | Spójność wyglądu: jeden styl formularzy, czcionek, kolorów i liczb | Makiety 39–49: wszystkie formularze w stylu tankowania, odstęp w tysiącach, osobny kolor błędu i usuwania | 9 | ✅ 0.037 |
-| 53 | Próby na prawdziwym telefonie z listy w audycie | Aparat, mikrofon, powiadomienia, usypianie aplikacji przez telefon | 9 | ⬜ |
+| 53 | Próby na prawdziwym telefonie z listy w audycie | Lista ośmiu prób. Dobrze: pisanie liczb, odsetki w racie, okienko z klawiaturą, kopia i mówienie. Czekają: aparat, bilet i przypomnienie po nocy | 9 | 🔨 w trakcie |
+| 54 | Mówienie zwykłymi zdaniami, bez podawania haseł | „Przebieg mam 8450, zatankowałem 19 litrów po 6,78”. Większość takich zdań działała już wcześniej, ale podpowiedź tego nie mówiła. Doszły „do pełna”, „wczoraj”, „w sobotę” i miejsce z samego zdania | 9 | 🔨 zrobione, czeka na wydanie |
+| 55 | Godzina przypomnienia przy dacie terminu | Wiersz „Godzina” pod datą, na początek 9:00. Telefon budzi aplikację dokładnie o tej porze, także po ponownym włączeniu | 9 | 🔨 zrobione, czeka na wydanie |
 
 ## Uwaga 10: kategorie
 

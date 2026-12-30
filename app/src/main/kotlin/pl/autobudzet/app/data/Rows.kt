@@ -105,6 +105,8 @@ data class ReminderRow(
     val repeatMonths: Int?,
     val repeatKm: Int?,
     val notified: String,
+    /** GG:MM; puste, gdy zostaje zwykła pora. */
+    val time: String? = null,
 )
 
 /** Klucz to auto, więc rat naraz nie może być więcej niż jedne. */
@@ -148,9 +150,9 @@ fun CategoryRow.toCategory() = Category(id, name, builtIn, parentId)
 fun Category.toRow() = CategoryRow(id, name, builtIn, parentId)
 
 fun ReminderRow.toReminder() =
-    Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, ReminderStage.valueOf(notified))
+    Reminder(id, carId, name, date?.let(LocalDate::parse), odometerKm, repeatMonths, repeatKm, ReminderStage.valueOf(notified), time?.let(LocalTime::parse))
 
-fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name)
+fun Reminder.toRow() = ReminderRow(id, carId, name, date?.toString(), odometerKm, repeatMonths, repeatKm, notified.name, time?.toString())
 
 fun LoanRow.toLoan() = Loan(
     carId, amountGr, YearMonth.parse(firstMonth), day, count, added, creditGr?.let { Credit(it, LocalDate.parse(creditFrom), rateNano, balances(bank)) },

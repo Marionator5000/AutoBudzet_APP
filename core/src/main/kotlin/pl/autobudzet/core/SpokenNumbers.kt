@@ -252,13 +252,16 @@ internal object SpokenNumbers {
     private val EACH = setOf("po", "razy", "x")
     private const val MAX_VARIANTS = 24
 
+    /** Granica słowa. Zwykłe „\b” nie wszędzie uważa „ł” za literę, a wtedy „weszło 14.10” wygląda jak „o 14:10”. */
+    private const val EDGE = """(?:(?<![\p{L}\d])(?=[\p{L}\d])|(?<=[\p{L}\d])(?![\p{L}\d]))"""
+
     /** Zwroty, które zapisane po swojemu tylko by przeszkadzały. Rodzaj benzyny nie jest liczbą do wpisania. */
     private val PHRASES: List<Pair<Regex, String>> = listOf(
-        """\b(benzyn\p{L}*|bezo[łl]owiow\p{L}*|etylin\p{L}*|pb|e)[\s-]*(95|98|5|10)(?![\d,.])""" to " ",
+        """\b(benzyn\p{L}*|bezo[łl]owiow\p{L}*|etylin\p{L}*|pb|e)[\s-]*(95|98|(?:5|10)(?!\s+(?:przecinek|zł|zl|za\s|litr|\d{2}\b)))(?![\d,.:])""" to " ",
         """(zł|zl|złotych|zlotych)?\s*/\s*(litr|l)\b""" to " za litr ",
         // Dzień i godzina nie są liczbami do wpisania
         """\b\d{1,2}\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(\s+20\d\d)?(\s+roku)?\b""" to " , ",
-        """\b(o\s+\d{1,2}[:.]\d{2}|godz(ina|inie|\.)\s+\d{1,2}([:.]\d{2})?)(?![\d,])""" to " , ",
+        """\b(o\s+(?:[01]?\d|2[0-3])[:.][0-5]\d|godz(ina|inie|\.)\s+\d{1,2}([:.]\d{2})?)(?![\d,])""" to " , ",
         // „Dystrybutor 4”
         """\b(dystrybutor\p{L}*|stanowisk\p{L}*|numer|nr)\s+(numer\s+|nr\s+)?\d{1,2}\b(?![.,]\d)""" to " , ",
         // „268, a nie 286”
@@ -274,7 +277,7 @@ internal object SpokenNumbers {
         """\btys\.""" to "tys ",
         """\b(0|5|10|15|20)\s*w[\s-]*([2-6]0)\b""" to "$1W$2",
         """(zł\p{L}*|zl\p{L}*)\s+i\s+(?=\S+(\s+\S+)?\s+gr)""" to "$1 ",
-    ).map { (pattern, by) -> Regex(pattern, RegexOption.IGNORE_CASE) to by }
+    ).map { (pattern, by) -> Regex(pattern.replace("""\b""", EDGE), RegexOption.IGNORE_CASE) to by }
 
     /** Liczba, ewentualnie z jednostką napisaną razem („46l”), słowo albo przecinek; „5W30” to słowo. */
     private val TOKEN = Regex("""(?<![\p{L}\d])(\d+(?:[.,:]\d+)*)(km|zł|zl|gr|l)?(?![\p{L}\d]|/\d)|[\p{L}\d][\p{L}\d\-/]*|[,;.](?=\s|$)|\n""", RegexOption.IGNORE_CASE)

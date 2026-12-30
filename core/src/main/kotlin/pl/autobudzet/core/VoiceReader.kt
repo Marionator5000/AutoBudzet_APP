@@ -3,8 +3,12 @@ package pl.autobudzet.core
 import java.util.Locale
 
 /** Tankowanie z wypowiedzi; puste jest to, o czym nie było mowy. */
-data class SpokenRefuel(val km: Int? = null, val priceMilli: Long? = null, val volumeMl: Long? = null, val amountGr: Long? = null, val station: String? = null) {
-    val found: Int get() = listOfNotNull(km, priceMilli, volumeMl, amountGr, station).size
+data class SpokenRefuel(
+    val km: Int? = null, val priceMilli: Long? = null, val volumeMl: Long? = null, val amountGr: Long? = null, val station: String? = null,
+    /** „Do pełna” albo „nie do pełna”. */
+    val full: Boolean? = null,
+) {
+    val found: Int get() = listOfNotNull(km, priceMilli, volumeMl, amountGr, station, full).size
 
     /** Cena razy litry daje podaną kwotę. */
     val agrees: Boolean get() = priceMilli != null && volumeMl != null && amountGr != null && RefuelCalculator.differentAmount(priceMilli, amountGr, volumeMl) == null
@@ -23,7 +27,7 @@ data class SpokenInvoice(val km: Int? = null, val place: String? = null, val tot
 }
 
 /**
- * Rozumie zdania typu „2345 kilometrów przebiegu, 4,56 za litr, 46 litrów, 245 zł” w dowolnej kolejności. Gdy coś padło dwa razy, liczy się ostatnie,
+ * Rozumie zwykłe zdania, na przykład „Przebieg mam 2345, zatankowałem 46 litrów po 4,56”, w dowolnej kolejności. Gdy coś padło dwa razy, liczy się ostatnie,
  * więc pomyłkę poprawia się, mówiąc jeszcze raz.
  */
 object VoiceReader {
@@ -31,14 +35,15 @@ object VoiceReader {
     fun best(versions: List<String>, score: (String) -> Int): String = versions.maxBy(score)
 
     fun refuel(text: String, stations: List<String> = emptyList()): SpokenRefuel {
-        val tokens = SpokenNumbers.read(text)
-        return values(REFUEL.read(tokens)).copy(station = station(tokens, stations))
+        val full = if (NOT_FULL.containsMatchIn(text)) false else if (FULL.containsMatchIn(text)) true else null
+        val tokens = SpokenNumbers.read(text.replace(NOT_FULL, " ").replace(FULL, " "))
+        return values(REFUEL.read(tokens)).copy(station = station(tokens, stations), full = full)
     }
 
     fun expense(text: String): SpokenExpense {
         val named = named(SpokenNumbers.read(text))
         val meant = EXPENSE.read(SpokenNumbers.multiplied(named.rest))
-        return SpokenExpense(meant.last(Kind.KM)?.let(::km), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 }, named.place, named.description)
+        return SpokenExpense(meant.last(Kind.KM)?.let(::km), meant.last(Kind.AMOUNT)?.gr?.takeIf { it > 0 }, named.place ?: beside(named.rest), named.description)
     }
 
     /** [known] to nazwy pozycji, które już są w formularzu. */
@@ -70,9 +75,15 @@ object VoiceReader {
         }
         val (_, price, volume, amount) = values(meant)
         val agrees = values(meant).agrees
-        // Liczba bez żadnego słowa obok trafia tylko tam, gdzie pasuje bez wątpliwości: do iloczynu ceny i litrów albo, gdy jest duża, do przebiegu
+        // Liczba bez żadnego słowa obok trafia tylko tam, gdzie pasuje bez wątpliwości: do iloczynu ceny i litrów, a gdy jest duża, do przebiegu.
+        // „19 litrów 6,78” też jest jasne: tyle z groszami kosztuje litr, a nie całe tankowanie
         val unnamed = meant.filter { !it.named && it.kind != Kind.NONE }
-        if (unnamed.any { if (it.kind == Kind.KM) it.number.whole < 1000 || it.number.fraction.isNotEmpty() else !agrees }) return null
+        fun fits(it: Meant) = when (it.kind) {
+            Kind.KM -> it.number.whole >= 1000 && it.number.fraction.isEmpty()
+            Kind.PRICE -> agrees || amount == null && volume != null && volume >= 5_000 && it.number.fraction.length == 2 && it.number.milli in 4_000..9_990
+            else -> agrees
+        }
+        if (unnamed.any { !fits(it) }) return null
         score -= unnamed.size * 0.5
         val litre = if (volume != null && amount != null) amount * 10_000.0 / volume else null
         return score + when {
@@ -105,6 +116,30 @@ object VoiceReader {
     private fun price(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 100..1999) it / 100 else it }.takeIf { it in 1_000..20_000 }
 
     private fun volume(number: SpokenNumber): Long? = number.milli.let { if (number.fraction.isEmpty() && number.whole in 500..20_000) it / 100 else it }.takeIf { it in 100..<500_000 }
+
+    /** Miejsce z samego zdania: „parking przy dworcu”, „myjnia na ulicy Długiej 5”. „Przy przebiegu 8450” i „przy okazji” to nie miejsca. */
+    private fun beside(tokens: List<Spoken>): String? {
+        for (at in tokens.indices) {
+            val word = tokens[at] as? SpokenWord ?: continue
+            val street = word.plain == "ul" || word.plain == "ulicy" || word.plain == "alei" || word.plain == "placu"
+            if (!street && word.plain !in BESIDE) continue
+            val name = tokens.drop(at + 1).takeWhile { it is SpokenWord }.map { it as SpokenWord }.takeWhile { it.plain !in AFTER_PLACE && !isKeyword(it.plain) && !isUnit(it.plain) && NOT_PLACE.none(it.plain::startsWith) }.take(MAX_PLACE_WORDS)
+            if (name.isEmpty()) continue
+            // „Długa 5”: numer domu, o ile nie stoi za nim jednostka
+            val number = (tokens.getOrNull(at + 1 + name.size) as? SpokenNumber)?.takeIf { street && it.fraction.isEmpty() && it.whole <= 300 && (tokens.getOrNull(at + 2 + name.size) as? SpokenWord)?.let { next -> isUnit(next.plain) } != true }
+            val first = if (word.plain.startsWith("ul")) "ul." else word.text.replaceFirstChar { it.titlecase(Locale.ROOT) }
+            return (listOf(first) + name.map { it.text } + listOfNotNull(number?.whole)).joinToString(" ")
+        }
+        return null
+    }
+
+    private val BESIDE = setOf("przy", "kolo", "obok", "naprzeciwko")
+    private val AFTER_PLACE = setOf("za", "i", "a", "oraz", "na", "mam", "bo", "ale", "z", "to", "zl")
+    private val NOT_PLACE = listOf("okazj", "tym", "kasie", "zaplac", "koszt", "wydal", "dalem", "dalam", "godzin", "moim", "mojej", "stanie", "opis")
+    private const val MAX_PLACE_WORDS = 4
+
+    private val NOT_FULL = Regex("""(?<!\p{L})nie(\s+\p{L}+){0,2}\s+(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek)""", RegexOption.IGNORE_CASE)
+    private val FULL = Regex("""(?<!\p{L})(do\s+pe[łl]n\p{L}*|na\s+full|pod\s+korek|pe[łl]ny\s+(bak|zbiornik))""", RegexOption.IGNORE_CASE)
 
     private class Named(val rest: List<Spoken>, val place: String?, val description: String?)
 

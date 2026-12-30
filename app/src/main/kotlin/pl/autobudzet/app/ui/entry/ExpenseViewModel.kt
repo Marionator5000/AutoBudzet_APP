@@ -313,10 +313,11 @@ class ExpenseViewModel(
         )
     }
 
-    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. */
-    fun speak(spoken: SpokenExpense) = edit { form ->
+    /** Wypełnia pola tym, co powiedziano; o czym nie było mowy, zostaje bez zmian. [day] to dzień, gdy nie dzisiejszy. */
+    fun speak(spoken: SpokenExpense, day: LocalDate? = null) = edit { form ->
         form.copy(
             odometer = spoken.km?.toString() ?: form.odometer, place = spoken.place ?: form.place,
+            date = day?.toString() ?: form.date, time = if (day == null) form.time else EntryTime.after(day, now().toLocalDate(), form.time, form.suggestedTime),
             items = form.items.mapIndexed { i, item -> if (i != form.open) item else item.copy(amount = spoken.amountGr?.let(Numbers::money) ?: item.amount, text = spoken.description ?: item.text) },
         )
     }

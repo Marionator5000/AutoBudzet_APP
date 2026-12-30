@@ -1,6 +1,8 @@
 package pl.autobudzet.app.ui.reminders
 
 import androidx.lifecycle.SavedStateHandle
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -11,7 +13,6 @@ import pl.autobudzet.app.ui.today
 import pl.autobudzet.core.BuiltInCategories
 import pl.autobudzet.core.Reminder
 import pl.autobudzet.core.ReminderStage
-import java.time.LocalDate
 
 /** Ostatni odczyt w danych: 3.12.2026, 83 790 km; tempo 1301 km w 42 dni. */
 class ReminderViewModelTest : FormTest() {
@@ -121,5 +122,37 @@ class ReminderViewModelTest : FormTest() {
         model.delete()
         model.state.await { it.save == EntrySaveState.Saved }
         assertEquals(emptyList<Reminder>(), reminders())
+    }
+
+    @Test fun `godzina jest zwykła, dopóki nikt jej nie wybierze, a świeży termin nie przypomina od razu`() {
+        fun saved(id: Long? = null, change: ReminderViewModel.() -> Unit) {
+            val model = ReminderViewModel(SavedStateHandle(), repo, id) { today }.apply { state.await { it.ready } }
+            model.change()
+            model.problem { it == null }
+            model.save()
+            model.state.await { it.save == EntrySaveState.Saved }
+        }
+        saved { pick(ReminderTemplate.OWN); change { it.copy(name = "Próba") }; setDate(today.plusDays(1)) }
+        val first = reminders().single()
+        assertEquals("o wybranej porze przypomni, ale nie od razu, że to jutro", null to ReminderStage.EARLY, first.time to first.notified)
+        saved(first.id) { setTime(LocalTime.of(18, 30)) }
+        assertEquals(LocalTime.of(18, 30) to ReminderStage.EARLY, reminders().single().run { time to notified })
+        saved { pick(ReminderTemplate.INSPECTION); setDate(today.plusDays(40)) }
+        assertEquals("daleki przypomni też tydzień wcześniej", ReminderStage.NONE, reminders().last().notified)
+    }
+
+    @Test fun `nowa godzina przypomina jeszcze raz, a sama nazwa nie`() {
+        val id = stored(Reminder(0, 1, "Próba", today, null, null, null, ReminderStage.DUE))
+        fun after(edit: ReminderViewModel.() -> Unit): ReminderStage {
+            val model = ReminderViewModel(SavedStateHandle(), repo, id) { today }.apply { state.await { it.ready } }
+            model.edit()
+            model.state.await { it.changed && it.problem == null }
+            model.save()
+            model.state.await { it.save == EntrySaveState.Saved }
+            return reminders().single().notified
+        }
+        assertEquals(ReminderStage.DUE, after { change { it.copy(name = "Inna") } })
+        assertEquals("9:00 to nadal ta sama godzina", ReminderStage.DUE, after { setTime(LocalTime.of(9, 0)) })
+        assertEquals(ReminderStage.EARLY, after { setTime(LocalTime.of(20, 0)) })
     }
 }
