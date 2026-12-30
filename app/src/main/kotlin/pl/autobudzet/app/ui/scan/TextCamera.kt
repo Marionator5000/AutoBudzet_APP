@@ -1,9 +1,7 @@
 package pl.autobudzet.app.ui.scan
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.graphics.Point
-import android.graphics.Rect as AndroidRect
 import android.util.Size
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
@@ -29,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -72,12 +69,8 @@ class Lens(val first: Float) {
     var most by mutableFloatStateOf(first)
         internal set
 
-    /** Ramka, w której szuka się tekstu, jako część szerokości i wysokości obrazu; pusta, gdy liczy się cały. */
-    @Volatile
-    var frame: Rect? = null
-
-    /** Miejsce, na które się celuje. */
-    val aim: Offset get() = frame?.center ?: Offset(0.5f, 0.5f)
+    /** Miejsce, na które się celuje, jako część szerokości i wysokości obrazu. */
+    var aim by mutableStateOf(Offset(0.5f, 0.5f))
     internal var wanted = first
         private set
     internal var zoom: ((Float) -> Unit)? = null
@@ -124,22 +117,21 @@ object PhoneCamera : TextCamera {
                 this.controller = controller
             }
         }
-        val current by rememberUpdatedState(lens)
         DisposableEffect(controller, owner) {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val main = ContextCompat.getMainExecutor(context)
             val reading = Executors.newSingleThreadExecutor()
             // Gotowy MlKitAnalyzer podaje miejsca tekstu obrócone o ćwierć obrotu względem podglądu, więc przebieg wypadał poza ramką
             controller.setImageAnalysisAnalyzer(reading) { picture ->
-                val part = try {
-                    LivePart.of(picture.upright(), current.frame)
+                val image = try {
+                    picture.upright()
                 } catch (_: IllegalArgumentException) {
                     return@setImageAnalysisAnalyzer picture.close()
                 }
                 // Następna klatka przychodzi dopiero po zamknięciu tej
-                recognizer.process(InputImage.fromBitmap(part.image, 0)).addOnCompleteListener(main) { done ->
+                recognizer.process(InputImage.fromBitmap(image, 0)).addOnCompleteListener(main) { done ->
                     picture.close()
-                    if (done.isSuccessful && view.width > 0) report(part.lines(done.result.textBlocks.flatMap { it.lines }.scanned(), view.width, view.height))
+                    if (done.isSuccessful) report(done.result.textBlocks.flatMap { it.lines }.scanned().moved(0f, 0f, view.width.toFloat() / image.width))
                 }
             }
             controller.bindToLifecycle(owner)
@@ -220,12 +212,7 @@ object PhoneCamera : TextCamera {
         )
     }
 
-    /** Obraz postawiony prosto i przycięty do tego, co widać w podglądzie. */
-    private fun ImageProxy.upright(): Bitmap {
-        val whole = toBitmap()
-        val part = AndroidRect(0, 0, whole.width, whole.height).apply { if (!intersect(cropRect)) set(0, 0, whole.width, whole.height) }
-        return Bitmap.createBitmap(whole, part.left, part.top, part.width(), part.height(), Matrix().apply { postRotate(imageInfo.rotationDegrees.toFloat()) }, true)
-    }
+    private fun ImageProxy.upright(): Bitmap = toBitmap().upright(cropRect, imageInfo.rotationDegrees)
 }
 
 /** Rogi idą od lewego górnego zgodnie z zegarem, także w przekrzywionym wierszu; zwykła ramka byłaby wtedy za wysoka. */
