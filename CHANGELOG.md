@@ -2,6 +2,15 @@
 
 Każda wersja ma nowy numer, większy o 0.001. Sekcja `## numer` jest opisem wydania.
 
+## 0.038
+
+- Statystyki mają nową zakładkę „Auto”: koszt kilometra w czasie razem z ceną auta, prognoza na rok, 3 lata i 5 lat, porównanie lat i suma od zakupu. Możesz też wpisać, ile auto jest dziś warte, i zobaczyć, ile straciło.
+- W „Paliwie” widać, co ile dni tankujesz, na ile kilometrów wystarcza pełny bak, spalanie latem i zimą, spalanie po tankowaniu na każdej stacji, rekordy i CO₂.
+- W „Ogółem” doszły koszt na dzień, prognoza całego roku i to, ile auto kosztuje, nawet gdy stoi.
+- W terminie wybierasz godzinę przypomnienia. Telefon budzi aplikację o tej porze, także po wyłączeniu i włączeniu.
+- Wpisy można dyktować zwykłym zdaniem, na przykład „Przebieg mam 84 320, zatankowałem 44 litry po 6,08”. Aplikacja rozumie też „do pełna”, „wczoraj”, „w sobotę” i miejsce, na przykład „parking przy dworcu”.
+- Poprawka: w zdaniu „zatankowałem 40 litrów na Orlenie 6,08” litry i kwota nie zamieniają się już miejscami.
+
 ## 0.037
 
 - Wszystkie formularze wyglądają teraz tak samo, jak tankowanie: rata, termin, dane auta, nowe auto, zakup, raty, nadpłata, spłata całości, kwota z banku i rozstanie z autem. Edycja raty wygląda jak jej podgląd.
