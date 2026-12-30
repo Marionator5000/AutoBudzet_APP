@@ -82,17 +82,18 @@ class ReportScreenTest : FormTest() {
         switch("Warsztaty i miejsca").performClick()
         switch("Koszty jazdy").performClick()
         rule.onNodeWithText("Wyślij PDF").performClick()
-        rule.waitUntil(5_000) { made.size == 1 }
-        rule.waitForIdle()
+        rule.waitUntil(5_000) { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals(1, made.size)
         assertEquals(null, made[0].costs)
         assertTrue(made[0].works.any { it.place == "Warsztat przy obwodnicy" })
         assertTrue("numery auta są wyłączone", made[0].ids.isEmpty())
         assertFalse("notatki są wyłączone", made[0].works.any { it.notes != null })
         val chooser = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Wyślij PDF")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Zobacz").performClick()
-        rule.waitUntil(5_000) { made.size == 2 }
-        rule.waitForIdle()
+        rule.waitUntil(5_000) { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals(2, made.size)
         val view = shadowOf(app).nextStartedActivity
         assertEquals(Triple(Intent.ACTION_VIEW, file, "application/pdf"), Triple(view.action, view.data, view.type))
     }

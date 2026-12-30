@@ -47,7 +47,8 @@ class PromisesFlowTest : FlowTest() {
         rule.onAllNodesWithText("Moje auto").onLast().performClick()
         tap("Koszty")
         waitFor("123,00 zł")
-        rule.onNodeWithText("123,00 zł").performScrollTo().performClick()
+        // Pierwsza jest w podziale kosztów, a ostatnia na liście wydatków
+        rule.onAllNodesWithText("123,00 zł").onLast().performScrollTo().performClick()
         waitForIcon("Popraw")
         waitFor("123,00 zł")
     }
